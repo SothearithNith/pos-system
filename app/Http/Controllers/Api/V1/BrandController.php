@@ -3,47 +3,109 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\BrandRequest;
+use App\Http\Resources\Api\V1\BrandResource;
+use App\Models\Brand;
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
 
 class BrandController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Request $request)
     {
-        //
+        $db = Brand::query()
+            ->with('client')
+            ->when($request->has('is_active'), function ($query) use ($request) {
+                $query->where('is_active', $request->boolean('is_active'));
+            })
+            ->orderBy('id', 'desc')
+            ->paginate($request->input('per_page', 10));
+
+        return BrandResource::collection($db)
+            ->additional([
+                'message' => 'Brand retrieved successfully.',
+            ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
+    public function store(BrandRequest $request, ImageUploadService $img)
     {
-        //
+        $data =  $request->validated();
+        if ($request->hasFile('logo')) {
+            $data['logo'] = $img->upload(
+                $request->file('logo'),
+                'brands/logos'
+            );
+        }
+
+        $brand = Brand::create($data);
+        $brand->load('client');
+        return (new BrandResource($brand))->additional(['message' => 'Brands created successfully.']);
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
+    public function show(Brand $brand)
     {
-        //
+        $brand->load('client');
+        return (new BrandResource($brand))->additional(['message' => 'Brand retrieved successfully with ID ' . $brand->id . ' .']);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, string $id)
+    public function update(BrandRequest $request, Brand $brand, ImageUploadService $img)
     {
-        //
+        $data = $request->validated();
+        $oldLogo = null;
+
+        if ($request->hasFile('logo')) {
+            $oldLogo = $brand->logo;
+            $data['logo'] = $img->upload(
+                $request->file('logo'),
+                'brands/logos'
+            );
+        } elseif ($request->boolean('remove_logo')) {
+            $oldLogo = $brand->logo;
+            $data['logo'] = null;
+        }
+
+        unset($data['remove_logo']);
+
+        $brand->update($data);
+        if ($oldLogo) {
+            $img->delete($oldLogo);
+        }
+
+        $brand->load('client');
+
+        return (new BrandResource($brand))->additional([
+            'message' => 'Brand updated successfully.',
+        ]);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
+    public function destroy(Brand $brand, ImageUploadService $imageService)
     {
-        //
+        $logo = $brand->logo;
+
+        $brand->delete();
+
+        if ($logo) {
+            $imageService->delete($logo);
+        }
+
+        return response()->json([
+            'message' => 'Brand deleted successfully.',
+        ]);
+    }
+
+    public function toggleStatus(Brand $brand)
+    {
+        $brand->update([
+            'is_active' => !$brand->is_active,
+        ]);
+
+        $status = $brand->is_active ? 'activated' : 'deactivated';
+
+        $brand->load('client');
+
+        return (new BrandResource($brand))
+            ->additional([
+                'message' => "Brands {$status} successfully.",
+            ]);
     }
 }

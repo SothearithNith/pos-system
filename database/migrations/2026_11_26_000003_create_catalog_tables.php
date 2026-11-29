@@ -22,7 +22,7 @@ return new class extends Migration
 
         Schema::create('brands', function (Blueprint $t) {
             $t->id();
-            $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
+            $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->string('logo')->nullable();

@@ -2,18 +2,31 @@
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class BrandResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     *
-     * @return array<string, mixed>
-     */
     public function toArray(Request $request): array
     {
-        return parent::toArray($request);
+        $imageService = app(ImageUploadService::class);
+        return [
+            'id' => $this->id,
+            'client_id' => $this->whenLoaded('client', function () use ($imageService) {
+                return [
+                    'id' => $this->client->id,
+                    'name_en' => $this->client->name_en,
+                    'name_kh' => $this->client->name_kh,
+                    'logo' => $this->client->logo,
+                    'logo_url' => $imageService->url($this->client->logo),
+                ];
+            }),
+            'name_en' => $this->name_en,
+            'name_kh' => $this->name_kh,
+            'logo' => $this->logo,
+            'logo_url' => $imageService->url($this->logo),
+            'is_active' => $this->is_active
+        ];
     }
 }

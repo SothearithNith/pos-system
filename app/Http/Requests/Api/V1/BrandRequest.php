@@ -2,28 +2,44 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class BrandRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
-        return false;
+        return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
+        $isPost = $this->isMethod('post');
+        $brandId = $this->route('brand');
+        $brandId = $brandId instanceof Model
+            ? $brandId->getKey()
+            : $brandId;
+
         return [
-            //
+            'name_en' => [
+                $isPost ? 'required' : 'sometimes',
+                'string',
+                Rule::unique('brands', 'name_en')
+                    ->where(function ($query) {
+                        $clientId = $this->input('client_id')
+                            ?? $this->route('brand')?->client_id;
+
+                        return $clientId === null
+                            ? $query->whereNull('client_id')
+                            : $query->where('client_id', $clientId);
+                    })
+                    ->ignore($brandId),
+            ],
+            'name_kh' => ['nullable', 'string'],
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
+            'is_active' => [$isPost ? 'required' : 'sometimes', 'boolean'],
         ];
     }
 }
