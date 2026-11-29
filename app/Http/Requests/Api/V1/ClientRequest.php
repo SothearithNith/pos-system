@@ -23,34 +23,43 @@ class ClientRequest extends FormRequest
                 Rule::unique('clients', 'name_en')
                     ->ignore($this->route('client')),
             ],
+
             'name_kh' => ['nullable', 'string'],
+
             'tin_no' => [
                 'nullable',
                 'string',
                 Rule::unique('clients', 'tin_no')
                     ->ignore($this->route('client')),
             ],
+
             'contact' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
+
             'logo' => [
                 'nullable',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
                 'max:5120',
             ],
+
             'base_currency' => [
                 $isPost ? 'required' : 'sometimes',
                 'string',
                 Rule::in(['USD', 'KHR']),
             ],
+
             'expired_at' => ['nullable', 'date'],
+
             'is_active' => [
                 $isPost ? 'required' : 'sometimes',
                 'boolean',
             ],
+
             'created_by' => [
                 $isPost ? 'required' : 'sometimes',
-                'int',
+                'integer',
+                'exists:users,id',
             ],
         ];
     }

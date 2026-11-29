@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Model;
 class Branch extends Model
 {
     protected $fillable = [
-        'client_id',
         'name_en',
         'name_kh',
         'abbreviation',
@@ -28,5 +27,10 @@ class Branch extends Model
     public function client()
     {
         return $this->belongsTo(Client::class);
+    }
+
+    public function createdBy()
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 }
