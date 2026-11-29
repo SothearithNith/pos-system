@@ -15,6 +15,7 @@ class Branch extends Model
         'address',
         'is_active',
         'created_by',
+        'client_id'
     ];
 
     protected function casts(): array
