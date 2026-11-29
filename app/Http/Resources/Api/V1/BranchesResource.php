@@ -2,18 +2,49 @@
 
 namespace App\Http\Resources\Api\V1;
 
+use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class BranchesResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     *
-     * @return array<string, mixed>
-     */
     public function toArray(Request $request): array
     {
-        return parent::toArray($request);
+        $imageService = app(ImageUploadService::class);
+
+        return [
+            'id' => $this->id,
+            'name_en' => $this->name_en,
+            'name_kh' => $this->name_kh,
+            'abbreviation' => $this->abbreviation,
+            'logo' => $this->logo,                           // raw path (useful for edit forms)
+            'logo_url' => $imageService->url($this->logo),   // full clickable URL
+            'phone' => $this->phone,
+            'address' => $this->address,
+            'is_active' => $this->is_active,
+            'client_id' => $this->whenLoaded('client', function () use ($imageService) {
+                return [
+                    'id' => $this->client->id,
+                    'name_en' => $this->client->name_en,
+                    'name_kh' => $this->client->name_kh,
+                    'logo' => $this->client->logo,
+                    'logo_url' => $imageService->url($this->client->logo),
+                ];
+            }),
+            'created_by' => $this->whenLoaded('createdBy', function () {
+                return [
+                    'id' => $this->createdBy->id,
+                    'name_en' => $this->createdBy->name_en,
+                    'name_kh' => $this->createdBy->name_kh,
+                    'username' => $this->createdBy->username,
+                    'roles' => $this->createdBy->roles->map(fn($role) => [
+                        'id' => $role->id,
+                        'name' => $role->name,
+                        'name_kh' => $role->name_kh,
+                        'is_platform' => $role->is_platform,
+                    ]),
+                ];
+            }),
+        ];
     }
 }
