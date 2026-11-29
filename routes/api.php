@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BranchesController;
+use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
 use App\Http\Controllers\Api\V1\SizeController;
@@ -27,17 +28,20 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::get('/user', [AuthController::class, 'me'])->name('api.v1.user');   // old URL
 
-        Route::apiResource('colors', ColorController::class);
-        Route::patch('colors/{color}/toggle-status', [ColorController::class, 'toggleStatus']);
+        Route::apiResource('/colors', ColorController::class);
+        Route::patch('/colors/{color}/toggle-status', [ColorController::class, 'toggleStatus']);
 
         Route::apiResource('/sizes', SizeController::class);
         Route::patch('/sizes/{size}/toggle-status', [SizeController::class, 'toggleStatus']);
 
         Route::apiResource('/clients', ClientController::class);
-        Route::patch('clients/{client}/toggle-status',   [ClientController::class, 'toggleStatus']);
+        Route::patch('/clients/{client}/toggle-status',   [ClientController::class, 'toggleStatus']);
 
-        Route::apiResource('branches', BranchesController::class);
-        Route::patch('branches/{branch}/toggle-status', [BranchesController::class, 'toggleStatus']);
+        Route::apiResource('/branches', BranchesController::class);
+        Route::patch('/branches/{branch}/toggle-status', [BranchesController::class, 'toggleStatus']);
+
+        Route::apiResource('/brands', BrandController::class);
+        Route::patch('/brands/{branch}/toggle-status', [BrandController::class, 'toggleStatus']);
 
         // ---- protect each route with its permission ----
         // Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view');
