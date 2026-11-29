@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
 use App\Http\Controllers\Api\V1\SizeController;
 use Illuminate\Support\Facades\Route;
@@ -30,6 +31,8 @@ Route::prefix('v1')->group(function () {
 
         Route::apiResource('/sizes', SizeController::class);
         Route::patch('/sizes/{size}/toggle-status', [SizeController::class,'toggleStatus']);
+
+        Route::apiResource('/clients', ClientController::class);
 
         // ---- protect each route with its permission ----
         // Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view');

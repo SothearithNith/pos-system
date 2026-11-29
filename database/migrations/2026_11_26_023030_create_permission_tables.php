@@ -3,15 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-
-/**
- * Spatie permission tables (teams feature OFF, config/permission.php: 'teams' => false)
- *
- * roles.client_id
- *   NULL + is_platform = false  -> default role shared by ALL clients (Admin, Accountant, Stock, Cashier)
- *   NULL + is_platform = true   -> platform role (Master Admin), never shown to clients
- *   client_id = X               -> custom role created by client X, only visible to client X
- */
+ 
 return new class extends Migration
 {
     public function up(): void
