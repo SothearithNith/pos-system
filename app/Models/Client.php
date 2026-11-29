@@ -6,8 +6,26 @@ use Illuminate\Database\Eloquent\Model;
 
 class Client extends Model
 {
-    protected $table = 'clients';
-    protected $fillable = ['id', 'name_kh', 'name_en', 'tin_no', 'contact', 'address', 'logo', 'base_currency', 'expired_at', 'is_active', 'created_by', 'created_at', 'updated_at'];
+    protected $fillable = [
+        'name_kh',
+        'name_en',
+        'tin_no',
+        'contact',
+        'address',
+        'logo',
+        'base_currency',
+        'expired_at',
+        'is_active',
+        'created_by',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'expired_at' => 'datetime',
+            'is_active' => 'boolean',
+        ];
+    }
 
     public function createdBy()
     {

@@ -14,16 +14,17 @@ class ClientController extends Controller
 {
     public function index(Request $request)
     {
-        $client = Client::query()
+        $clients = Client::query()
             ->with(['createdBy.roles', 'branches'])
             ->when($request->has('is_active'), function ($query) use ($request) {
                 $query->where('is_active', $request->boolean('is_active'));
             })
             ->orderBy('id', 'desc')
             ->paginate($request->input('per_page', 10));
-        return ClientResource::collection($client)
+
+        return ClientResource::collection($clients)
             ->additional([
-                'message' => 'Size retrieved successfully.'
+                'message' => 'Clients retrieved successfully.',
             ]);
     }
 
@@ -31,9 +32,10 @@ class ClientController extends Controller
     {
         $client->load(['createdBy.roles', 'branches']);
 
-        return (new ClientResource($client))->additional([
-            'message' => 'Client retrieved successfully with ID ' . $client->id . '.',
-        ]);
+        return (new ClientResource($client))
+            ->additional([
+                'message' => 'Client retrieved successfully with ID ' . $client->id . '.',
+            ]);
     }
 
     public function store(
@@ -66,14 +68,62 @@ class ClientController extends Controller
             return $client;
         });
 
-        $client->load([
-            'branches',
-            'createdBy.roles',
-        ]);
+        $client->load(['createdBy.roles', 'branches']);
 
         return (new ClientResource($client))
             ->additional([
                 'message' => 'Client created successfully.',
             ]);
+    }
+
+    public function update(
+        ClientRequest $request,
+        Client $client,
+        ImageUploadService $imageService
+    ) {
+        $data = $request->validated();
+
+        if ($request->hasFile('logo')) {
+            $data['logo'] = $imageService->upload(
+                $request->file('logo'),
+                'clients/logos'
+            );
+        }
+
+        $client->update($data);
+
+        $client->load(['createdBy.roles', 'branches']);
+
+        return (new ClientResource($client))
+            ->additional([
+                'message' => 'Client updated successfully.',
+            ]);
+    }
+
+    public function toggleStatus(Client $client)
+    {
+        $client->update([
+            'is_active' => !$client->is_active,
+        ]);
+
+        $status = $client->is_active ? 'activated' : 'deactivated';
+
+        $client->load(['createdBy.roles', 'branches']);
+
+        return (new ClientResource($client))
+            ->additional([
+                'message' => "Client {$status} successfully.",
+            ]);
+    }
+
+    public function destroy(Client $client)
+    {
+        $id = $client->id;
+
+        $client->delete();
+
+        return response()->json([
+            'message' => 'Client deleted successfully with ID ' . $id . '.',
+        ]);
     }
 }
