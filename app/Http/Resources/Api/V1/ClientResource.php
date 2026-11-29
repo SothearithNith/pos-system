@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api\V1;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 class ClientResource extends JsonResource
 {
@@ -16,7 +17,9 @@ class ClientResource extends JsonResource
             'tin_no' => $this->tin_no,
             'contact' => $this->contact,
             'address' => $this->address,
-            'logo' => $this->logo,
+            'logo' =>  $this->logo
+                ? Storage::disk('r2')->url($this->logo)
+                : null,
             'base_currency' => $this->base_currency,
             'expired_at' => $this->expired_at,
             'is_active' => $this->is_active,
