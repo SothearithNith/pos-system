@@ -16,8 +16,8 @@ class DatabaseSeeder extends Seeder
             MenuSeeder::class,
             MasterAdminSeeder::class,
             RoleSeeder::class,
-            CatalogSeed::class,
             ClientsSeeder::class,
+            CatalogSeed::class,
             CustomerPaymentSeeder::class
         ]);
     }
