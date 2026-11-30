@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
+use App\Http\Controllers\Api\V1\ProdcutController;
 use App\Http\Controllers\Api\V1\SizeController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +52,11 @@ Route::prefix('v1')->group(function () {
         Route::apiResource('/categories', CategoryController::class);
         Route::patch('categories/{category}/toggle-status',   [CategoryController::class, 'toggleStatus']);
 
+        Route::apiResource('/products', ProdcutController::class);
+        Route::patch(
+            'products/{product}/toggle-status',
+            [ProdcutController::class, 'toggleStatus']
+        );
         // ---- protect each route with its permission ----
         // Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view');
         // Route::post('/sales', [SaleController::class, 'store'])->middleware('permission:sales.create');
