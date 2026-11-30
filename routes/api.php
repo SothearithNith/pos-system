@@ -49,6 +49,7 @@ Route::prefix('v1')->group(function () {
         Route::patch('payment-method/{payment_method}/toggle-status', [PaymentMethodController::class, 'toggleStatus']);
 
         Route::apiResource('/categories', CategoryController::class);
+        Route::patch('categories/{category}/toggle-status',   [CategoryController::class, 'toggleStatus']);
 
         // ---- protect each route with its permission ----
         // Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view');
