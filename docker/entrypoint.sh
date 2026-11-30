@@ -2,11 +2,14 @@
 set -e
 cd /var/www/html
 
+# Railway (and similar hosts) inject $PORT
+sed -i "s/listen [0-9]* default_server/listen ${PORT:-80} default_server/" /etc/nginx/http.d/default.conf
+
 mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
 chown -R www-data:www-data storage bootstrap/cache
 
 if [ -z "$APP_KEY" ]; then
-  echo "ERROR: APP_KEY is not set. Run: docker compose run --rm app php artisan key:generate --show"
+  echo "ERROR: APP_KEY is not set. Generate one with: php artisan key:generate --show"
   exit 1
 fi
 

@@ -4,10 +4,11 @@
 FROM composer:2 AS vendor
 WORKDIR /app
 COPY composer.json composer.lock ./
+# ignore only missing extensions, still enforce the PHP version
 RUN composer install --no-dev --no-interaction --no-progress --no-scripts \
-    --prefer-dist --optimize-autoloader --ignore-platform-reqs
+    --prefer-dist --optimize-autoloader --ignore-platform-req='ext-*'
 COPY . .
-RUN composer dump-autoload --optimize --no-dev --no-scripts
+RUN composer dump-autoload --optimize --no-dev --no-scripts --ignore-platform-req='ext-*'
 
 # ---------- 2) Frontend assets (Vite) ----------
 FROM node:22-alpine AS assets
@@ -19,7 +20,7 @@ COPY --from=vendor /app/vendor ./vendor
 RUN npm run build
 
 # ---------- 3) Runtime ----------
-FROM php:8.3-fpm-alpine AS app
+FROM php:8.4-fpm-alpine AS app
 
 RUN apk add --no-cache \
       nginx supervisor curl bash tzdata \
@@ -29,7 +30,7 @@ RUN apk add --no-cache \
       freetype-dev postgresql-dev oniguruma-dev \
  && docker-php-ext-configure gd --with-freetype --with-jpeg \
  && docker-php-ext-install -j"$(nproc)" \
-      pdo_mysql pdo_pgsql bcmath intl zip gd pcntl opcache exif mbstring \
+      pdo_pgsql bcmath intl zip gd pcntl opcache exif mbstring \
  && pecl install redis \
  && docker-php-ext-enable redis \
  && apk del .build-deps
@@ -39,20 +40,20 @@ COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh
 
 WORKDIR /var/www/html
 COPY --chown=www-data:www-data . .
 COPY --from=vendor --chown=www-data:www-data /app/vendor ./vendor
 COPY --from=assets --chown=www-data:www-data /app/public/build ./public/build
 
-RUN mkdir -p storage/framework/{cache,sessions,views} storage/logs bootstrap/cache \
+RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
  && chown -R www-data:www-data storage bootstrap/cache \
- && php artisan package:discover --ansi || true
+ && (php artisan package:discover --ansi || true)
 
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-  CMD curl -fs http://localhost/up || exit 1
+  CMD curl -fs http://localhost:${PORT:-80}/up || exit 1
 
 ENTRYPOINT ["entrypoint.sh"]
 CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
