@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\ColorController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\ProdcutController;
 use App\Http\Controllers\Api\V1\SizeController;
+use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -30,6 +31,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::get('/user', [AuthController::class, 'me'])->name('api.v1.user');   // old URL
+        Route::apiResource('/users',UserController::class);
 
         Route::apiResource('/colors', ColorController::class);
         Route::patch('/colors/{color}/toggle-status', [ColorController::class, 'toggleStatus']);
