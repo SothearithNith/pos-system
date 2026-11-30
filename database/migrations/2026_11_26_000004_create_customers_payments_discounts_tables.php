@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('payment_methods', function (Blueprint $t) {
             $t->id();
-            $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
+            $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
             $t->string('code', 30);                    // cash, khqr, aba, card, bank_transfer, credit
             $t->string('name_en');
             $t->string('name_kh')->nullable();
