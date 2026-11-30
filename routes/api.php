@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\BranchesController;
 use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
+use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\SizeController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +43,12 @@ Route::prefix('v1')->group(function () {
 
         Route::apiResource('/brands', BrandController::class);
         Route::patch('/brands/{branch}/toggle-status', [BrandController::class, 'toggleStatus']);
+
+        Route::apiResource('/payment-method', PaymentMethodController::class);
+        Route::patch(
+            'payment-method/{payment_method}/toggle-status',
+            [PaymentMethodController::class, 'toggleStatus']
+        );
 
         // ---- protect each route with its permission ----
         // Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view');
