@@ -26,4 +26,9 @@ class StockLocation extends Model
     {
         return $this->hasMany(Stock::class, 'location_id');
     }
+
+    public function branch()
+    {
+        return $this->belongsTo(Branch::class, 'branch_id');
+    }
 }
