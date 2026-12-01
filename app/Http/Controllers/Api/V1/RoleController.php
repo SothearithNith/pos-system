@@ -49,16 +49,13 @@ class RoleController extends Controller
             ->whereIn('name', $names)
             ->get();
     }
-
-    /**
-     * GET /roles
-     * Filters: client_id, type=default|client|platform (master only), is_active, search, per_page
-     */
+ 
     public function index(Request $request)
     {
         $cid = $request->user()->client_id;
 
         $roles = Role::query()
+            ->whereNotIn('id', [1])
             ->where('guard_name', 'web')
             ->with('client:id,name_en,name_kh')
             ->withCount(['permissions', 'users'])
@@ -94,7 +91,7 @@ class RoleController extends Controller
                     ->orWhere('name_kh', 'ilike', $term));
             })
             ->orderByDesc('is_system')
-            ->orderBy('name')
+            ->orderBy('id')
             ->paginate($request->integer('per_page', 10));
 
         return RoleResource::collection($roles)
