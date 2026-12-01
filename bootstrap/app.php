@@ -6,7 +6,10 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
+use Spatie\Permission\Exceptions\UnauthorizedException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -35,8 +38,23 @@ return Application::configure(basePath: dirname(__DIR__))
             fn(Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
 
-        // Authentication errors
-        $exceptions->render(function (AuthenticationException $e, Request $request) {
+        // One place that builds every error body: { status, message, ...extra }
+        $error = fn(int $status, string $message, array $extra = []) => response()->json(
+            array_merge(['status' => $status, 'message' => $message], $extra),
+            $status
+        );
+
+        // 403: missing permission or role
+        $exceptions->render(function (UnauthorizedException $e, Request $request) use ($error) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                return $error(403, 'You do not have permission to perform this action.', [
+                    'required' => $e->getRequiredPermissions(),   // remove this line to hide permission names
+                ]);
+            }
+        });
+
+        // 401: not logged in or token expired
+        $exceptions->render(function (AuthenticationException $e, Request $request) use ($error) {
             if ($request->is('api/*')) {
                 $token = $request->bearerToken();
 
@@ -46,33 +64,41 @@ return Application::configure(basePath: dirname(__DIR__))
                     $accessToken = PersonalAccessToken::find($tokenId);
 
                     if ($accessToken && $accessToken->expires_at && $accessToken->expires_at->isPast()) {
-                        return response()->json([
-                            'message' => 'Your access token has expired. Please refresh your token.',
-                        ], 401);
+                        return $error(401, 'Your access token has expired. Please refresh your token.');
                     }
                 }
 
-                return response()->json([
-                    'message' => 'Unauthenticated. Please login or refresh your token.',
-                ], 401);
+                return $error(401, 'Unauthenticated. Please login or refresh your token.');
             }
         });
 
-        // Missing model
-        $exceptions->render(function (ModelNotFoundException $e, Request $request) {
+        // 422: validation errors (keeps the same "errors" object)
+        $exceptions->render(function (ValidationException $e, Request $request) use ($error) {
             if ($request->is('api/*')) {
-                return response()->json([
-                    'message' => 'Resource not found.',
-                ], 404);
+                return $error(422, $e->getMessage(), ['errors' => $e->errors()]);
             }
         });
 
-        // Missing route
-        $exceptions->render(function (NotFoundHttpException $e, Request $request) {
+        // 404: missing model
+        $exceptions->render(function (ModelNotFoundException $e, Request $request) use ($error) {
             if ($request->is('api/*')) {
-                return response()->json([
-                    'message' => 'Route or resource not found.',
-                ], 404);
+                return $error(404, 'Resource not found.');
+            }
+        });
+
+        // 404: missing route
+        $exceptions->render(function (NotFoundHttpException $e, Request $request) use ($error) {
+            if ($request->is('api/*')) {
+                return $error(404, 'Route or resource not found.');
+            }
+        });
+
+        // Any other HTTP error (405 method not allowed, 429 too many requests, abort(403, '...'))
+        $exceptions->render(function (HttpExceptionInterface $e, Request $request) use ($error) {
+            if ($request->is('api/*')) {
+                $status = $e->getStatusCode();
+
+                return $error($status, $e->getMessage() ?: (\Illuminate\Http\Response::$statusTexts[$status] ?? 'Error'));
             }
         });
     })
