@@ -6,11 +6,53 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\BranchesRequest;
 use App\Http\Resources\Api\V1\BranchesResource;
 use App\Models\Branch;
+use App\Models\StockLocation;
 use App\Services\ImageUploadService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class BranchesController extends Controller
 {
+    public function locationOptions(Request $request): JsonResponse
+    {
+        $clientId = $request->user()->client_id ?: $request->input('client_id');
+
+        abort_if(! $clientId, 422, 'client_id is required.');
+
+        $mapLocation = fn($l) => [
+            'id'         => $l->id,
+            'code'       => $l->code,
+            'name_en'    => $l->name_en,
+            'name_kh'    => $l->name_kh,
+            'is_default' => $l->is_default,
+        ];
+
+        $branches = Branch::query()
+            ->where('client_id', $clientId)
+            ->where('is_active', true)
+            ->with(['stockLocations' => fn($q) => $q->where('is_active', true)->orderBy('name_en')])
+            ->orderBy('name_en')
+            ->get();
+
+        $noBranch = StockLocation::query()
+            ->where('client_id', $clientId)
+            ->whereNull('branch_id')
+            ->where('is_active', true)
+            ->orderBy('name_en')
+            ->get();
+
+        return response()->json([
+            'data' => $branches->map(fn($b) => [
+                'id'        => $b->id,
+                'name_en'   => $b->name_en,
+                'name_kh'   => $b->name_kh,
+                'locations' => $b->stockLocations->map($mapLocation)->values(),
+            ])->values(),
+            'no_branch_locations' => $noBranch->map($mapLocation)->values(),
+            'message' => 'Branch locations retrieved successfully.',
+        ]);
+    }
+
     public function index(Request $request)
     {
         $db = Branch::query()

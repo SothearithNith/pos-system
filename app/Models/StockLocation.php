@@ -3,8 +3,27 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StockLocation extends Model
 {
-    //
+    protected $fillable = [
+        'client_id',
+        'branch_id',
+        'name_en',
+        'name_kh',
+        'code',
+        'is_default',
+        'is_active',
+    ];
+
+    protected function casts(): array
+    {
+        return ['is_default' => 'boolean', 'is_active' => 'boolean'];
+    }
+
+    public function stocks(): HasMany
+    {
+        return $this->hasMany(Stock::class, 'location_id');
+    }
 }
