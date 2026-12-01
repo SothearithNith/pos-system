@@ -122,7 +122,6 @@ class StockLocationController extends Controller
     public function destroy(Request $request, StockLocation $stock_location): JsonResponse
     {
         $this->ensureInScope($request, $stock_location);
-
         $inUse = DB::table('stocks')->where('location_id', $stock_location->id)->exists()
             || DB::table('stock_movements')->where('location_id', $stock_location->id)->exists()
             || DB::table('stock_adjustments')->where('location_id', $stock_location->id)->exists()
