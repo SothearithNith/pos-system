@@ -44,6 +44,7 @@ Route::prefix('v1')->group(function () {
 
         Route::apiResource('/branches', BranchesController::class);
         Route::patch('/branches/{branch}/toggle-status', [BranchesController::class, 'toggleStatus']);
+        Route::get('branches/location-options', [BranchesController::class, 'locationOptions']);
 
         Route::apiResource('/brands', BrandController::class);
         Route::patch('/brands/{branch}/toggle-status', [BrandController::class, 'toggleStatus']);

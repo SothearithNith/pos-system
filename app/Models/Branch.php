@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Branch extends Model
 {
@@ -33,5 +34,9 @@ class Branch extends Model
     public function createdBy()
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+    public function stockLocations(): HasMany
+    {
+        return $this->hasMany(StockLocation::class, 'branch_id');
     }
 }
