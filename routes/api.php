@@ -37,10 +37,10 @@ Route::prefix('v1')->group(function () {
 
         Route::apiResource('/roles', RoleController::class);
         Route::get('permissions', [RoleController::class, 'permissions'])
-            ->middleware('permission:roles.view|roles.create|roles.update');
-        // roles for the user form dropdown (must be before roles/{role})
+            ->middleware('permission:roles.view|roles.create|roles.update'); 
         Route::get('roles/options', [RoleController::class, 'options'])
             ->middleware('permission:users.create|users.update|roles.view');
+
         Route::patch('roles/{role}/toggle-status', [RoleController::class, 'toggleStatus'])
             ->middleware('permission:roles.update');
 

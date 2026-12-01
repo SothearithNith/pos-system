@@ -69,8 +69,7 @@ class RoleRequest extends FormRequest
             'permissions.*' => ['string', 'distinct', Rule::in($allowed)],
         ];
 
-        if (! $isUpdate) {
-            // null = default (system) role, only a Master user can create it
+        if (! $isUpdate) { 
             $rules['client_id'] = ['present', 'nullable', 'integer', Rule::exists('clients', 'id')];
 
             if ($isMasterActor) {
