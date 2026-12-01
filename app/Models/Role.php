@@ -6,11 +6,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Permission\Models\Role as SpatieRole;
 
-/**
- * Register in config/permission.php:
- *   'models' => ['role' => App\Models\Role::class, ...],
- *   'teams'  => false,
- */
 class Role extends SpatieRole
 {
     protected $casts = [
@@ -24,10 +19,6 @@ class Role extends SpatieRole
         return $this->belongsTo(Client::class);
     }
 
-    /**
-     * Roles a client may see and assign:
-     * the shared default roles + its own custom roles (never the platform role).
-     */
     public function scopeAvailableFor(Builder $query, ?int $clientId): Builder
     {
         return $query->where('is_active', true)

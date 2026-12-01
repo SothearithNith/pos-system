@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\ProdcutController;
+use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\SizeController;
 use App\Http\Controllers\Api\V1\StockLocationController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -33,6 +34,15 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::get('/user', [AuthController::class, 'me'])->name('api.v1.user');   // old URL
         Route::apiResource('/users', UserController::class);
+
+        Route::apiResource('/roles', RoleController::class);
+        Route::get('permissions', [RoleController::class, 'permissions'])
+            ->middleware('permission:roles.view|roles.create|roles.update');
+        // roles for the user form dropdown (must be before roles/{role})
+        Route::get('roles/options', [RoleController::class, 'options'])
+            ->middleware('permission:users.create|users.update|roles.view');
+        Route::patch('roles/{role}/toggle-status', [RoleController::class, 'toggleStatus'])
+            ->middleware('permission:roles.update');
 
         Route::apiResource('/colors', ColorController::class);
         Route::patch('/colors/{color}/toggle-status', [ColorController::class, 'toggleStatus']);
