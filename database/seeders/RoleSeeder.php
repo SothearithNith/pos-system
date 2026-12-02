@@ -30,30 +30,30 @@ class RoleSeeder extends Seeder
         'suppliers' => ['view', 'create', 'update', 'delete'],
 
         // inventory
-        'stocks' => ['view'],
-        'stock-movements' => ['view'],
-        'stock-checks' => ['view', 'create', 'update', 'approve'],
-        'stock-adjustments' => ['view', 'create', 'update', 'approve'],
-        'stock-transfers' => ['view', 'create', 'update', 'receive'],
+        'stocks'            => ['view', 'create', 'update'],                          // create = opening stock, update = min_quantity
+        'stock-movements'   => ['view'],
+        'stock-checks'      => ['view', 'create', 'update', 'delete', 'approve'],     // start / counts / cancel = update, complete = approve
+        'stock-adjustments' => ['view', 'create', 'update', 'delete', 'approve'],     // cancel = update
+        'stock-transfers'   => ['view', 'create', 'update', 'delete', 'receive'],     // ship / cancel = update
 
-        // catalog
-        'products' => ['view', 'create', 'update', 'delete'],
-        'brands' => ['view', 'create', 'update', 'delete'],
-        'categories'  => ['view', 'create', 'update', 'delete'],
-        'colors'  => ['view', 'manage'],   // shared lists, managed by the platform
-        'sizes' => ['view', 'manage'],
+        // catalog (variants use the products.* permissions)
+        'products'   => ['view', 'create', 'update', 'delete'],
+        'brands'     => ['view', 'create', 'update', 'delete'],
+        'categories' => ['view', 'create', 'update', 'delete'],
+        'colors'     => ['view', 'manage'],   // shared lists, managed by the platform
+        'sizes'      => ['view', 'manage'],
 
         // customers
-        'customers' => ['view', 'create', 'update', 'delete'],
-        'customer-groups'  => ['view', 'create', 'update', 'delete'],
-        'discounts' => ['view', 'create', 'update', 'delete'],
+        'customers'       => ['view', 'create', 'update', 'delete'],
+        'customer-groups' => ['view', 'create', 'update', 'delete'],
+        'discounts'       => ['view', 'create', 'update', 'delete'],
 
         // settings
-        'branches' => ['view', 'create', 'update', 'delete'],
-        'stock-locations' => ['view', 'create', 'update', 'delete'],
-        'payment-methods' => ['view', 'create', 'update', 'delete'],
-        'users'  => ['view', 'create', 'update', 'delete'],
-        'roles' => ['view', 'create', 'update', 'delete'],
+        'branches'             => ['view', 'create', 'update', 'delete'],
+        'stock-locations'      => ['view', 'create', 'update', 'delete'],
+        'payment-methods'      => ['view', 'create', 'update', 'delete'],
+        'users'                => ['view', 'create', 'update', 'delete'],
+        'roles'                => ['view', 'create', 'update', 'delete'],
         'system-configuration' => ['view', 'update'],
 
         // platform only
@@ -78,11 +78,19 @@ class RoleSeeder extends Seeder
 
         // 2) default roles
         $defaults = [
+            // Platform owner: can manage clients, colors and sizes (everything else too).
+            'Platform Admin' => [
+                'name_kh'     => 'អ្នកគ្រប់គ្រងប្រព័ន្ធ',
+                'is_platform' => true,
+                'allow'       => ['*'],
+            ],
+
             'Admin' => [
                 'name_kh' => 'អ្នកគ្រប់គ្រង',
                 'allow'   => ['*'],
                 'except'  => self::PLATFORM_ONLY,
             ],
+
             'Accountant' => [
                 'name_kh' => 'គណនេយ្យករ',
                 'allow'   => [
@@ -105,6 +113,7 @@ class RoleSeeder extends Seeder
                     'stock-checks.approve',
                     'stock-adjustments.view',
                     'stock-adjustments.approve',
+                    'stock-transfers.view',
                     'catalog.view',
                     'products.view',
                     'customer-management.view',
@@ -113,8 +122,10 @@ class RoleSeeder extends Seeder
                     'discounts.view',
                     'settings.view',
                     'payment-methods.view',
+                    'stock-locations.view',
                 ],
             ],
+
             'Stock' => [
                 'name_kh' => 'អ្នកគ្រប់គ្រងស្តុក',
                 'allow'   => [
@@ -129,6 +140,8 @@ class RoleSeeder extends Seeder
                     'suppliers.update',
                     'inventory.view',
                     'stocks.view',
+                    'stocks.create',
+                    'stocks.update',
                     'stock-movements.view',
                     'stock-checks.view',
                     'stock-checks.create',
@@ -153,6 +166,7 @@ class RoleSeeder extends Seeder
                     'stock-locations.view',
                 ],
             ],
+
             'Cashier' => [
                 'name_kh' => 'អ្នកគិតលុយ',
                 'allow'   => [
@@ -166,20 +180,31 @@ class RoleSeeder extends Seeder
                     'customer-management.view',
                     'customers.view',
                     'customers.create',
+                    'customer-groups.view',
+                    'discounts.view',
                     'catalog.view',
                     'products.view',
                     'inventory.view',
                     'stocks.view',
+                    'settings.view',
+                    'payment-methods.view',
+                    'stock-locations.view',
                 ],
             ],
         ];
 
         foreach ($defaults as $name => $def) {
+            $isPlatform = $def['is_platform'] ?? false;
+
             $role = Role::firstOrCreate(
                 ['client_id' => null, 'name' => $name, 'guard_name' => 'web'],
-                ['is_system' => true, 'is_platform' => false, 'is_active' => true]
+                ['is_system' => true, 'is_platform' => $isPlatform, 'is_active' => true]
             );
-            $role->update(['name_kh' => $def['name_kh'], 'is_system' => true]);
+            $role->update([
+                'name_kh'     => $def['name_kh'],
+                'is_system'   => true,
+                'is_platform' => $isPlatform,
+            ]);
 
             $role->syncPermissions($this->expand($def['allow'], $def['except'] ?? [], $all));
         }

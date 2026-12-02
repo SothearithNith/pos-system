@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Http\Resources\Api\V1;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class StockCheckResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id'           => $this->id,
+            'check_no'     => $this->check_no,
+            'location_id'  => $this->location_id,
+            'location'     => $this->whenLoaded('location', fn() => [
+                'id' => $this->location->id,
+                'name_en' => $this->location->name_en,
+                'code' => $this->location->code,
+            ]),
+            'status'       => $this->status,
+            'note'         => $this->note,
+            'created_by'   => $this->created_by,
+            'approved_by'  => $this->approved_by,
+            'started_at'   => $this->started_at,
+            'completed_at' => $this->completed_at,
+            'created_at'   => $this->created_at,
+            'items_count'  => $this->whenCounted('items'),
+            'items'        => $this->whenLoaded('items', fn() => $this->items->map(fn($i) => [
+                'id'             => $i->id,
+                'variant_id'     => $i->variant_id,
+                'variant'        => new VariantResource($i->variant),
+                'system_qty'     => $i->system_qty,
+                'counted_qty'    => $i->counted_qty,
+                'difference_qty' => $i->difference_qty,
+                'note'           => $i->note,
+            ])),
+        ];
+    }
+}

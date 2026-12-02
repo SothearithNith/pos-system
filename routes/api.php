@@ -13,9 +13,15 @@ use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\ProdcutController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\SizeController;
+use App\Http\Controllers\Api\V1\StockAdjustmentController;
+use App\Http\Controllers\Api\V1\StockCheckController;
+use App\Http\Controllers\Api\V1\StockController;
 use App\Http\Controllers\Api\V1\StockLocationController;
+use App\Http\Controllers\Api\V1\StockMovementController;
+use App\Http\Controllers\Api\V1\StockTransferController;
 use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\UserLocationController;
 use App\Http\Controllers\Api\V1\VariantController;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +52,12 @@ Route::prefix('v1')->group(function () {
             Route::match(['put', 'patch'], '/{user}', 'update')->middleware('permission:users.update');
             Route::delete('/{user}', 'destroy')->middleware('permission:users.delete');
         });
+
+        // Which locations a user may work in
+        Route::get('users/{user}/locations', [UserLocationController::class, 'show'])
+            ->middleware('permission:users.view');
+        Route::put('users/{user}/locations', [UserLocationController::class, 'update'])
+            ->middleware('permission:users.update');
 
         // ---------------- Roles & permissions ----------------
         // custom routes FIRST, so "options" is not read as {role}
@@ -98,39 +110,163 @@ Route::prefix('v1')->group(function () {
             Route::delete('/{supplier}', 'destroy')->middleware('permission:suppliers.delete');
         });
 
-        // ---------------- Platform / shared lists (unchanged) ----------------
-        Route::patch('/colors/{color}/toggle-status', [ColorController::class, 'toggleStatus']);
-        Route::apiResource('/colors', ColorController::class);
+        // ---------------- Platform / shared lists ----------------
+        // colors & sizes: everyone can read, only the platform can write
+        Route::controller(ColorController::class)->prefix('colors')->group(function () {
+            Route::patch('/{color}/toggle-status', 'toggleStatus')->middleware('permission:colors.manage');
+            Route::get('/', 'index')->middleware('permission:colors.view');
+            Route::post('/', 'store')->middleware('permission:colors.manage');
+            Route::get('/{color}', 'show')->middleware('permission:colors.view');
+            Route::match(['put', 'patch'], '/{color}', 'update')->middleware('permission:colors.manage');
+            Route::delete('/{color}', 'destroy')->middleware('permission:colors.manage');
+        });
 
-        Route::patch('/sizes/{size}/toggle-status', [SizeController::class, 'toggleStatus']);
-        Route::apiResource('/sizes', SizeController::class);
+        Route::controller(SizeController::class)->prefix('sizes')->group(function () {
+            Route::patch('/{size}/toggle-status', 'toggleStatus')->middleware('permission:sizes.manage');
+            Route::get('/', 'index')->middleware('permission:sizes.view');
+            Route::post('/', 'store')->middleware('permission:sizes.manage');
+            Route::get('/{size}', 'show')->middleware('permission:sizes.view');
+            Route::match(['put', 'patch'], '/{size}', 'update')->middleware('permission:sizes.manage');
+            Route::delete('/{size}', 'destroy')->middleware('permission:sizes.manage');
+        });
 
-        Route::patch('/clients/{client}/toggle-status', [ClientController::class, 'toggleStatus']);
-        Route::apiResource('/clients', ClientController::class);
+        Route::controller(ClientController::class)->prefix('clients')->group(function () {
+            Route::patch('/{client}/toggle-status', 'toggleStatus')->middleware('permission:clients.update');
+            Route::get('/', 'index')->middleware('permission:clients.view');
+            Route::post('/', 'store')->middleware('permission:clients.create');
+            Route::get('/{client}', 'show')->middleware('permission:clients.view');
+            Route::match(['put', 'patch'], '/{client}', 'update')->middleware('permission:clients.update');
+            Route::delete('/{client}', 'destroy')->middleware('permission:clients.delete');
+        });
 
-        // ---------------- Catalog (unchanged, brand parameter fixed) ----------------
-        Route::patch('/brands/{brand}/toggle-status', [BrandController::class, 'toggleStatus']);
-        Route::apiResource('/brands', BrandController::class);
+        // ---------------- Catalog ----------------
+        Route::controller(BrandController::class)->prefix('brands')->group(function () {
+            Route::patch('/{brand}/toggle-status', 'toggleStatus')->middleware('permission:brands.update');
+            Route::get('/', 'index')->middleware('permission:brands.view');
+            Route::post('/', 'store')->middleware('permission:brands.create');
+            Route::get('/{brand}', 'show')->middleware('permission:brands.view');
+            Route::match(['put', 'patch'], '/{brand}', 'update')->middleware('permission:brands.update');
+            Route::delete('/{brand}', 'destroy')->middleware('permission:brands.delete');
+        });
 
-        Route::patch('/categories/{category}/toggle-status', [CategoryController::class, 'toggleStatus']);
-        Route::apiResource('/categories', CategoryController::class);
+        Route::controller(CategoryController::class)->prefix('categories')->group(function () {
+            Route::patch('/{category}/toggle-status', 'toggleStatus')->middleware('permission:categories.update');
+            Route::get('/', 'index')->middleware('permission:categories.view');
+            Route::post('/', 'store')->middleware('permission:categories.create');
+            Route::get('/{category}', 'show')->middleware('permission:categories.view');
+            Route::match(['put', 'patch'], '/{category}', 'update')->middleware('permission:categories.update');
+            Route::delete('/{category}', 'destroy')->middleware('permission:categories.delete');
+        });
 
-        Route::patch('/products/{product}/toggle-status', [ProdcutController::class, 'toggleStatus']);
-        Route::apiResource('/products', ProdcutController::class);
+        Route::controller(ProdcutController::class)->prefix('products')->group(function () {
+            Route::patch('/{product}/toggle-status', 'toggleStatus')->middleware('permission:products.update');
+            Route::get('/', 'index')->middleware('permission:products.view');
+            Route::post('/', 'store')->middleware('permission:products.create');
+            Route::get('/{product}', 'show')->middleware('permission:products.view');
+            Route::match(['put', 'patch'], '/{product}', 'update')->middleware('permission:products.update');
+            Route::delete('/{product}', 'destroy')->middleware('permission:products.delete');
+        });
 
-        Route::apiResource('/variants', VariantController::class);
-        Route::patch('/variants/{variant}/toggle-status', [VariantController::class, 'toggleStatus']);
+        // variants are managed through the products permissions
+        Route::controller(VariantController::class)->prefix('variants')->group(function () {
+            Route::patch('/{variant}/toggle-status', 'toggleStatus')->middleware('permission:products.update');
+            Route::get('/', 'index')->middleware('permission:products.view');
+            Route::post('/', 'store')->middleware('permission:products.create');
+            Route::get('/{variant}', 'show')->middleware('permission:products.view');
+            Route::match(['put', 'patch'], '/{variant}', 'update')->middleware('permission:products.update');
+            Route::delete('/{variant}', 'destroy')->middleware('permission:products.delete');
+        });
 
-        Route::patch('/payment-method/{payment_method}/toggle-status', [PaymentMethodController::class, 'toggleStatus']);
-        Route::apiResource('/payment-method', PaymentMethodController::class);
+        // ---------------- Settings ----------------
+        // renamed from /payment-method to plural, to match the permission name "payment-methods"
+        Route::controller(PaymentMethodController::class)->prefix('payment-methods')->group(function () {
+            Route::patch('/{payment_method}/toggle-status', 'toggleStatus')->middleware('permission:payment-methods.update');
+            Route::get('/', 'index')->middleware('permission:payment-methods.view');
+            Route::post('/', 'store')->middleware('permission:payment-methods.create');
+            Route::get('/{payment_method}', 'show')->middleware('permission:payment-methods.view');
+            Route::match(['put', 'patch'], '/{payment_method}', 'update')->middleware('permission:payment-methods.update');
+            Route::delete('/{payment_method}', 'destroy')->middleware('permission:payment-methods.delete');
+        });
 
-        Route::apiResource('/customer-groups', CustomerGroupController::class);
-        Route::patch('/customer-groups/{customer_group}/toggle-status', [CustomerGroupController::class, 'toggleStatus']);
+        // ---------------- Customers ----------------
+        Route::controller(CustomerGroupController::class)->prefix('customer-groups')->group(function () {
+            Route::patch('/{customer_group}/toggle-status', 'toggleStatus')->middleware('permission:customer-groups.update');
+            Route::get('/', 'index')->middleware('permission:customer-groups.view');
+            Route::post('/', 'store')->middleware('permission:customer-groups.create');
+            Route::get('/{customer_group}', 'show')->middleware('permission:customer-groups.view');
+            Route::match(['put', 'patch'], '/{customer_group}', 'update')->middleware('permission:customer-groups.update');
+            Route::delete('/{customer_group}', 'destroy')->middleware('permission:customer-groups.delete');
+        });
 
-        Route::get('customers/lookup', [CustomerController::class, 'lookup']);
-        Route::apiResource('/customers', CustomerController::class);
+        Route::controller(CustomerController::class)->prefix('customers')->group(function () {
+            // lookup FIRST, so "lookup" is not read as {customer}
+            Route::get('/lookup', 'lookup')->middleware('permission:customers.view|sales.create');
 
-        Route::post('discounts/validate', [DiscountController::class, 'validateCoupon']);
-        Route::apiResource('discounts', DiscountController::class);
+            Route::get('/', 'index')->middleware('permission:customers.view');
+            Route::post('/', 'store')->middleware('permission:customers.create');
+            Route::get('/{customer}', 'show')->middleware('permission:customers.view');
+            Route::match(['put', 'patch'], '/{customer}', 'update')->middleware('permission:customers.update');
+            Route::delete('/{customer}', 'destroy')->middleware('permission:customers.delete');
+        });
+
+        Route::controller(DiscountController::class)->prefix('discounts')->group(function () {
+            // validate FIRST, so "validate" is not read as {discount}
+            Route::post('/validate', 'validateCoupon')->middleware('permission:sales.create|discounts.view');
+
+            Route::get('/', 'index')->middleware('permission:discounts.view');
+            Route::post('/', 'store')->middleware('permission:discounts.create');
+            Route::get('/{discount}', 'show')->middleware('permission:discounts.view');
+            Route::match(['put', 'patch'], '/{discount}', 'update')->middleware('permission:discounts.update');
+            Route::delete('/{discount}', 'destroy')->middleware('permission:discounts.delete');
+        });
+
+        // ---------------- Inventory ----------------
+        Route::controller(StockController::class)->prefix('stocks')->group(function () {
+            // opening FIRST, so "opening" is not read as {stock}
+            Route::post('/opening', 'opening')->middleware('permission:stocks.create');
+
+            Route::get('/', 'index')->middleware('permission:stocks.view');
+            Route::get('/{stock}', 'show')->middleware('permission:stocks.view');
+            Route::patch('/{stock}', 'update')->middleware('permission:stocks.update');
+        });
+
+        Route::get('/stock-movements', [StockMovementController::class, 'index'])
+            ->middleware('permission:stock-movements.view');
+
+        Route::controller(StockCheckController::class)->prefix('stock-checks')->group(function () {
+            Route::get('/', 'index')->middleware('permission:stock-checks.view');
+            Route::post('/', 'store')->middleware('permission:stock-checks.create');
+            Route::get('/{stockCheck}', 'show')->middleware('permission:stock-checks.view');
+            Route::match(['put', 'patch'], '/{stockCheck}', 'update')->middleware('permission:stock-checks.update');
+            Route::delete('/{stockCheck}', 'destroy')->middleware('permission:stock-checks.delete');
+
+            Route::post('/{stockCheck}/start', 'start')->middleware('permission:stock-checks.update');
+            Route::put('/{stockCheck}/counts', 'saveCounts')->middleware('permission:stock-checks.update');
+            Route::post('/{stockCheck}/complete', 'complete')->middleware('permission:stock-checks.approve');
+            Route::post('/{stockCheck}/cancel', 'cancel')->middleware('permission:stock-checks.update');
+        });
+
+        Route::controller(StockAdjustmentController::class)->prefix('stock-adjustments')->group(function () {
+            Route::get('/', 'index')->middleware('permission:stock-adjustments.view');
+            Route::post('/', 'store')->middleware('permission:stock-adjustments.create');
+            Route::get('/{stockAdjustment}', 'show')->middleware('permission:stock-adjustments.view');
+            Route::match(['put', 'patch'], '/{stockAdjustment}', 'update')->middleware('permission:stock-adjustments.update');
+            Route::delete('/{stockAdjustment}', 'destroy')->middleware('permission:stock-adjustments.delete');
+
+            Route::post('/{stockAdjustment}/approve', 'approve')->middleware('permission:stock-adjustments.approve');
+            Route::post('/{stockAdjustment}/cancel', 'cancel')->middleware('permission:stock-adjustments.update');
+        });
+
+        Route::controller(StockTransferController::class)->prefix('stock-transfers')->group(function () {
+            Route::get('/', 'index')->middleware('permission:stock-transfers.view');
+            Route::post('/', 'store')->middleware('permission:stock-transfers.create');
+            Route::get('/{stockTransfer}', 'show')->middleware('permission:stock-transfers.view');
+            Route::match(['put', 'patch'], '/{stockTransfer}', 'update')->middleware('permission:stock-transfers.update');
+            Route::delete('/{stockTransfer}', 'destroy')->middleware('permission:stock-transfers.delete');
+
+            Route::post('/{stockTransfer}/ship', 'ship')->middleware('permission:stock-transfers.update');
+            Route::post('/{stockTransfer}/receive', 'receive')->middleware('permission:stock-transfers.receive');
+            Route::post('/{stockTransfer}/cancel', 'cancel')->middleware('permission:stock-transfers.update');
+        });
     });
 });

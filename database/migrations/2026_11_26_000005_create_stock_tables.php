@@ -65,6 +65,7 @@ return new class extends Migration
             $t->integer('quantity');
             $t->integer('balance_after');
             $t->decimal('unit_cost', 12, 2)->nullable();
+            $t->foreignId('supplier_id')->nullable()->constrained('suppliers')->nullOnDelete();
             $t->string('reference_type', 50)->nullable();     // sales, purchases, stock_adjustments, stock_transfers
             $t->string('reference_id', 36)->nullable();
             $t->string('note')->nullable();
@@ -74,6 +75,7 @@ return new class extends Migration
             $t->index(['location_id', 'variant_id']);
             $t->index(['reference_type', 'reference_id']);
             $t->index(['client_id', 'type']);
+            $t->index(['supplier_id', 'type']);
         });
 
         Schema::create('stock_checks', function (Blueprint $t) {
