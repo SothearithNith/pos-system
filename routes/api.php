@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\SizeController;
 use App\Http\Controllers\Api\V1\StockLocationController;
 use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\UserController;
+use App\Http\Controllers\Api\V1\VariantController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -113,6 +114,9 @@ Route::prefix('v1')->group(function () {
 
         Route::patch('/products/{product}/toggle-status', [ProdcutController::class, 'toggleStatus']);
         Route::apiResource('/products', ProdcutController::class);
+
+        Route::apiResource('/variants', VariantController::class);
+        Route::patch('/variants/{variant}/toggle-status', [VariantController::class, 'toggleStatus']);
 
         Route::patch('/payment-method/{payment_method}/toggle-status', [PaymentMethodController::class, 'toggleStatus']);
         Route::apiResource('/payment-method', PaymentMethodController::class);
