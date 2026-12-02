@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\BrandController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
+use App\Http\Controllers\Api\V1\CustomerGroupController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\ProdcutController;
 use App\Http\Controllers\Api\V1\RoleController;
@@ -120,5 +121,8 @@ Route::prefix('v1')->group(function () {
 
         Route::patch('/payment-method/{payment_method}/toggle-status', [PaymentMethodController::class, 'toggleStatus']);
         Route::apiResource('/payment-method', PaymentMethodController::class);
+
+        Route::apiResource('/customer-groups', CustomerGroupController::class);
+        Route::patch('/customer-groups/{customer_group}/toggle-status', [CustomerGroupController::class, 'toggleStatus']);
     });
 });
