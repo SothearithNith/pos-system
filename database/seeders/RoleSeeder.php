@@ -187,7 +187,6 @@ class RoleSeeder extends Seeder
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
-    /** Turn patterns like "stock-transfers.*" or "*" into permission names. */
     private function expand(array $allow, array $except, array $all): array
     {
         $match = fn(string $perm, array $patterns) => collect($patterns)
