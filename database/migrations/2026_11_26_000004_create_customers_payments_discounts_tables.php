@@ -40,12 +40,20 @@ return new class extends Migration
             $t->unique(['client_id', 'name_en']);
         });
 
+        Schema::create('code_sequences', function (Blueprint $t) {
+            $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
+            $t->string('type', 30);
+            $t->unsignedBigInteger('last_number')->default(0);
+
+            $t->primary(['client_id', 'type']);
+        });
+
         Schema::create('customers', function (Blueprint $t) {
             $t->id();
             $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
             $t->foreignId('customer_group_id')->nullable()->constrained('customer_groups')->nullOnDelete();
 
-            $t->string('code', 30)->nullable();
+            $t->string('code', 30)->nullable();            // auto-generated: CUS-{client}-{number}
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->string('phone')->nullable();
@@ -55,14 +63,13 @@ return new class extends Migration
             $t->text('note')->nullable();
 
             // personal discount (overrides group discount when set)
-            $t->string('discount_type', 10)->nullable();            // percent | fixed
+            $t->string('discount_type', 10)->nullable();   // percent | fixed
             $t->decimal('discount_value', 12, 2)->default(0);
 
-            // spending summary, base currency, net of returns.
-            // Updated when a sale / void / exchange is saved; can always be rebuilt from sales + exchanges.
+            // spending summary (maintained by sales logic)
             $t->decimal('total_spent', 14, 2)->default(0);
             $t->unsignedInteger('total_orders')->default(0);
-            $t->decimal('total_discount', 14, 2)->default(0);       // how much discount they received
+            $t->decimal('total_discount', 14, 2)->default(0);
             $t->timestamp('first_purchase_at')->nullable();
             $t->timestamp('last_purchase_at')->nullable();
 
@@ -122,5 +129,6 @@ return new class extends Migration
         Schema::dropIfExists('customers');
         Schema::dropIfExists('customer_groups');
         Schema::dropIfExists('payment_methods');
+        Schema::dropIfExists('code_sequences');
     }
 };

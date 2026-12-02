@@ -3,16 +3,17 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToClient;
+use App\Services\CodeGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Customer extends Model
 {
-    use BelongsToClient; 
+    use BelongsToClient;
+
     protected $fillable = [
         'client_id',
         'customer_group_id',
-        'code',
         'name_en',
         'name_kh',
         'phone',
@@ -25,6 +26,14 @@ class Customer extends Model
         'is_active',
     ];
 
+    protected $attributes = [
+        'discount_value' => 0,
+        'total_spent' => 0,
+        'total_orders' => 0,
+        'total_discount' => 0,
+        'is_active' => true,
+    ];
+
     protected function casts(): array
     {
         return [
@@ -33,10 +42,19 @@ class Customer extends Model
             'total_spent' => 'decimal:2',
             'total_discount' => 'decimal:2',
             'total_orders' => 'integer',
-            'first_purchase_at' => 'datetime',
+            'first_purchase_at'=> 'datetime',
             'last_purchase_at' => 'datetime',
             'is_active' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Customer $customer) {
+            if (empty($customer->code)) {
+                $customer->code = CodeGenerator::generate($customer->client_id, 'customer', 'CUS');
+            }
+        });
     }
 
     public function group(): BelongsTo
