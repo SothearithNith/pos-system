@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\CustomerGroupController;
+use App\Http\Controllers\Api\V1\DiscountController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\ProdcutController;
 use App\Http\Controllers\Api\V1\RoleController;
@@ -128,5 +129,8 @@ Route::prefix('v1')->group(function () {
 
         Route::get('customers/lookup', [CustomerController::class, 'lookup']);
         Route::apiResource('/customers', CustomerController::class);
+
+        Route::post('discounts/validate', [DiscountController::class, 'validateCoupon']);
+        Route::apiResource('discounts', DiscountController::class);
     });
 });
