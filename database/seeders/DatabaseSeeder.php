@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             CatalogSeed::class,
             CustomerPaymentSeeder::class,
             SupplierSeed::class,
+            StockSeeder::class,
         ]);
     }
 }

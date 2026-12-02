@@ -8,24 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('suppliers', function (Blueprint $t) {
-            $t->id();
-            $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
-            $t->string('code', 30)->nullable();
-            $t->string('name_en');
-            $t->string('name_kh')->nullable();
-            $t->string('contact_person')->nullable();
-            $t->string('phone')->nullable();
-            $t->string('email')->nullable();
-            $t->string('address')->nullable();
-            $t->string('tin_no')->nullable();
-            $t->text('note')->nullable();
-            $t->boolean('is_active')->default(true);
-            $t->timestamps();
 
-            $t->unique(['client_id', 'code']);
-            $t->index(['client_id', 'phone']);
-        });
 
         // Purchase order / goods receipt: buying stock from a supplier into one location
         Schema::create('purchases', function (Blueprint $t) {
@@ -97,7 +80,6 @@ return new class extends Migration
     {
         Schema::dropIfExists('purchase_payments');
         Schema::dropIfExists('purchase_items');
-        Schema::dropIfExists('purchases');
-        Schema::dropIfExists('suppliers');
+        Schema::dropIfExists('purchases'); 
     }
 };
