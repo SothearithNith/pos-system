@@ -10,18 +10,15 @@ use App\Models\Stock;
 use App\Models\StockCheck;
 use App\Services\CodeGenerator;
 use App\Services\StockService;
+use App\Support\Rules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class StockCheckController extends Controller
 {
-    private const WITH = [
-        'location',
-        'items.variant.product',
-        'items.variant.color',
-        'items.variant.size',
-    ];
+    private const VARIANT_WITH = ['variant.product', 'variant.color', 'variant.size'];
 
     public function __construct(private StockService $service) {}
 
@@ -44,29 +41,20 @@ class StockCheckController extends Controller
         return $this->present($stockCheck);
     }
 
-    /** POST /stock-checks: creates the empty header (draft) */
+    /** POST /stock-checks: creates the draft header only */
     public function store(StockCheckRequest $request): JsonResponse
     {
         $data = $request->validated();
         $user = $request->user();
 
-        $check = DB::transaction(function () use ($data, $user) {
-            $check = StockCheck::create([
-                'client_id' => $user->client_id,
-                'location_id' => $data['location_id'],
-                'check_no' => CodeGenerator::generate($user->client_id, 'stock_check', 'CHK'),
-                'status' => 'draft',
-                'note' => $data['note'] ?? null,
-                'created_by' => $user->id,
-            ]);
-
-            // optional: count only these variants. Leave out to count the whole location.
-            foreach ($data['variant_ids'] ?? [] as $variantId) {
-                $check->items()->create(['variant_id' => $variantId]);
-            }
-
-            return $check;
-        });
+        $check = StockCheck::create([
+            'client_id'   => $user->client_id,
+            'location_id' => $data['location_id'],
+            'check_no'    => CodeGenerator::generate($user->client_id, 'stock_check', 'CHK'),
+            'status'      => 'draft',
+            'note'        => $data['note'] ?? null,
+            'created_by'  => $user->id,
+        ]);
 
         return $this->present($check)->response()->setStatusCode(201);
     }
@@ -96,28 +84,26 @@ class StockCheckController extends Controller
 
     /**
      * ENDPOINT 1: POST /stock-checks/{id}/start
-     * Gets every variant in the location with full detail and saves the system quantity.
+     * Starts the check and returns EVERY variant of the location with its system quantity, in one request.
      */
     public function start(StockCheck $stockCheck): StockCheckResource
     {
-        $check = $this->service->startCheck($stockCheck);
-
-        return $this->present($check);
+        return $this->present($this->service->startCheck($stockCheck));
     }
 
     /**
      * ENDPOINT 2: PUT /stock-checks/{id}/counts
-     * Staff counts are saved and difference_qty is calculated by the server.
+     * Saves staff counts. Only variants with a difference are stored in stock_check_items.
      * Optional "complete": true posts the differences to stock (needs stock-checks.approve).
      */
     public function saveCounts(Request $request, StockCheck $stockCheck): StockCheckResource
     {
         $data = $request->validate([
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.variant_id' => ['required', 'uuid', 'distinct'],
+            'items'               => ['required', 'array', 'min:1'],
+            'items.*.variant_id'  => ['required', 'uuid', Rules::variant($request->user()->client_id), 'distinct'],
             'items.*.counted_qty' => ['required', 'integer', 'min:0'],
-            'items.*.note' => ['nullable', 'string', 'max:255'],
-            'complete' => ['sometimes', 'boolean'],
+            'items.*.note'        => ['nullable', 'string', 'max:255'],
+            'complete'            => ['sometimes', 'boolean'],
         ]);
 
         if ($request->boolean('complete')) {
@@ -139,12 +125,10 @@ class StockCheckController extends Controller
         return $this->present($stockCheck->fresh());
     }
 
-    /** POST /stock-checks/{id}/complete (optional: same as "complete": true above) */
+    /** POST /stock-checks/{id}/complete (same as "complete": true) */
     public function complete(Request $request, StockCheck $stockCheck): StockCheckResource
     {
-        $check = $this->service->completeCheck($stockCheck, $request->user()->id);
-
-        return $this->present($check);
+        return $this->present($this->service->completeCheck($stockCheck, $request->user()->id));
     }
 
     public function cancel(StockCheck $stockCheck): StockCheckResource
@@ -158,21 +142,69 @@ class StockCheckController extends Controller
         return $this->present($stockCheck);
     }
 
-    /** Loads the check with full variant detail and attaches the live stock values. */
+    /**
+     * draft / counting: every variant of the location (live from `stocks`), with any saved difference merged in.
+     * completed / cancelled: only the stored difference rows.
+     */
     private function present(StockCheck $check): StockCheckResource
     {
-        $check->load(self::WITH);
+        $check->load('location');
 
-        $stocks = Stock::where('location_id', $check->location_id)->get()->keyBy('variant_id');
+        $stored = $check->items()->with(self::VARIANT_WITH)->get()->keyBy('variant_id');
 
-        $check->items->each(function ($item) use ($stocks) {
-            $stock = $stocks->get($item->variant_id);
+        $lines = $check->status === 'counting'
+            ? $this->liveLines($check, $stored)
+            : $this->storedLines($stored);
 
-            $item->setAttribute('current_qty', $stock?->quantity);
-            $item->setAttribute('min_quantity', $stock?->min_quantity);
-            $item->setAttribute('avg_cost', $stock?->avg_cost);
-        });
+        $check->loadCount('items');
+        $check->setAttribute('lines', $lines);
 
         return new StockCheckResource($check);
+    }
+
+    private function liveLines(StockCheck $check, Collection $stored): Collection
+    {
+        $stocks = Stock::with(self::VARIANT_WITH)
+            ->where('location_id', $check->location_id)
+            ->get();
+
+        $lines = $stocks->map(function ($stock) use ($stored) {
+            $row = $stored->get($stock->variant_id);
+
+            return [
+                'variant'        => $stock->variant,
+                'system_qty'     => $row?->system_qty ?? $stock->quantity,
+                'counted_qty'    => $row?->counted_qty,
+                'difference_qty' => $row?->difference_qty ?? 0,
+                'note'           => $row?->note,
+                'min_quantity'   => $stock->min_quantity,
+                'avg_cost'       => $stock->avg_cost,
+            ];
+        });
+
+        // counted variants that have no stock row (system 0)
+        $extra = $stored->reject(fn($row) => $stocks->contains('variant_id', $row->variant_id))
+            ->map(fn($row) => $this->storedLine($row));
+
+        return $lines->concat($extra)->sortBy(fn($l) => $l['variant']->sku)->values();
+    }
+
+    private function storedLines(Collection $stored): Collection
+    {
+        return $stored->map(fn($row) => $this->storedLine($row))
+            ->sortBy(fn($l) => $l['variant']->sku)->values();
+    }
+
+    private function storedLine($row): array
+    {
+        return [
+            'variant'        => $row->variant,
+            'system_qty'     => $row->system_qty,
+            'counted_qty'    => $row->counted_qty,
+            'difference_qty' => $row->difference_qty,
+            'note'           => $row->note,
+            'min_quantity'   => null,
+            'avg_cost'       => null,
+        ];
     }
 }

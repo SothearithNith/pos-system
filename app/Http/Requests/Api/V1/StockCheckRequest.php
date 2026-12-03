@@ -17,23 +17,12 @@ class StockCheckRequest extends FormRequest
         $clientId = $this->user()->client_id;
 
         return [
-            // Location cannot change after creation.
+            // location cannot change after creation, so it is only accepted on POST
             'location_id' => [
                 $this->isMethod('POST') ? 'required' : 'prohibited',
-                Rule::exists('stock_locations', 'id')
-                    ->where('client_id', $clientId),
+                Rule::exists('stock_locations', 'id')->where('client_id', $clientId)
             ],
-
-            'note' => ['nullable', 'string'],
-
-            // Omit variant_ids to count everything in the location.
-            'variant_ids' => ['sometimes', 'array', 'min:1'],
-
-            'variant_ids.*' => [
-                'uuid',
-                'exists:variants,id',
-                'distinct',
-            ],
+            'note'        => ['nullable', 'string'],
         ];
     }
 
