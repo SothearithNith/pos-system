@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToClient;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class CashShift extends Model
+{
+    use BelongsToClient;
+
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'opening_cash' => 'decimal:2',
+            'expected_cash' => 'decimal:2',
+            'closing_cash' => 'decimal:2',
+            'difference' => 'decimal:2',
+            'opened_at' => 'datetime',
+            'closed_at' => 'datetime'
+        ];
+    }
+
+    public function register(): BelongsTo
+    {
+        return $this->belongsTo(CashRegister::class, 'cash_register_id');
+    }
+}
