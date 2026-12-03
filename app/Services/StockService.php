@@ -10,8 +10,8 @@ use App\Models\StockCheckItem;
 use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\Variant;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class StockService
 {
@@ -79,18 +79,18 @@ class StockService
             $stock->forceFill(['quantity' => $after, 'avg_cost' => $avg])->save();
 
             return StockMovement::withoutGlobalScopes()->create([
-                'client_id'      => $clientId,
-                'location_id'    => $locationId,
-                'variant_id'     => $variantId,
-                'type'           => $type,
-                'quantity'       => $qty,
-                'balance_after'  => $after,
-                'unit_cost'      => $unitCost,
+                'client_id' => $clientId,
+                'location_id' => $locationId,
+                'variant_id' => $variantId,
+                'type' => $type,
+                'quantity' => $qty,
+                'balance_after' => $after,
+                'unit_cost' => $unitCost,
+                'supplier_id' => $supplierId,
                 'reference_type' => $refType,
-                'reference_id'   => $refId,
-                'note'           => $note,
-                'created_by'     => $userId,
-                'supplier_id'    => $supplierId,
+                'reference_id' => $refId,
+                'note' => $note,
+                'created_by' => $userId,
             ]);
         });
     }
@@ -114,13 +114,15 @@ class StockService
             ->lockForUpdate()->value('quantity');
     }
 
+    /* ---------------------------------------------------------------
+     |  Opening stock
+     | --------------------------------------------------------------- */
 
     public function opening(int $clientId, int $locationId, array $items, ?int $userId, ?int $defaultSupplierId = null): Collection
     {
         return DB::transaction(function () use ($clientId, $locationId, $items, $userId, $defaultSupplierId) {
             $movements = collect();
 
-            // sorted so concurrent requests lock rows in the same order (no deadlocks)
             foreach (collect($items)->sortBy('variant_id') as $i) {
                 $exists = StockMovement::withoutGlobalScopes()
                     ->where('location_id', $locationId)
@@ -146,7 +148,7 @@ class StockService
                     refType: 'opening',
                     note: 'Opening stock',
                     userId: $userId,
-                    supplierId: $i['supplier_id'] ?? $defaultSupplierId,   // item supplier wins
+                    supplierId: $i['supplier_id'] ?? $defaultSupplierId,
                 ));
             }
 
@@ -211,7 +213,11 @@ class StockService
      |  Stock checks
      | --------------------------------------------------------------- */
 
-    /** draft -> counting: snapshot system quantities */
+    /**
+     * ENDPOINT 1. draft -> counting.
+     * Takes every variant that has a stock row in the location (or only the variants chosen
+     * when the check was created) and saves the SYSTEM quantity as system_qty.
+     */
     public function startCheck(StockCheck $check): StockCheck
     {
         return DB::transaction(function () use ($check) {
@@ -221,48 +227,71 @@ class StockService
                 throw new StockException('Only draft stock checks can be started.');
             }
 
-            $qty = Stock::withoutGlobalScopes()->where('location_id', $check->location_id)
+            $selected = $check->items()->pluck('variant_id');
+
+            $stocks = Stock::withoutGlobalScopes()
+                ->where('location_id', $check->location_id)
+                ->when($selected->isNotEmpty(), fn($q) => $q->whereIn('variant_id', $selected))
                 ->pluck('quantity', 'variant_id');
 
-            // items chosen at creation = partial count, none chosen = count everything
-            $ids = $check->items()->pluck('variant_id');
-            if ($ids->isEmpty()) {
-                $ids = $qty->keys();
-            }
+            // chosen variants that have no stock row yet are counted with system_qty = 0
+            $ids = $selected->merge($stocks->keys())->unique()->values();
+
             if ($ids->isEmpty()) {
                 throw new StockException('This location has no stock to count.');
             }
 
-            foreach ($ids as $variantId) {
-                StockCheckItem::updateOrCreate(
-                    ['stock_check_id' => $check->id, 'variant_id' => $variantId],
-                    ['system_qty' => (int) ($qty[$variantId] ?? 0), 'counted_qty' => null, 'difference_qty' => 0],
-                );
-            }
+            // sorted by SKU so staff see a stable list
+            $ordered = Variant::whereIn('id', $ids)->orderBy('sku')->pluck('id');
 
-            $check->update(['status' => 'counting', 'started_at' => now()]);
+            // a draft has no counts yet, so the lines are rebuilt from scratch
+            $check->items()->delete();
+
+            $now = now();
+            $check->items()->insert(
+                $ordered->map(fn($variantId) => [
+                    'stock_check_id' => $check->id,
+                    'variant_id' => $variantId,
+                    'system_qty' => (int) ($stocks[$variantId] ?? 0),
+                    'counted_qty' => null,
+                    'difference_qty' => 0,
+                    'note' => null,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all()
+            );
+
+            $check->update(['status' => 'counting', 'started_at' => $now]);
 
             return $check;
         });
     }
 
+    /**
+     * ENDPOINT 2. Staff counts are saved and the difference is calculated by the server:
+     * difference_qty = counted_qty - system_qty. Can be called many times (partial counting).
+     */
     public function saveCounts(StockCheck $check, array $items): void
     {
         DB::transaction(function () use ($check, $items) {
+            $check = StockCheck::withoutGlobalScopes()->whereKey($check->id)->lockForUpdate()->first();
+
             if ($check->status !== 'counting') {
                 throw new StockException('Counts can only be saved while the check is in "counting" status.');
             }
 
-            $rows = $check->items()->get()->keyBy('variant_id');
+            $rows = $check->items()->lockForUpdate()->get()->keyBy('variant_id');
 
             foreach ($items as $i) {
                 $row = $rows[$i['variant_id']]
                     ?? throw new StockException("Variant {$i['variant_id']} is not part of this stock check.");
 
+                $counted = (int) $i['counted_qty'];
+
                 $row->update([
-                    'counted_qty'    => (int) $i['counted_qty'],
-                    'difference_qty' => (int) $i['counted_qty'] - $row->system_qty,
-                    'note'           => $i['note'] ?? $row->note,
+                    'counted_qty' => $counted,
+                    'difference_qty' => $counted - (int) $row->system_qty,
+                    'note' => $i['note'] ?? $row->note,
                 ]);
             }
         });
@@ -287,21 +316,21 @@ class StockService
 
             if ($diffs->isNotEmpty()) {
                 $adj = StockAdjustment::create([
-                    'client_id'      => $check->client_id,
-                    'location_id'    => $check->location_id,
+                    'client_id' => $check->client_id,
+                    'location_id' => $check->location_id,
                     'stock_check_id' => $check->id,
-                    'adjustment_no'  => CodeGenerator::generate($check->client_id, 'stock_adjustment', 'ADJ'),
-                    'reason'         => 'stock_count',
-                    'status'         => 'draft',
-                    'note'           => "Stock check {$check->check_no}",
-                    'created_by'     => $userId,
+                    'adjustment_no' => CodeGenerator::generate($check->client_id, 'stock_adjustment', 'ADJ'),
+                    'reason' => 'stock_count',
+                    'status' => 'draft',
+                    'note' => "Stock check {$check->check_no}",
+                    'created_by' => $userId,
                 ]);
 
                 foreach ($diffs as $i) {
                     $adj->items()->create([
-                        'variant_id'     => $i->variant_id,
-                        'qty_before'     => $i->system_qty,
-                        'qty_after'      => $i->counted_qty,
+                        'variant_id' => $i->variant_id,
+                        'qty_before' => $i->system_qty,
+                        'qty_after' => $i->counted_qty,
                         'difference_qty' => $i->difference_qty,
                     ]);
                 }
@@ -385,7 +414,6 @@ class StockService
             $t = $this->lockTransfer($transfer);
 
             if ($t->status === 'in_transit') {
-                // give the goods back to the source location
                 foreach ($t->items()->orderBy('variant_id')->get() as $item) {
                     $this->move(
                         clientId: $t->client_id,
@@ -415,7 +443,6 @@ class StockService
         return StockTransfer::withoutGlobalScopes()->whereKey($transfer->id)->lockForUpdate()->first();
     }
 
-    /** cost at the moment the goods left the source location */
     private function transferCost(StockTransfer $t, string $variantId): float
     {
         return (float) StockMovement::withoutGlobalScopes()

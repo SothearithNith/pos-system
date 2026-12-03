@@ -41,7 +41,7 @@ class PurchaseController extends Controller
 
     public function show(Purchase $purchase): PurchaseResource
     {
-        return new PurchaseResource($purchase->load(self::WITH));
+        return $this->present($purchase);
     }
 
     public function store(PurchaseRequest $request): JsonResponse
@@ -134,7 +134,7 @@ class PurchaseController extends Controller
 
     public function order(Purchase $purchase): PurchaseResource
     {
-        return new PurchaseResource($this->service->order($purchase)->load(self::WITH));
+        return $this->present($this->service->order($purchase));
     }
 
     /** body optional: { "items": [ { "item_id": 1, "quantity": 20 } ] } */
@@ -146,9 +146,7 @@ class PurchaseController extends Controller
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
 
-        $p = $this->service->receive($purchase, $data['items'] ?? null, $request->user()->id);
-
-        return new PurchaseResource($p->load(self::WITH));
+        return $this->present($this->service->receive($purchase, $data['items'] ?? null, $request->user()->id));
     }
 
     public function pay(Request $request, Purchase $purchase): PurchaseResource
@@ -170,5 +168,11 @@ class PurchaseController extends Controller
     public function cancel(Purchase $purchase): PurchaseResource
     {
         return new PurchaseResource($this->service->cancel($purchase)->load(self::WITH));
+    }
+    private function present(Purchase $purchase): PurchaseResource
+    {
+        $purchase->load(self::WITH)->setRelation('movements', $purchase->stockMovements());
+
+        return new PurchaseResource($purchase);
     }
 }

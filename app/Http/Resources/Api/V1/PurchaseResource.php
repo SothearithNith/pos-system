@@ -55,6 +55,7 @@ class PurchaseResource extends JsonResource
                 'discount_amount' => $i->discount_amount,
                 'line_total' => $i->line_total,
             ])),
+            'stock_movements' => StockMovementResource::collection($this->whenLoaded('movements')),
             'payments' => $this->whenLoaded('payments', fn() => $this->payments->map(fn($p) => [
                 'id' => $p->id,
                 'payment_method_id' => $p->payment_method_id,
