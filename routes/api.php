@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BranchesController;
 use App\Http\Controllers\Api\V1\BrandController;
+use App\Http\Controllers\Api\V1\CashRegisterController;
+use App\Http\Controllers\Api\V1\CashShiftController;
 use App\Http\Controllers\Api\V1\CategoryController;
 use App\Http\Controllers\Api\V1\ClientController;
 use App\Http\Controllers\Api\V1\ColorController;
@@ -11,7 +13,9 @@ use App\Http\Controllers\Api\V1\CustomerGroupController;
 use App\Http\Controllers\Api\V1\DiscountController;
 use App\Http\Controllers\Api\V1\PaymentMethodController;
 use App\Http\Controllers\Api\V1\ProdcutController;
+use App\Http\Controllers\Api\V1\PurchaseController;
 use App\Http\Controllers\Api\V1\RoleController;
+use App\Http\Controllers\Api\V1\SaleController;
 use App\Http\Controllers\Api\V1\SizeController;
 use App\Http\Controllers\Api\V1\StockAdjustmentController;
 use App\Http\Controllers\Api\V1\StockCheckController;
@@ -266,6 +270,49 @@ Route::prefix('v1')->group(function () {
             Route::post('/{stockTransfer}/ship', 'ship')->middleware('permission:stock-transfers.update');
             Route::post('/{stockTransfer}/receive', 'receive')->middleware('permission:stock-transfers.receive');
             Route::post('/{stockTransfer}/cancel', 'cancel')->middleware('permission:stock-transfers.update');
+        });
+
+        // ---------------- Purchasing ----------------
+        Route::controller(PurchaseController::class)->prefix('purchases')->group(function () {
+            Route::get('/', 'index')->middleware('permission:purchase-orders.view');
+            Route::post('/', 'store')->middleware('permission:purchase-orders.create');
+            Route::get('/{purchase}', 'show')->middleware('permission:purchase-orders.view');
+            Route::match(['put', 'patch'], '/{purchase}', 'update')->middleware('permission:purchase-orders.update');
+            Route::delete('/{purchase}', 'destroy')->middleware('permission:purchase-orders.delete');
+
+            Route::post('/{purchase}/order', 'order')->middleware('permission:purchase-orders.update');
+            Route::post('/{purchase}/receive', 'receive')->middleware('permission:purchase-orders.receive');
+            Route::post('/{purchase}/payments', 'pay')->middleware('permission:purchase-orders.update');
+            Route::post('/{purchase}/cancel', 'cancel')->middleware('permission:purchase-orders.update');
+        });
+
+        // ---------------- Cash registers & shifts ----------------
+        Route::controller(CashRegisterController::class)->prefix('cash-registers')->group(function () {
+            Route::patch('/{cashRegister}/toggle-status', 'toggleStatus')->middleware('permission:cash-registers.update');
+            Route::get('/', 'index')->middleware('permission:cash-registers.view');
+            Route::post('/', 'store')->middleware('permission:cash-registers.create');
+            Route::get('/{cashRegister}', 'show')->middleware('permission:cash-registers.view');
+            Route::match(['put', 'patch'], '/{cashRegister}', 'update')->middleware('permission:cash-registers.update');
+            Route::delete('/{cashRegister}', 'destroy')->middleware('permission:cash-registers.delete');
+        });
+
+        Route::controller(CashShiftController::class)->prefix('shifts')->group(function () {
+            // current FIRST, so "current" is not read as {cashShift}
+            Route::get('/current', 'current')->middleware('permission:shifts.view|sales.create');
+            Route::get('/', 'index')->middleware('permission:shifts.view');
+            Route::post('/open', 'open')->middleware('permission:shifts.create');
+            Route::get('/{cashShift}', 'show')->middleware('permission:shifts.view');
+            Route::post('/{cashShift}/close', 'close')->middleware('permission:shifts.update');
+        });
+
+        // ---------------- Sales ----------------
+        Route::controller(SaleController::class)->prefix('sales')->group(function () {
+            Route::get('/', 'index')->middleware('permission:sales.view');
+            Route::post('/', 'store')->middleware('permission:sales.create');
+            Route::get('/{sale}', 'show')->middleware('permission:sales.view');
+            Route::delete('/{sale}', 'destroy')->middleware('permission:sales.create');
+            Route::post('/{sale}/checkout', 'checkout')->middleware('permission:sales.create');
+            Route::post('/{sale}/void', 'void')->middleware('permission:sales.void');
         });
     });
 });

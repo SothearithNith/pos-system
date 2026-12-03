@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Http\Resources\Api\V1;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class SaleResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'invoice_no' => $this->invoice_no,
+            'location_id' => $this->location_id,
+            'customer_id' => $this->customer_id,
+            'customer' => $this->whenLoaded('customer', fn() => $this->customer ? [
+                'id' => $this->customer->id,
+                'code' => $this->customer->code,
+                'name_en' => $this->customer->name_en,
+                'phone' => $this->customer->phone,
+            ] : null),
+            'cash_shift_id' => $this->cash_shift_id,
+            'currency' => $this->currency,
+            'exchange_rate' => $this->exchange_rate,
+            'subtotal' => $this->subtotal,
+            'discount_id' => $this->discount_id,
+            'discount_source' => $this->discount_source,
+            'discount_type' => $this->discount_type,
+            'discount_value' => $this->discount_value,
+            'discount_amount' => $this->discount_amount,
+            'tax_amount' => $this->tax_amount,
+            'total' => $this->total,
+            'total_base' => $this->total_base,
+            'paid_amount' => $this->paid_amount,
+            'change_amount' => $this->change_amount,
+            'payment_status' => $this->payment_status,
+            'status' => $this->status,
+            'note' => $this->note,
+            'created_by' => $this->created_by,
+            'sold_at' => $this->sold_at,
+            'voided_by' => $this->voided_by,
+            'void_reason' => $this->void_reason,
+            'voided_at' => $this->voided_at,
+            'items_count' => $this->whenCounted('items'),
+            'items' => $this->whenLoaded('items', fn() => $this->items->map(fn($i) => [
+                'id' => $i->id,
+                'variant_id' => $i->variant_id,
+                'sku' => $i->sku,
+                'product_name_en' => $i->product_name_en,
+                'product_name_kh' => $i->product_name_kh,
+                'variant_name_en' => $i->variant_name_en,
+                'variant_name_kh' => $i->variant_name_kh,
+                'quantity' => $i->quantity,
+                'unit_price' => $i->unit_price,
+                'unit_cost' => $i->unit_cost,
+                'discount_type' => $i->discount_type,
+                'discount_value' => $i->discount_value,
+                'discount_amount' => $i->discount_amount,
+                'line_total' => $i->line_total,
+            ])),
+            'payments' => $this->whenLoaded('payments', fn() => $this->payments->map(fn($p) => [
+                'id' => $p->id,
+                'payment_method_id' => $p->payment_method_id,
+                'payment_method' => $p->paymentMethod ? ['code' => $p->paymentMethod->code, 'name_en' => $p->paymentMethod->name_en, 'is_cash' => $p->paymentMethod->is_cash] : null,
+                'amount' => $p->amount,
+                'currency' => $p->currency,
+                'exchange_rate' => $p->exchange_rate,
+                'amount_base' => $p->amount_base,
+                'reference_no' => $p->reference_no,
+                'paid_at' => $p->paid_at,
+            ])),
+        ];
+    }
+}
