@@ -230,8 +230,7 @@ Route::prefix('v1')->group(function () {
             Route::patch('/{stock}', 'update')->middleware('permission:stocks.update');
         });
 
-        Route::get('/stock-movements', [StockMovementController::class, 'index'])
-            ->middleware('permission:stock-movements.view');
+        Route::get('/stock-movements', [StockMovementController::class, 'index'])->middleware('permission:stock-movements.view');
 
         Route::controller(StockCheckController::class)->prefix('stock-checks')->group(function () {
             Route::get('/', 'index')->middleware('permission:stock-checks.view');
