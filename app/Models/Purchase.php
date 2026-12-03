@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToClient;
+use App\Models\Concerns\HasStockMovements;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Purchase extends Model
 {
-    use BelongsToClient;
+    use BelongsToClient, HasStockMovements;
 
     protected $guarded = [];
 
@@ -26,6 +27,11 @@ class Purchase extends Model
             'ordered_at' => 'datetime',
             'received_at' => 'datetime',
         ];
+    }
+
+    public function stockReferenceType(): string
+    {
+        return 'purchases';
     }
 
     public function supplier(): BelongsTo

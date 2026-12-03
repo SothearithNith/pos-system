@@ -17,7 +17,12 @@ class SaleController extends Controller
     private const WITH = ['customer', 'items', 'payments.paymentMethod'];
 
     public function __construct(private SaleService $service) {}
+    private function present(Sale $sale): SaleResource
+    {
+        $sale->load(self::WITH)->setRelation('movements', $sale->stockMovements());
 
+        return new SaleResource($sale);
+    }
     public function index(Request $request)
     {
         $sales = Sale::query()
@@ -39,7 +44,7 @@ class SaleController extends Controller
 
     public function show(Sale $sale): SaleResource
     {
-        return new SaleResource($sale->load(self::WITH));
+        return $this->present($sale);
     }
 
     /** POST /sales: checkout, or park with "hold": true */
@@ -47,7 +52,7 @@ class SaleController extends Controller
     {
         $sale = $this->service->create($request->user(), $request->validated());
 
-        return (new SaleResource($sale->load(self::WITH)))->response()->setStatusCode(201);
+        return $this->present($sale)->response()->setStatusCode(201);
     }
 
     /** POST /sales/{id}/checkout: pay a held sale */
@@ -55,14 +60,14 @@ class SaleController extends Controller
     {
         $data = $request->validate(Rules::payments($request->user()->client_id, 'required'));
 
-        return new SaleResource($this->service->checkout($sale, $request->user(), $data['payments'])->load(self::WITH));
+        return $this->present($this->service->checkout($sale, $request->user(), $data['payments']));
     }
 
     public function void(Request $request, Sale $sale): SaleResource
     {
         $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
 
-        return new SaleResource($this->service->void($sale, $request->user(), $data['reason'])->load(self::WITH));
+        return $this->present($this->service->void($sale, $request->user(), $data['reason']));
     }
 
     /** held sales only (completed ones are voided, never deleted) */

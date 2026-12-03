@@ -243,8 +243,11 @@ Route::prefix('v1')->group(function () {
             Route::match(['put', 'patch'], '/{stockCheck}', 'update')->middleware('permission:stock-checks.update');
             Route::delete('/{stockCheck}', 'destroy')->middleware('permission:stock-checks.delete');
 
+            // the 2 counting endpoints
             Route::post('/{stockCheck}/start', 'start')->middleware('permission:stock-checks.update');
             Route::put('/{stockCheck}/counts', 'saveCounts')->middleware('permission:stock-checks.update');
+
+            // optional
             Route::post('/{stockCheck}/complete', 'complete')->middleware('permission:stock-checks.approve');
             Route::post('/{stockCheck}/cancel', 'cancel')->middleware('permission:stock-checks.update');
         });

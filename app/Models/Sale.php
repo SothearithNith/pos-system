@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToClient;
+use App\Models\Concerns\HasStockMovements;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Sale extends Model
 {
-    use BelongsToClient, HasUuids;
+    use BelongsToClient, HasUuids, HasStockMovements;
 
     protected $guarded = [];
 
@@ -29,6 +30,11 @@ class Sale extends Model
             'sold_at' => 'datetime',
             'voided_at' => 'datetime',
         ];
+    }
+
+    public function stockReferenceType(): string
+    {
+        return 'sales';
     }
 
     public function customer(): BelongsTo
