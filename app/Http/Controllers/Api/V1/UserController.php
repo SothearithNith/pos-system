@@ -75,9 +75,9 @@ class UserController extends Controller
             'data' => UserResource::collection($users->getCollection()),
             'meta' => [
                 'current_page' => $users->currentPage(),
-                'last_page'    => $users->lastPage(),
-                'per_page'     => $users->perPage(),
-                'total'        => $users->total(),
+                'last_page' => $users->lastPage(),
+                'per_page' => $users->perPage(),
+                'total' => $users->total(),
             ],
             'message' => 'Users retrieved successfully.',
         ]);
@@ -101,7 +101,7 @@ class UserController extends Controller
         });
 
         return response()->json([
-            'data'    => new UserResource($user->load($this->relations)),
+            'data' => new UserResource($user->load($this->relations)),
             'message' => 'User created successfully.',
         ], 201);
     }
@@ -112,7 +112,7 @@ class UserController extends Controller
         $this->ensureInScope($request, $user);
 
         return response()->json([
-            'data'    => new UserResource($user->load($this->relations)),
+            'data' => new UserResource($user->load($this->relations)),
             'message' => 'User retrieved successfully.',
         ]);
     }

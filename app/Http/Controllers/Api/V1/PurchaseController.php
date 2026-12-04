@@ -141,7 +141,7 @@ class PurchaseController extends Controller
     public function receive(Request $request, Purchase $purchase): PurchaseResource
     {
         $data = $request->validate([
-            'items'            => ['sometimes', 'array', 'min:1'],
+            'items' => ['sometimes', 'array', 'min:1'],
             'items.*.item_id'  => ['required', 'integer', 'distinct'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
         ]);
@@ -153,11 +153,11 @@ class PurchaseController extends Controller
     {
         $data = $request->validate([
             'payment_method_id' => ['required', Rules::paymentMethod($request->user()->client_id)],
-            'amount'            => ['required', 'numeric', 'gt:0'],
-            'currency'          => ['nullable', 'string', 'size:3'],
-            'exchange_rate'     => ['nullable', 'numeric', 'gt:0'],
-            'reference_no'      => ['nullable', 'string', 'max:255'],
-            'paid_at'           => ['nullable', 'date'],
+            'amount' => ['required', 'numeric', 'gt:0'],
+            'currency' => ['nullable', 'string', 'size:3'],
+            'exchange_rate' => ['nullable', 'numeric', 'gt:0'],
+            'reference_no' => ['nullable', 'string', 'max:255'],
+            'paid_at' => ['nullable', 'date'],
         ]);
 
         $p = $this->service->pay($purchase, $data, $request->user()->id);
