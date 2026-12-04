@@ -226,15 +226,14 @@ Route::prefix('v1')->group(function () {
 
         // ---------------- Inventory ----------------
         Route::controller(StockController::class)->prefix('stocks')->group(function () {
-            // opening FIRST, so "opening" is not read as {stock}
             Route::post('/opening', 'opening')->middleware('permission:stocks.create');
-
             Route::get('/', 'index')->middleware('permission:stocks.view');
             Route::get('/{stock}', 'show')->middleware('permission:stocks.view');
             Route::patch('/{stock}', 'update')->middleware('permission:stocks.update');
         });
 
-        Route::get('/stock-movements', [StockMovementController::class, 'index'])->middleware('permission:stock-movements.view');
+        Route::get('/stock-movements', [StockMovementController::class, 'index'])
+            ->middleware('permission:stock-movements.view');
 
         Route::controller(StockCheckController::class)->prefix('stock-checks')->group(function () {
             Route::get('/', 'index')->middleware('permission:stock-checks.view');
@@ -243,11 +242,8 @@ Route::prefix('v1')->group(function () {
             Route::match(['put', 'patch'], '/{stockCheck}', 'update')->middleware('permission:stock-checks.update');
             Route::delete('/{stockCheck}', 'destroy')->middleware('permission:stock-checks.delete');
 
-            // the 2 counting endpoints
             Route::post('/{stockCheck}/start', 'start')->middleware('permission:stock-checks.update');
             Route::put('/{stockCheck}/counts', 'saveCounts')->middleware('permission:stock-checks.update');
-
-            // optional
             Route::post('/{stockCheck}/complete', 'complete')->middleware('permission:stock-checks.approve');
             Route::post('/{stockCheck}/cancel', 'cancel')->middleware('permission:stock-checks.update');
         });
@@ -276,6 +272,11 @@ Route::prefix('v1')->group(function () {
         });
 
         // ---------------- Purchasing ----------------
+        // Which locations a user may work in
+        Route::get('users/{user}/locations', [UserLocationController::class, 'show'])->middleware('permission:users.view');
+        Route::put('users/{user}/locations', [UserLocationController::class, 'update'])->middleware('permission:users.update');
+
+        // ================= PURCHASING =================
         Route::controller(PurchaseController::class)->prefix('purchases')->group(function () {
             Route::get('/', 'index')->middleware('permission:purchase-orders.view');
             Route::post('/', 'store')->middleware('permission:purchase-orders.create');
@@ -300,7 +301,6 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::controller(CashShiftController::class)->prefix('shifts')->group(function () {
-            // current FIRST, so "current" is not read as {cashShift}
             Route::get('/current', 'current')->middleware('permission:shifts.view|sales.create');
             Route::get('/', 'index')->middleware('permission:shifts.view');
             Route::post('/open', 'open')->middleware('permission:shifts.create');
