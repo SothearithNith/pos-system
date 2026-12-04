@@ -22,19 +22,20 @@ class SaleService
     public function create(User $user, array $data): Sale
     {
         return DB::transaction(function () use ($user, $data) {
-            $hold       = (bool) ($data['hold'] ?? false);
-            $shift      = $this->openShift($user);
+            // $hold = (bool) ($data['hold'] ?? false);
+            $shift = $this->openShift($user);
             $locationId = $shift->register->location_id;
-            $rate       = (float) ($data['exchange_rate'] ?? 1);
+            $rate = (float) ($data['exchange_rate'] ?? 1);
 
             $customer = isset($data['customer_id']) ? Customer::with('group')->find($data['customer_id']) : null;
 
-            $lines    = $this->buildLines($locationId, $data['items']);
+            $lines = $this->buildLines($locationId, $data['items']);
             $subtotal = round(collect($lines)->sum('line_total'), 2);
 
             [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal);
 
-            $total = round($subtotal - $amount, 2);
+            $total = round($subtotal - $amount, 2); // no payments sent (and something to pay) = just calculate and keep it pending
+            $hold = (bool) ($data['hold'] ?? false) || (empty($data['payments']) && $total > 0);
 
             $sale = Sale::create([
                 'client_id' => $user->client_id,
@@ -53,7 +54,7 @@ class SaleService
                 'tax_amount' => 0,
                 'total' => $total,
                 'total_base' => round($total * $rate, 2),
-                'status' => 'hold',
+                'status' => $hold ? 'hold' : 'completed',
                 'note' => $data['note'] ?? null,
                 'created_by' => $user->id,
                 'sold_at' => now(),
