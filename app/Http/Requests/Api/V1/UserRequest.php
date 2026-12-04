@@ -46,11 +46,11 @@ class UserRequest extends FormRequest
 
     public function rules(): array
     {
-        $user      = $this->route('user');           // bound User on update, null on store
-        $isUpdate  = $user !== null;
-        $required  = $isUpdate ? 'sometimes' : 'required';
-        $clientId  = $this->effectiveClientId();
-        $isMaster  = is_null($clientId);
+        $user = $this->route('user');           // bound User on update, null on store
+        $isUpdate = $user !== null;
+        $required = $isUpdate ? 'sometimes' : 'required';
+        $clientId = $this->effectiveClientId();
+        $isMaster = is_null($clientId);
 
         // On update, role is only mandatory when the user moves to another client / Master,
         // because the old role may no longer be valid.
@@ -69,16 +69,16 @@ class UserRequest extends FormRequest
                 Rule::exists('clients', 'id'),
             ],
 
-            'name_en'   => [$required, 'string', 'max:255'],
-            'name_kh'   => ['nullable', 'string', 'max:255'],
-            'username'  => [
+            'name_en' => [$required, 'string', 'max:255'],
+            'name_kh' => ['nullable', 'string', 'max:255'],
+            'username' => [
                 $required,
                 'string',
                 'max:100',
                 'alpha_dash',
                 Rule::unique('users', 'username')->ignore($user?->id),
             ],
-            'password'  => [$isUpdate ? 'nullable' : 'required', 'string', 'min:8', 'max:255'],
+            'password' => [$isUpdate ? 'nullable' : 'required', 'string', 'min:8', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
 
             // single role, integer id
