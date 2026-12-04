@@ -55,7 +55,13 @@ class SaleController extends Controller
         return $this->present($sale)->response()->setStatusCode(201);
     }
 
-    /** POST /sales/{id}/checkout: pay a held sale */
+    /** PUT /sales/{id}: edit a held sale (add/remove items, change customer, discount, note) */
+    public function update(SaleRequest $request, Sale $sale): SaleResource
+    {
+        return $this->present(
+            $this->service->update($sale, $request->user(), $request->validated())
+        );
+    }
     public function checkout(Request $request, Sale $sale): SaleResource
     {
         $data = $request->validate(Rules::payments($request->user()->client_id, 'required'));

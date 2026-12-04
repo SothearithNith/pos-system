@@ -313,6 +313,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/', 'index')->middleware('permission:sales.view');
             Route::post('/', 'store')->middleware('permission:sales.create');
             Route::get('/{sale}', 'show')->middleware('permission:sales.view');
+            Route::put('/{sale}/update', 'update')->middleware('permission:sales.create');
             Route::delete('/{sale}', 'destroy')->middleware('permission:sales.create');
             Route::post('/{sale}/checkout', 'checkout')->middleware('permission:sales.create');
             Route::post('/{sale}/void', 'void')->middleware('permission:sales.void');

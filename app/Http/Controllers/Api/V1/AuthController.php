@@ -14,9 +14,8 @@ use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
-    // private const ACCESS_MINUTES = 60;   // short-lived: used on every API call
+    private const ACCESS_MINUTES = 60;   // short-lived: used on every API call
     private const REFRESH_DAYS   = 30;   // long-lived: only used on POST /refresh
-    private const ACCESS_MINUTES = 1;
 
     public function login(LoginRequest $request): JsonResponse
     {

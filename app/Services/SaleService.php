@@ -70,7 +70,50 @@ class SaleService
         });
     }
 
-    /** hold -> completed */
+    /** hold -> hold: replace items and recalculate. Stock and payments are untouched until checkout. */
+    public function update(Sale $sale, User $user, array $data): Sale
+    {
+        return DB::transaction(function () use ($sale, $data) {
+            $s = Sale::withoutGlobalScopes()->whereKey($sale->id)->lockForUpdate()->first();
+
+            if ($s->status !== 'hold') {
+                throw new StockException('Only held sales can be edited.');
+            }
+
+            // keep the current value when the field isn't sent
+            $customerId = array_key_exists('customer_id', $data) ? $data['customer_id'] : $s->customer_id;
+            $customer = $customerId ? Customer::with('group')->find($customerId) : null;
+            $rate = (float) ($data['exchange_rate'] ?? $s->exchange_rate);
+
+            // price at the sale's own location, not the cashier's current shift
+            $lines = $this->buildLines($s->location_id, $data['items']);
+            $subtotal = round(collect($lines)->sum('line_total'), 2);
+
+            [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal);
+
+            $total = round($subtotal - $amount, 2);
+
+            $s->items()->delete();
+            $s->items()->createMany($lines);
+
+            $s->update([
+                'customer_id' => $customer?->id,
+                'currency' => $data['currency'] ?? $s->currency,
+                'exchange_rate' => $rate,
+                'subtotal' => $subtotal,
+                'discount_id' => $discountId,
+                'discount_source' => $source,
+                'discount_type' => $type,
+                'discount_value' => $value,
+                'discount_amount' => $amount,
+                'total' => $total,
+                'total_base' => round($total * $rate, 2),
+                'note' => array_key_exists('note', $data) ? $data['note'] : $s->note,
+            ]);
+
+            return $s;
+        });
+    }
     public function checkout(Sale $sale, User $user, array $payments): Sale
     {
         return DB::transaction(function () use ($sale, $user, $payments) {
