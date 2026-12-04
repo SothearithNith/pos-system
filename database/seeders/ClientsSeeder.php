@@ -29,7 +29,7 @@ class ClientsSeeder extends Seeder
             foreach ($clients as $data) {
                 $client = Client::create($data);
 
-                $client->branches()->create([
+                $branch = $client->branches()->create([
                     'name_en' => 'Head Office',
                     'name_kh' => 'ទីស្នាក់ការកណ្តាល',
                     'abbreviation' => 'HO',
@@ -38,6 +38,16 @@ class ClientsSeeder extends Seeder
                     'address' => $client->address,
                     'is_active' => true,
                     'created_by' => 1,
+                ]);
+
+                // Default Stock Location
+                $client->stockLocations()->create([
+                    'branch_id' => $branch->id,
+                    'name_en' => 'Main Warehouse',
+                    'name_kh' => 'ឃ្លាំងសំខាន់',
+                    'code' => 'MAIN',
+                    'is_default' => true,
+                    'is_active' => true,
                 ]);
             }
         });

@@ -105,14 +105,31 @@ class UserRequest extends FormRequest
                 fn($q) => $q->where('client_id', $clientId)->where('is_active', true)
             );
 
+            // effective default location: request value if sent, otherwise the stored one
+            $defaultLocationId = $this->exists('default_location_id')
+                ? $this->input('default_location_id')
+                : $user?->default_location_id;
+
+            $pinRequired = $defaultLocationId !== null;
+            $alreadyHasPin = $isUpdate && filled($user->pos_pin);
+
+            $pinPresence = match (true) {
+                ! $pinRequired  => 'nullable',
+                $alreadyHasPin  => 'sometimes',   // keep the existing PIN if not sent...
+                default => 'required',    // ...otherwise it must be provided
+            };
+
             $rules += [
-                'pos_pin'             => ['nullable', 'digits_between:4,6'],
+                'pos_pin' => array_filter([
+                    $pinPresence,
+                    $pinRequired && $alreadyHasPin ? 'required' : null, // if sent, can't be blank
+                    'digits_between:4,6',
+                ]),
                 'default_location_id' => ['nullable', 'integer', $location],
-                'locations'           => ['sometimes', 'array'],
-                'locations.*'         => ['integer', 'distinct', $location],
+                'locations' => ['sometimes', 'array'],
+                'locations.*' => ['integer', 'distinct', $location],
             ];
         }
-
         return $rules;
     }
 }

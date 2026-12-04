@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Client extends Model
 {
@@ -35,5 +36,9 @@ class Client extends Model
     public function branches()
     {
         return $this->hasMany(Branch::class);
+    }
+    public function stockLocations(): HasMany
+    {
+        return $this->hasMany(StockLocation::class);
     }
 }
