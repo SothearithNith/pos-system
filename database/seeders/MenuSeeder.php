@@ -119,15 +119,15 @@ class MenuSeeder extends Seeder
                 'kh' => 'ការកំណត់',
                 'icon' => 'bi bi-gear',
                 'perm' => 'settings.view',
-                'children' => [ 
+                'children' => [
                     // Platform owner sees all clients; an Admin sees only their own (enforced in the policy).
-                    ['slug' => 'clients', 'en' => 'Clients', 'kh' => 'ម្ចាស់ហាង', 'icon' => 'bi bi-shop', 'route' => 'admin.clients', 'perm' => 'clients.view'],
+                    ['slug' => 'clients', 'en' => 'Clients', 'kh' => 'ម្ចាស់ហាង', 'icon' => 'bi bi-shop', 'route' => 'admin.settings.clients', 'perm' => 'clients.view'],
                     ['slug' => 'branches', 'en' => 'Branches', 'kh' => 'សាខា', 'icon' => 'bi bi-building', 'route' => 'admin.settings.branches', 'perm' => 'branches.view'],
                     ['slug' => 'stock-locations', 'en' => 'Stock Locations', 'kh' => 'ទីតាំងស្តុក', 'icon' => 'bi bi-geo-alt', 'route' => 'admin.settings.stock-locations', 'perm' => 'stock-locations.view'],
                     ['slug' => 'payment-methods', 'en' => 'Payment Methods', 'kh' => 'វិធីបង់ប្រាក់', 'icon' => 'bi bi-credit-card', 'route' => 'admin.settings.payment-methods', 'perm' => 'payment-methods.view'],
                     ['slug' => 'users', 'en' => 'Users', 'kh' => 'អ្នកប្រើប្រាស់', 'icon' => 'bi bi-person-gear', 'route' => 'admin.settings.users', 'perm' => 'users.view'],
                     ['slug' => 'roles', 'en' => 'Roles & Permissions', 'kh' => 'តួនាទី និងសិទ្ធិ', 'icon' => 'bi bi-shield-lock', 'route' => 'admin.settings.roles', 'perm' => 'roles.view'],
-                    ['slug' => 'system-configuration', 'en' => 'System Configuration', 'kh' => 'ការកំណត់ប្រព័ន្ធ', 'icon' => 'bi bi-sliders', 'route' => 'admin.settings.configuration', 'perm' => 'system-configuration.view'],
+                    ['slug' => 'system-configuration', 'en' => 'System Configuration', 'kh' => 'ការកំណត់ប្រព័ន្ធ', 'icon' => 'bi bi-sliders', 'route' => 'admin.settings.system-configuration', 'perm' => 'system-configuration.view'],
                 ],
             ],
         ];

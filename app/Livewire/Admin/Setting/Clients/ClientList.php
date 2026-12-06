@@ -182,14 +182,26 @@ class ClientList extends Component
             DB::transaction(function () use ($data) {
                 $client = Client::create($data);
 
-                // Same default branch the API creates on store
-                $client->branches()->create([
+                // Default branch for every new client
+                $branch = $client->branches()->create([
                     'name_en' => 'Head Office',
                     'name_kh' => 'ទីស្នាក់ការកណ្តាល',
                     'abbreviation' => 'HO',
                     'logo' => null,
                     'phone' => null,
                     'address' => $client->address,
+                    'is_active' => true,
+                    'created_by' => $client->created_by,
+                ]);
+
+                // ...and that branch's default stock location
+                // (same as BranchesController::store)
+                $branch->stockLocations()->create([
+                    'client_id' => $client->id,
+                    'code' => $branch->abbreviation . '-MAIN',
+                    'name_en' => $branch->name_en . ' Main Stock',
+                    'name_kh' => 'ស្តុកចម្បង',
+                    'is_default' => true,
                     'is_active' => true,
                     'created_by' => $client->created_by,
                 ]);
