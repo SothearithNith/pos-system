@@ -52,6 +52,10 @@ Route::middleware(['auth'])
                 Route::get('/branches', BranchList::class)
                     ->middleware('permission:branches.view')
                     ->name('branches');
+
+                Route::get('/stock-locations', \App\Livewire\Admin\Setting\StockLocation\StockLocationList::class)
+                    ->middleware('permission:stock-locations.view')
+                    ->name('stock-locations');
             });
 
         // Logout
