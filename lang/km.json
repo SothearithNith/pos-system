@@ -20,5 +20,21 @@
     "Ask an administrator to give your role access to a menu.": "សូមស្នើអ្នកគ្រប់គ្រងឱ្យផ្តល់សិទ្ធិចូលម៉ឺនុយដល់តួនាទីរបស់អ្នក។",
     "Your account": "គណនីរបស់អ្នក",
     "Role": "តួនាទី",
-    "Organisation": "អង្គភាព"
+    "Organisation": "អង្គភាព",
+    "Welcome back": "សូមស្វាគមន៍ការត្រឡប់មកវិញ",
+    "Sign in to your account": "ចូលទៅកាន់គណនីរបស់អ្នក",
+    "Username": "ឈ្មោះអ្នកប្រើប្រាស់",
+    "Password": "ពាក្យសម្ងាត់",
+    "Show password": "បង្ហាញពាក្យសម្ងាត់",
+    "Hide password": "លាក់ពាក្យសម្ងាត់",
+    "Remember me": "ចងចាំខ្ញុំ",
+    "Login": "ចូលប្រើ",
+    "Signing in...": "កំពុងចូល...",
+    "Run your whole shop from one screen.": "គ្រប់គ្រងហាងរបស់អ្នកទាំងមូលពីអេក្រង់តែមួយ។",
+    "Sell, track stock and manage purchases without switching tools.": "លក់ តាមដានស្តុក និងគ្រប់គ្រងការទិញ ដោយមិនចាំបាច់ប្តូរឧបករណ៍។",
+    "Sales & Cash": "ការលក់ និងសាច់ប្រាក់",
+    "Inventory": "ស្តុកទំនិញ",
+    "Purchasing": "ការទិញចូល",
+    "Dashboard": "ផ្ទាំងគ្រប់គ្រង",
+    "Platform": "វេទិកា"
 }

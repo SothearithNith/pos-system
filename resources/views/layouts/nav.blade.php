@@ -44,7 +44,7 @@
         </button>
 
         <div class="min-w-0 leading-tight">
-            <h1 class="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-white">{{ $title }}
+            <h1 class="truncate text-xl font-bold tracking-tight text-slate-900 dark:text-white">{{ __($title) }}
             </h1>
             <p class="hidden sm:block truncate text-xs text-slate-500 dark:text-slate-400">
                 {{ now()->translatedFormat('l, j F Y') }}</p>
@@ -59,7 +59,7 @@
                 class="hidden xl:inline-flex items-center gap-2 h-11 rounded-full bg-white px-4 text-xs font-medium text-slate-600 ring-1 ring-slate-200
                          dark:bg-slate-900 dark:text-slate-300 dark:ring-white/10">
                 <i class="bi bi-shop text-indigo-600 dark:text-indigo-400"></i>
-                <span class="max-w-40 truncate">{{ $client }}</span>
+                <span class="max-w-40 truncate">{{ __($client) }}</span>
             </span>
 
             {{-- Theme: light / dark / system --}}
