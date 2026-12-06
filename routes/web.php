@@ -6,6 +6,11 @@ use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
 use App\Livewire\Admin\Dashboard;
 
+Route::get('/locale/{locale}', function (string $locale) {
+    abort_unless(in_array($locale, \App\Http\Middleware\SetLocale::SUPPORTED, true), 404);
+    session(['locale' => $locale]);
+    return back();
+})->name('locale.switch');
 Route::redirect('/', '/dashboard');
 
 // Guests only (logged-in users are sent to /dashboard)

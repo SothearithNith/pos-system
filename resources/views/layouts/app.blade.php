@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,59 +8,176 @@
 
     <title>{{ $title ?? config('app.name', 'POS') }}</title>
 
+    {{-- Runs BEFORE first paint: applies theme (light / dark / system) and the remembered sidebar state.
+         No flash of the wrong theme, no sidebar jump on load or wire:navigate. --}}
+    <script>
+        (function() {
+            var d = document.documentElement;
+
+            function apply() {
+                var t = 'system';
+                try {
+                    t = localStorage.getItem('theme') || 'system';
+                } catch (e) {}
+                var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+                d.classList.toggle('dark', dark);
+                d.style.colorScheme = dark ? 'dark' : 'light';
+            }
+            window.applyTheme = apply;
+            apply();
+            if (!window.__themeBound) {
+                window.__themeBound = true;
+                matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
+            }
+            try {
+                if (localStorage.getItem('sidebar-collapsed') === '1') d.dataset.collapsed = '1';
+            } catch (e) {}
+        })();
+    </script>
+    <style>
+        [x-cloak] {
+            display: none !important;
+        }
+
+        @media (min-width: 1024px) {
+            html[data-collapsed="1"] #app-sidebar {
+                width: 4.5rem;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #app-sidebar {
+                transition: none !important;
+            }
+        }
+
+        /* Khmer script needs a little more line height to avoid clipped marks */
+        html[lang="km"] body {
+            line-height: 1.75;
+        }
+    </style>
+
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @livewireStyles
     @stack('styles')
 </head>
-<body class="bg-gray-100 text-gray-800 antialiased" style="font-family: 'Inter', 'Noto Sans Khmer', sans-serif;">
 
-{{-- Alpine state shared by sidebar + nav:
-     sidebarOpen = mobile drawer, collapsed = desktop icon-only mode (remembered in the browser) --}}
-<div x-data="{
+<body class="bg-[#EEF1F6] text-slate-800 dark:bg-[#0B0F17] dark:text-slate-200 antialiased transition-colors"
+    style="font-family: 'Plus Jakarta Sans', 'Noto Sans Khmer', sans-serif;">
+
+    {{--
+    Alpine state shared by sidebar + nav:
+      sidebarOpen = mobile drawer
+      collapsed   = desktop icon-only mode (remembered)
+      theme       = 'light' | 'dark' | 'system' (remembered)
+      ready       = turns transitions on only after first paint
+      fly         = which collapsed item shows its tooltip/flyout, and where
+--}}
+    <div x-data="{
         sidebarOpen: false,
-        collapsed: (() => { try { return localStorage.getItem('sidebar-collapsed') === '1' } catch (e) { return false } })(),
-     }"
-     x-init="$watch('collapsed', v => { try { localStorage.setItem('sidebar-collapsed', v ? '1' : '0') } catch (e) {} })"
-     class="min-h-screen flex">
+        collapsed: document.documentElement.dataset.collapsed === '1',
+        theme: (() => { try { return localStorage.getItem('theme') || 'system' } catch (e) { return 'system' } })(),
+        ready: false,
+        fly: { id: null, top: 0 },
+        _t: null,
+        setTheme(t) {
+            this.theme = t;
+            try { localStorage.setItem('theme', t) } catch (e) {}
+            window.applyTheme();
+        },
+        showFly(id, el, rows = 1) {
+            if (!this.collapsed || window.innerWidth < 1024) return;
+            clearTimeout(this._t);
+            const r = el.getBoundingClientRect();
+            this.fly = { id, top: Math.max(12, Math.min(r.top, window.innerHeight - rows * 44 - 32)) };
+        },
+        hideFly() { this._t = setTimeout(() => this.fly.id = null, 150); },
+    }" x-init="requestAnimationFrame(() => ready = true);
+    $watch('collapsed', v => {
+        fly.id = null;
+        try { localStorage.setItem('sidebar-collapsed', v ? '1' : '0') } catch (e) {}
+        if (v) document.documentElement.dataset.collapsed = '1';
+        else delete document.documentElement.dataset.collapsed;
+    });"
+        x-effect="document.body.classList.toggle('overflow-hidden', sidebarOpen)"
+        @keydown.escape.window="sidebarOpen = false" @resize.window="if (innerWidth >= 1024) sidebarOpen = false"
+        class="min-h-screen flex">
 
-    {{-- Mobile overlay --}}
-    <div x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false"
-         class="fixed inset-0 z-30 bg-black/40 lg:hidden" x-cloak></div>
+        {{-- Mobile overlay --}}
+        <div x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false"
+            class="fixed inset-0 z-30 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm lg:hidden" x-cloak></div>
 
-    {{-- Sidebar --}}
-    <aside :class="[sidebarOpen ? 'translate-x-0' : '-translate-x-full', collapsed ? 'lg:w-16' : 'lg:w-64']"
-           class="fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-200 transform transition-all duration-200 lg:translate-x-0 lg:static lg:inset-0 flex flex-col shrink-0">
+        {{-- Sidebar: drawer on mobile, floating sticky panel on desktop --}}
+        <aside id="app-sidebar"
+            :class="[
+                sidebarOpen ? 'max-lg:!translate-x-0' : '',
+                collapsed ? 'lg:w-[4.5rem]' : 'lg:w-72',
+                ready ? 'transition-[width,transform] duration-200 ease-out' : '',
+            ]"
+            class="fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] max-lg:-translate-x-full shrink-0 flex flex-col
+                  bg-white ring-1 ring-slate-200/70 shadow-xl shadow-slate-900/5 rounded-r-3xl
+                  dark:bg-slate-900 dark:ring-white/10 dark:shadow-black/30
+                  lg:sticky lg:top-3 lg:m-3 lg:h-[calc(100vh-1.5rem)] lg:rounded-3xl lg:shadow-sm">
 
-        <div class="h-16 flex items-center gap-2 px-4 border-b border-slate-800 overflow-hidden"
-             :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
-            <span class="w-8 h-8 shrink-0 rounded-lg bg-white/10 text-white flex items-center justify-center font-semibold">
-                {{ strtoupper(mb_substr(auth()->user()->client->name_en ?? config('app.name', 'P'), 0, 1)) }}
-            </span>
-            <span class="text-base font-semibold text-white truncate" :class="collapsed ? 'lg:hidden' : ''">
-                {{ auth()->user()->client->name_en ?? config('app.name', 'POS') }}
-            </span>
+            {{-- Desktop edge toggle --}}
+            <button type="button" @click="collapsed = !collapsed"
+                :aria-label="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
+                :title="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
+                class="hidden lg:flex absolute -right-3 top-[4.75rem] z-10 h-6 w-6 items-center justify-center rounded-full
+                       bg-white text-slate-500 ring-1 ring-slate-200 shadow-sm transition
+                       hover:bg-slate-900 hover:text-white hover:ring-slate-900
+                       dark:bg-slate-800 dark:text-slate-300 dark:ring-white/15 dark:hover:bg-white dark:hover:text-slate-900
+                       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                <i class="bi bi-chevron-left text-[10px] transition-transform duration-200"
+                    :class="collapsed ? 'rotate-180' : ''"></i>
+            </button>
+
+            {{-- Brand --}}
+            <div class="h-[4.5rem] shrink-0 flex items-center gap-3 px-5 border-b border-slate-100 dark:border-white/10"
+                :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
+                <span
+                    class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white
+                         flex items-center justify-center text-lg font-bold shadow-md shadow-indigo-500/30">
+                    {{ strtoupper(mb_substr(auth()->user()->client->name_en ?? config('app.name', 'P'), 0, 1)) }}
+                </span>
+                <span class="flex-1 min-w-0 leading-tight" :class="collapsed ? 'lg:hidden' : ''">
+                    <span class="block truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
+                        {{ auth()->user()->client->name_en ?? config('app.name', 'POS') }}
+                    </span>
+                    <span
+                        class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ __('Point of sale') }}</span>
+                </span>
+                {{-- Mobile close --}}
+                <button type="button" @click="sidebarOpen = false" aria-label="{{ __('Close menu') }}"
+                    class="lg:hidden p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700
+                           dark:hover:bg-white/10 dark:hover:text-white">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+
+            <x-sidebar />
+        </aside>
+
+        {{-- Main --}}
+        <div class="flex-1 flex flex-col min-w-0">
+            <x-nav :title="$header ?? ($title ?? '')" />
+
+            <main class="flex-1 px-4 pb-6 pt-2 lg:px-6">
+                {{ $slot ?? '' }}
+                @yield('content')
+            </main>
         </div>
-
-        <x-sidebar />
-    </aside>
-
-    {{-- Main --}}
-    <div class="flex-1 flex flex-col min-w-0">
-        <x-nav :title="$header ?? $title ?? ''" />
-
-        <main class="flex-1 p-4 lg:p-6">
-            {{ $slot ?? '' }}
-            @yield('content')
-        </main>
     </div>
-</div>
 
-@livewireScripts
-@stack('scripts')
+    @livewireScripts
+    @stack('scripts')
 </body>
+
 </html>
