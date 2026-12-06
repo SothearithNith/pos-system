@@ -12,10 +12,37 @@ use Illuminate\Support\Facades\DB;
 
 class ClientController extends Controller
 {
+    /** Fields a client Admin must never change on their own client. */
+    private const PLATFORM_ONLY_FIELDS = ['is_active', 'created_by', 'expired_at', 'base_currency'];
+
+    /**
+     * Platform users are the only ones holding clients.create (see RoleSeeder::PLATFORM_ONLY).
+     * Everyone else is limited to their own client.
+     */
+    private function isPlatform(Request $request): bool
+    {
+        return $request->user()->can('clients.create');
+    }
+
+    private function authorizeOwnClient(Request $request, Client $client): void
+    {
+        if (! $this->isPlatform($request) && $request->user()->client_id !== $client->id) {
+            abort(403, 'You can only access your own client.');
+        }
+    }
+
+    private function authorizePlatform(Request $request): void
+    {
+        abort_unless($this->isPlatform($request), 403, 'Only platform users can perform this action.');
+    }
+
     public function index(Request $request)
     {
         $clients = Client::query()
             ->with(['createdBy.roles', 'branches'])
+            ->when(! $this->isPlatform($request), function ($query) use ($request) {
+                $query->where('id', $request->user()->client_id);
+            })
             ->when($request->has('is_active'), function ($query) use ($request) {
                 $query->where('is_active', $request->boolean('is_active'));
             })
@@ -28,8 +55,10 @@ class ClientController extends Controller
             ]);
     }
 
-    public function show(Client $client)
+    public function show(Request $request, Client $client)
     {
+        $this->authorizeOwnClient($request, $client);
+
         $client->load(['createdBy.roles', 'branches']);
 
         return (new ClientResource($client))
@@ -42,6 +71,8 @@ class ClientController extends Controller
         ClientRequest $request,
         ImageUploadService $imageService
     ) {
+        $this->authorizePlatform($request);
+
         $data = $request->validated();
 
         if ($request->hasFile('logo')) {
@@ -81,7 +112,14 @@ class ClientController extends Controller
         Client $client,
         ImageUploadService $imageService
     ) {
+        $this->authorizeOwnClient($request, $client);
+
         $data = $request->validated();
+
+        // Client admins can edit profile info only, not status/expiry/currency/owner.
+        if (! $this->isPlatform($request)) {
+            $data = collect($data)->except(self::PLATFORM_ONLY_FIELDS)->all();
+        }
 
         if ($request->hasFile('logo')) {
             $data['logo'] = $imageService->upload(
@@ -100,8 +138,10 @@ class ClientController extends Controller
             ]);
     }
 
-    public function toggleStatus(Client $client)
+    public function toggleStatus(Request $request, Client $client)
     {
+        $this->authorizePlatform($request);
+
         $client->update([
             'is_active' => !$client->is_active,
         ]);
@@ -116,8 +156,10 @@ class ClientController extends Controller
             ]);
     }
 
-    public function destroy(Client $client)
+    public function destroy(Request $request, Client $client)
     {
+        $this->authorizePlatform($request);
+
         $id = $client->id;
 
         $client->delete();
