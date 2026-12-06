@@ -10,6 +10,7 @@ use App\Models\StockLocation;
 use App\Services\ImageUploadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BranchesController extends Controller
 {
@@ -20,10 +21,10 @@ class BranchesController extends Controller
         abort_if(! $clientId, 422, 'client_id is required.');
 
         $mapLocation = fn($l) => [
-            'id'         => $l->id,
-            'code'       => $l->code,
-            'name_en'    => $l->name_en,
-            'name_kh'    => $l->name_kh,
+            'id' => $l->id,
+            'code' => $l->code,
+            'name_en' => $l->name_en,
+            'name_kh' => $l->name_kh,
             'is_default' => $l->is_default,
         ];
 
@@ -43,9 +44,9 @@ class BranchesController extends Controller
 
         return response()->json([
             'data' => $branches->map(fn($b) => [
-                'id'        => $b->id,
-                'name_en'   => $b->name_en,
-                'name_kh'   => $b->name_kh,
+                'id' => $b->id,
+                'name_en' => $b->name_en,
+                'name_kh' => $b->name_kh,
                 'locations' => $b->stockLocations->map($mapLocation)->values(),
             ])->values(),
             'no_branch_locations' => $noBranch->map($mapLocation)->values(),
@@ -107,9 +108,24 @@ class BranchesController extends Controller
             );
         }
 
-        $branch = Branch::create($data);
+        $branch = DB::transaction(function () use ($data) {
+            $branch = Branch::create($data);
 
-        $branch->load(['createdBy.roles', 'client']);
+            // Every branch must have a default stock location
+            $branch->stockLocations()->create([
+                'client_id'  => $branch->client_id,
+                'code' =>$branch->abbreviation . '-MAIN',
+                'name_en' => $branch->name_en . ' Main Stock',
+                'name_kh'    => 'ស្តុកចម្បង',
+                'is_default' => true,
+                'is_active'  => true,
+                'created_by' => $branch->created_by,
+            ]);
+
+            return $branch;
+        });
+
+        $branch->load(['createdBy.roles', 'client', 'stockLocations']);
 
         return (new BranchesResource($branch))->additional([
             'message' => 'Branch created successfully.',

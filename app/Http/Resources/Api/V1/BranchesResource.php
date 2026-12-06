@@ -31,6 +31,16 @@ class BranchesResource extends JsonResource
                     'logo_url' => $imageService->url($this->client->logo),
                 ];
             }),
+            'stock_locations' => $this->whenLoaded('stockLocations', function () {
+                return $this->stockLocations->map(fn($location) => [
+                    'id' => $location->id,
+                    'name_en' => $location->name_en,
+                    'name_kh' => $location->name_kh,
+                    'code' => $location->code,
+                    'is_default' => $location->is_default,
+                    'is_active'  => $location->is_active,
+                ]);
+            }),
             'created_by' => $this->whenLoaded('createdBy', function () {
                 return [
                     'id' => $this->createdBy->id,
