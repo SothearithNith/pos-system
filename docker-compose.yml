@@ -10,6 +10,8 @@ services:
             RUN_MIGRATIONS: "true"
         ports:
             - "8080:80"
+        # must be longer than supervisord's queue stopwaitsecs (60)
+        stop_grace_period: 70s
         volumes:
             - storage:/var/www/html/storage
         depends_on:

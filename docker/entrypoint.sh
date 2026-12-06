@@ -2,16 +2,19 @@
 set -e
 cd /var/www/html
 
-# Railway (and similar hosts) inject $PORT
-sed -i "s/listen [0-9]* default_server/listen ${PORT:-80} default_server/" /etc/nginx/http.d/default.conf
-
-mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs
-chown -R www-data:www-data storage bootstrap/cache
-
 if [ -z "$APP_KEY" ]; then
   echo "ERROR: APP_KEY is not set. Generate one with: php artisan key:generate --show"
   exit 1
 fi
+
+# Railway (and similar hosts) inject $PORT (IPv4 + IPv6 listen lines)
+sed -i \
+  -e "s/listen [0-9]* default_server/listen ${PORT:-80} default_server/" \
+  -e "s/listen \[::\]:[0-9]* default_server/listen [::]:${PORT:-80} default_server/" \
+  /etc/nginx/http.d/default.conf
+
+mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views \
+         storage/logs storage/app/public storage/app/private bootstrap/cache
 
 php artisan storage:link --force >/dev/null 2>&1 || true
 
@@ -23,5 +26,8 @@ php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 php artisan event:cache
+
+# Fix ownership LAST: artisan above runs as root and may create root-owned files
+chown -R www-data:www-data storage bootstrap/cache
 
 exec "$@"

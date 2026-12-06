@@ -10,9 +10,13 @@ RUN composer install --no-dev --no-interaction --no-progress --no-scripts \
 COPY . .
 RUN composer dump-autoload --optimize --no-dev --no-scripts --ignore-platform-req='ext-*'
 
-# ---------- 2) Frontend assets (Vite) ----------
-FROM node:22-alpine AS assets
+# ---------- 2) Frontend assets (Vite + Tailwind) ----------
+# glibc image (not alpine): Tailwind/Rollup/Lightning CSS native binaries install reliably
+FROM node:22-slim AS assets
 WORKDIR /app
+# Vite bakes VITE_* vars at build time. Uncomment if you use any:
+# ARG VITE_APP_NAME
+# ENV VITE_APP_NAME=$VITE_APP_NAME
 COPY package*.json ./
 RUN npm ci --ignore-scripts
 COPY . .
@@ -40,7 +44,11 @@ COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh && chmod +x /usr/local/bin/entrypoint.sh
+# strip Windows CRLF line endings, then make the entrypoint executable
+RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
+      /etc/supervisor/conf.d/supervisord.conf \
+      /etc/nginx/http.d/default.conf \
+ && chmod +x /usr/local/bin/entrypoint.sh
 
 WORKDIR /var/www/html
 COPY --chown=www-data:www-data . .
