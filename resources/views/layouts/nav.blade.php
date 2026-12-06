@@ -150,7 +150,7 @@
                         </div>
                     </div>
 
-                    <form method="POST" action="{{ route('logout') }}" class="mt-1">
+                    <form method="POST" action="{{ route('admin.logout') }}" class="mt-1">
                         @csrf
                         <button type="submit" role="menuitem"
                             class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-slate-600 transition
