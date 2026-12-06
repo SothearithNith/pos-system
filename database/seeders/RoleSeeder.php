@@ -18,6 +18,7 @@ class RoleSeeder extends Seeder
         'inventory' => ['view'],
         'catalog' => ['view'],
         'customer-management' => ['view'],
+        'reports' => ['view'],
         'settings' => ['view'],
 
         // sales & cash register
@@ -48,6 +49,16 @@ class RoleSeeder extends Seeder
         'customer-groups' => ['view', 'create', 'update', 'delete'],
         'discounts'       => ['view', 'create', 'update', 'delete'],
 
+        // reports (read-only; export = download as Excel / PDF)
+        'sales-report'    => ['view', 'export'],
+        'product-report'  => ['view', 'export'],
+        'profit-report'   => ['view', 'export'],   // shows cost and margin: keep to Admin / Accountant
+        'stock-report'    => ['view', 'export'],
+        'purchase-report' => ['view', 'export'],
+        'cash-report'     => ['view', 'export'],   // shifts, cash in/out, over/short
+        'payment-report'  => ['view', 'export'],
+        'customer-report' => ['view', 'export'],
+
         // settings
         'branches'             => ['view', 'create', 'update', 'delete'],
         'stock-locations'      => ['view', 'create', 'update', 'delete'],
@@ -55,9 +66,7 @@ class RoleSeeder extends Seeder
         'users'                => ['view', 'create', 'update', 'delete'],
         'roles'                => ['view', 'create', 'update', 'delete'],
         'system-configuration' => ['view', 'update'],
-
-        // platform only
-        'clients' => ['view', 'create', 'update', 'delete'],
+        'clients'              => ['view', 'create', 'update', 'delete'],   // lives under Settings in the menu
     ];
 
     /**
@@ -89,6 +98,7 @@ class RoleSeeder extends Seeder
                 'allow'       => ['*'],
             ],
 
+            // Everything, including every report, except the platform-only permissions.
             'Admin' => [
                 'name_kh' => 'អ្នកគ្រប់គ្រង',
                 'allow'   => ['*'],
@@ -124,6 +134,18 @@ class RoleSeeder extends Seeder
                     'customers.view',
                     'customer-groups.view',
                     'discounts.view',
+
+                    // all reports, with export
+                    'reports.view',
+                    'sales-report.*',
+                    'product-report.*',
+                    'profit-report.*',
+                    'stock-report.*',
+                    'purchase-report.*',
+                    'cash-report.*',
+                    'payment-report.*',
+                    'customer-report.*',
+
                     'settings.view',
                     'payment-methods.view',
                     'stock-locations.view',
@@ -166,6 +188,13 @@ class RoleSeeder extends Seeder
                     'categories.update',
                     'colors.view',
                     'sizes.view',
+
+                    // stock-related reports only (no profit / sales / cash)
+                    'reports.view',
+                    'stock-report.*',
+                    'purchase-report.*',
+                    'product-report.view',
+
                     'settings.view',
                     'stock-locations.view',
                 ],
@@ -190,6 +219,11 @@ class RoleSeeder extends Seeder
                     'products.view',
                     'inventory.view',
                     'stocks.view',
+
+                    // own shift / cash summary only (restrict to their own shifts in the report query)
+                    'reports.view',
+                    'cash-report.view',
+
                     'settings.view',
                     'payment-methods.view',
                     'stock-locations.view',

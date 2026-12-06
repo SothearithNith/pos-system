@@ -93,6 +93,25 @@ class MenuSeeder extends Seeder
                 ],
             ],
 
+            // ---------- Reports ----------
+            [
+                'slug' => 'reports',
+                'en' => 'Reports',
+                'kh' => 'របាយការណ៍',
+                'icon' => 'bi bi-bar-chart-line',
+                'perm' => 'reports.view',
+                'children' => [
+                    ['slug' => 'sales-report', 'en' => 'Sales Report', 'kh' => 'របាយការណ៍លក់', 'icon' => 'bi bi-graph-up-arrow', 'route' => 'admin.reports.sales', 'perm' => 'sales-report.view'],
+                    ['slug' => 'product-report', 'en' => 'Product Performance', 'kh' => 'ផលិតផលលក់ដាច់', 'icon' => 'bi bi-trophy', 'route' => 'admin.reports.products', 'perm' => 'product-report.view'],
+                    ['slug' => 'profit-report', 'en' => 'Profit & Loss', 'kh' => 'ចំណេញ និងខាត', 'icon' => 'bi bi-cash-coin', 'route' => 'admin.reports.profit', 'perm' => 'profit-report.view'],
+                    ['slug' => 'stock-report', 'en' => 'Stock Report', 'kh' => 'របាយការណ៍ស្តុក', 'icon' => 'bi bi-clipboard-data', 'route' => 'admin.reports.stock', 'perm' => 'stock-report.view'],
+                    ['slug' => 'purchase-report', 'en' => 'Purchase Report', 'kh' => 'របាយការណ៍ទិញចូល', 'icon' => 'bi bi-bag-dash', 'route' => 'admin.reports.purchases', 'perm' => 'purchase-report.view'],
+                    ['slug' => 'cash-report', 'en' => 'Shift & Cash Report', 'kh' => 'របាយការណ៍វេន និងសាច់ប្រាក់', 'icon' => 'bi bi-cash-stack', 'route' => 'admin.reports.cash', 'perm' => 'cash-report.view'],
+                    ['slug' => 'payment-report', 'en' => 'Payment Methods', 'kh' => 'របាយការណ៍វិធីបង់ប្រាក់', 'icon' => 'bi bi-wallet2', 'route' => 'admin.reports.payments', 'perm' => 'payment-report.view'],
+                    ['slug' => 'customer-report', 'en' => 'Customer Report', 'kh' => 'របាយការណ៍អតិថិជន', 'icon' => 'bi bi-person-heart', 'route' => 'admin.reports.customers', 'perm' => 'customer-report.view'],
+                ],
+            ],
+
             // ---------- Settings ----------
             [
                 'slug' => 'settings',
@@ -100,7 +119,9 @@ class MenuSeeder extends Seeder
                 'kh' => 'ការកំណត់',
                 'icon' => 'bi bi-gear',
                 'perm' => 'settings.view',
-                'children' => [
+                'children' => [ 
+                    // Platform owner sees all clients; an Admin sees only their own (enforced in the policy).
+                    ['slug' => 'clients', 'en' => 'Clients', 'kh' => 'ម្ចាស់ហាង', 'icon' => 'bi bi-shop', 'route' => 'admin.clients', 'perm' => 'clients.view'],
                     ['slug' => 'branches', 'en' => 'Branches', 'kh' => 'សាខា', 'icon' => 'bi bi-building', 'route' => 'admin.settings.branches', 'perm' => 'branches.view'],
                     ['slug' => 'stock-locations', 'en' => 'Stock Locations', 'kh' => 'ទីតាំងស្តុក', 'icon' => 'bi bi-geo-alt', 'route' => 'admin.settings.stock-locations', 'perm' => 'stock-locations.view'],
                     ['slug' => 'payment-methods', 'en' => 'Payment Methods', 'kh' => 'វិធីបង់ប្រាក់', 'icon' => 'bi bi-credit-card', 'route' => 'admin.settings.payment-methods', 'perm' => 'payment-methods.view'],
@@ -108,16 +129,6 @@ class MenuSeeder extends Seeder
                     ['slug' => 'roles', 'en' => 'Roles & Permissions', 'kh' => 'តួនាទី និងសិទ្ធិ', 'icon' => 'bi bi-shield-lock', 'route' => 'admin.settings.roles', 'perm' => 'roles.view'],
                     ['slug' => 'system-configuration', 'en' => 'System Configuration', 'kh' => 'ការកំណត់ប្រព័ន្ធ', 'icon' => 'bi bi-sliders', 'route' => 'admin.settings.configuration', 'perm' => 'system-configuration.view'],
                 ],
-            ],
-
-            // ---------- Platform admin only (give this permission to Master Admin only) ----------
-            [
-                'slug' => 'clients',
-                'en' => 'Clients',
-                'kh' => 'ម្ចាស់ហាង',
-                'icon' => 'bi bi-shop',
-                'route' => 'admin.clients',
-                'perm' => 'clients.view',
             ],
         ];
 
