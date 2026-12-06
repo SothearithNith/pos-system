@@ -60,8 +60,12 @@ class RoleSeeder extends Seeder
         'clients' => ['view', 'create', 'update', 'delete'],
     ];
 
-    /** Never given to client roles. */
-    public const PLATFORM_ONLY = ['clients.*', 'colors.manage', 'sizes.manage'];
+    /**
+     * Never given to client roles.
+     * Note: clients.view / clients.update ARE given to Admin, but only for their own client
+     * (enforced in ClientPolicy / controller, not here).
+     */
+    public const PLATFORM_ONLY = ['clients.create', 'clients.delete', 'colors.manage', 'sizes.manage'];
 
     public function run(): void
     {
