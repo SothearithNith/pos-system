@@ -1,1 +1,1 @@
-//
+import "./alerts";

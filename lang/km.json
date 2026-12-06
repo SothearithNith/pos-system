@@ -36,5 +36,18 @@
     "Inventory": "ស្តុកទំនិញ",
     "Purchasing": "ការទិញចូល",
     "Dashboard": "ផ្ទាំងគ្រប់គ្រង",
-    "Platform": "វេទិកា"
+    "Platform": "វេទិកា",
+    "OK": "យល់ព្រម",
+    "Cancel": "បោះបង់",
+    "Yes, continue": "បាទ/ចាស បន្ត",
+    "Yes, delete": "បាទ/ចាស លុប",
+    "Login failed": "ចូលប្រើមិនបានសម្រេច",
+    "Wrong username or password.": "ឈ្មោះអ្នកប្រើប្រាស់ ឬពាក្យសម្ងាត់មិនត្រឹមត្រូវ។",
+    "Too many attempts. Try again in :seconds seconds.": "ព្យាយាមច្រើនពេក។ សូមព្យាយាមម្តងទៀតក្នុង :seconds វិនាទី។",
+    "User created successfully.": "បង្កើតអ្នកប្រើប្រាស់បានជោគជ័យ។",
+    "User updated successfully.": "កែប្រែអ្នកប្រើប្រាស់បានជោគជ័យ។",
+    "User deleted.": "បានលុបអ្នកប្រើប្រាស់។",
+    "Delete this user?": "លុបអ្នកប្រើប្រាស់នេះ?",
+    "This cannot be undone.": "សកម្មភាពនេះមិនអាចត្រឡប់វិញបានទេ។",
+    "Something went wrong. Please try again.": "មានបញ្ហាកើតឡើង។ សូមព្យាយាមម្តងទៀត។"
 }
