@@ -27,7 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'abilities' => \Laravel\Sanctum\Http\Middleware\CheckAbilities::class,
             'ability' => \Laravel\Sanctum\Http\Middleware\CheckForAnyAbility::class,
         ]);
-
+        $middleware->web(append: [\App\Http\Middleware\SetLocale::class]);
         // Prevent Laravel from redirecting API guests to a missing login route
         $middleware->redirectGuestsTo(
             fn(Request $request) => $request->is('api/*') ? null : '/login'
