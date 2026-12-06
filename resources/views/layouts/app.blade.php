@@ -8,8 +8,7 @@
 
     <title>{{ $title ?? config('app.name', 'POS') }}</title>
 
-    {{-- Runs BEFORE first paint: applies theme (light / dark / system) and the remembered sidebar state.
-         No flash of the wrong theme, no sidebar jump on load or wire:navigate. --}}
+    {{-- Runs BEFORE first paint: applies theme (light / dark / system) and the remembered sidebar state. --}}
     <script>
         (function() {
             var d = document.documentElement;
@@ -39,14 +38,22 @@
             display: none !important;
         }
 
+        /* Collapsed rail (set before first paint). The wrapper keeps its narrow width even
+           while the sidebar expands on hover, so the page content never shifts. */
         @media (min-width: 1024px) {
-            html[data-collapsed="1"] #app-sidebar {
+            html[data-collapsed="1"] #app-sidebar-wrap {
+                width: 6rem;
+            }
+
+            html[data-collapsed="1"] #app-sidebar:not(.is-hover) {
                 width: 4.5rem;
             }
         }
 
         @media (prefers-reduced-motion: reduce) {
-            #app-sidebar {
+
+            #app-sidebar,
+            #app-sidebar-wrap {
                 transition: none !important;
             }
         }
@@ -76,94 +83,94 @@
     Alpine state shared by sidebar + nav:
       sidebarOpen = mobile drawer
       collapsed   = desktop icon-only mode (remembered)
+      hover       = pointer is over the sidebar (desktop): temporarily expands the collapsed rail
+      expanded    = what the sidebar actually shows (not collapsed, or hovered)
       theme       = 'light' | 'dark' | 'system' (remembered)
       ready       = turns transitions on only after first paint
-      fly         = which collapsed item shows its tooltip/flyout, and where
 --}}
     <div x-data="{
         sidebarOpen: false,
         collapsed: document.documentElement.dataset.collapsed === '1',
+        hover: false,
+        get expanded() { return !this.collapsed || this.hover },
         theme: (() => { try { return localStorage.getItem('theme') || 'system' } catch (e) { return 'system' } })(),
         ready: false,
-        fly: { id: null, top: 0 },
-        _t: null,
         setTheme(t) {
             this.theme = t;
             try { localStorage.setItem('theme', t) } catch (e) {}
             window.applyTheme();
         },
-        showFly(id, el, rows = 1) {
-            if (!this.collapsed || window.innerWidth < 1024) return;
-            clearTimeout(this._t);
-            const r = el.getBoundingClientRect();
-            this.fly = { id, top: Math.max(12, Math.min(r.top, window.innerHeight - rows * 44 - 32)) };
-        },
-        hideFly() { this._t = setTimeout(() => this.fly.id = null, 150); },
     }" x-init="requestAnimationFrame(() => ready = true);
     $watch('collapsed', v => {
-        fly.id = null;
+        hover = false;
         try { localStorage.setItem('sidebar-collapsed', v ? '1' : '0') } catch (e) {}
         if (v) document.documentElement.dataset.collapsed = '1';
         else delete document.documentElement.dataset.collapsed;
     });"
         x-effect="document.body.classList.toggle('overflow-hidden', sidebarOpen)"
-        @keydown.escape.window="sidebarOpen = false" @resize.window="if (innerWidth >= 1024) sidebarOpen = false"
-        class="min-h-screen flex">
+        @keydown.escape.window="sidebarOpen = false"
+        @resize.window="if (innerWidth >= 1024) sidebarOpen = false; else hover = false" class="min-h-screen flex">
 
         {{-- Mobile overlay --}}
         <div x-show="sidebarOpen" x-transition.opacity @click="sidebarOpen = false"
             class="fixed inset-0 z-30 bg-slate-900/40 dark:bg-black/60 backdrop-blur-sm lg:hidden" x-cloak></div>
 
-        {{-- Sidebar: drawer on mobile, floating sticky panel on desktop --}}
-        <aside id="app-sidebar"
-            :class="[
-                sidebarOpen ? 'max-lg:!translate-x-0' : '',
-                collapsed ? 'lg:w-[4.5rem]' : 'lg:w-72',
-                ready ? 'transition-[width,transform] duration-200 ease-out' : '',
-            ]"
-            class="fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] max-lg:-translate-x-full shrink-0 flex flex-col
-                  bg-white ring-1 ring-slate-200/70 shadow-xl shadow-slate-900/5 rounded-r-3xl
-                  dark:bg-slate-900 dark:ring-white/10 dark:shadow-black/30
-                  lg:sticky lg:top-3 lg:m-3 lg:h-[calc(100vh-1.5rem)] lg:rounded-3xl lg:shadow-sm">
+        {{-- Placeholder column on desktop: reserves the space of the (collapsed or full) sidebar --}}
+        <div id="app-sidebar-wrap" :class="ready ? 'lg:transition-[width] lg:duration-200 lg:ease-out' : ''"
+            class="shrink-0 lg:w-[19.5rem] lg:sticky lg:top-0 lg:h-screen lg:z-40">
 
-            {{-- Desktop edge toggle --}}
-            <button type="button" @click="collapsed = !collapsed"
-                :aria-label="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
-                :title="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
-                class="hidden lg:flex absolute -right-3 top-[4.75rem] z-10 h-6 w-6 items-center justify-center rounded-full
-                       bg-white text-slate-500 ring-1 ring-slate-200 shadow-sm transition
-                       hover:bg-slate-900 hover:text-white hover:ring-slate-900
-                       dark:bg-slate-800 dark:text-slate-300 dark:ring-white/15 dark:hover:bg-white dark:hover:text-slate-900
-                       focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                <i class="bi bi-chevron-left text-[10px] transition-transform duration-200"
-                    :class="collapsed ? 'rotate-180' : ''"></i>
-            </button>
+            {{-- Sidebar: drawer on mobile, floating panel on desktop (expands over content on hover) --}}
+            <aside id="app-sidebar" @mouseenter="if (innerWidth >= 1024) hover = true" @mouseleave="hover = false"
+                :class="[
+                    sidebarOpen ? 'max-lg:!translate-x-0' : '',
+                    hover ? 'is-hover lg:!shadow-2xl' : '',
+                    ready ? 'transition-[width,transform,box-shadow] duration-200 ease-out' : '',
+                ]"
+                class="fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] max-lg:-translate-x-full flex flex-col
+                      bg-white ring-1 ring-slate-200/70 shadow-xl shadow-slate-900/5 rounded-r-3xl
+                      dark:bg-slate-900 dark:ring-white/10 dark:shadow-black/30
+                      lg:absolute lg:inset-y-3 lg:left-3 lg:w-72 lg:rounded-3xl lg:shadow-sm">
 
-            {{-- Brand --}}
-            <div class="h-[4.5rem] shrink-0 flex items-center gap-3 px-5 border-b border-slate-100 dark:border-white/10"
-                :class="collapsed ? 'lg:justify-center lg:px-0' : ''">
-                <span
-                    class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white
-                         flex items-center justify-center text-lg font-bold shadow-md shadow-indigo-500/30">
-                    {{ strtoupper(mb_substr(auth()->user()->client->name_en ?? config('app.name', 'P'), 0, 1)) }}
-                </span>
-                <span class="flex-1 min-w-0 leading-tight" :class="collapsed ? 'lg:hidden' : ''">
-                    <span class="block truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
-                        {{ auth()->user()->client->name_en ?? config('app.name', 'POS') }}
-                    </span>
-                    <span
-                        class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ __('Point of sale') }}</span>
-                </span>
-                {{-- Mobile close --}}
-                <button type="button" @click="sidebarOpen = false" aria-label="{{ __('Close menu') }}"
-                    class="lg:hidden p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700
-                           dark:hover:bg-white/10 dark:hover:text-white">
-                    <i class="bi bi-x-lg"></i>
+                {{-- Desktop edge toggle (pin / unpin) --}}
+                <button type="button" @click="collapsed = !collapsed"
+                    :aria-label="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
+                    :title="collapsed ? @js(__('Expand sidebar')) : @js(__('Collapse sidebar'))"
+                    class="hidden lg:flex absolute -right-3 top-[4.75rem] z-10 h-6 w-6 items-center justify-center rounded-full
+                           bg-white text-slate-500 ring-1 ring-slate-200 shadow-sm transition
+                           hover:bg-slate-900 hover:text-white hover:ring-slate-900
+                           dark:bg-slate-800 dark:text-slate-300 dark:ring-white/15 dark:hover:bg-white dark:hover:text-slate-900
+                           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                    <i class="bi bi-chevron-left text-[10px] transition-transform duration-200"
+                        :class="collapsed ? 'rotate-180' : ''"></i>
                 </button>
-            </div>
 
-            <x-sidebar />
-        </aside>
+                {{-- Brand --}}
+                <div class="h-[4.5rem] shrink-0 flex items-center gap-3 px-5 border-b border-slate-100 dark:border-white/10"
+                    :class="!expanded ? 'lg:justify-center lg:px-0' : ''">
+                    <span
+                        class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white
+                             flex items-center justify-center text-lg font-bold shadow-md shadow-indigo-500/30">
+                        {{ strtoupper(mb_substr(auth()->user()->client->name_en ?? config('app.name', 'P'), 0, 1)) }}
+                    </span>
+                    <span class="flex-1 min-w-0 leading-tight" :class="!expanded ? 'lg:hidden' : ''">
+                        <span
+                            class="block truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
+                            {{ auth()->user()->client->name_en ?? config('app.name', 'POS') }}
+                        </span>
+                        <span
+                            class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ __('Point of sale') }}</span>
+                    </span>
+                    {{-- Mobile close --}}
+                    <button type="button" @click="sidebarOpen = false" aria-label="{{ __('Close menu') }}"
+                        class="lg:hidden p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700
+                               dark:hover:bg-white/10 dark:hover:text-white">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                </div>
+
+                <x-sidebar />
+            </aside>
+        </div>
 
         {{-- Main --}}
         <div class="flex-1 flex flex-col min-w-0">
