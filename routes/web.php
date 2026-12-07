@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
+use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\Users\UserList;
 
 // Locale switching
@@ -58,9 +59,22 @@ Route::middleware(['auth'])
                     ->middleware('permission:stock-locations.view')
                     ->name('stock-locations');
 
-                    Route::get('/users', UserList::class)->middleware('permission:users.view')->name('users');
-            });
+                // Route::get('/payment-methods', PaymentMethod\PaymentMethodList::class)
+                //     ->middleware('permission:payment-methods.view')
+                //     ->name('payment-methods');
 
+                Route::get('/users', UserList::class)
+                    ->middleware('permission:users.view')
+                    ->name('users');
+
+                Route::get('/roles', RoleList::class)
+                    ->middleware('permission:roles.view')
+                    ->name('roles');
+
+                // Route::get('/system-configuration', SystemConfigurationList::class)
+                //     ->middleware('permission:system-configuration.view')
+                //     ->name('system-configuration');
+            });
         // Logout
         Route::post('/logout', function () {
             AuthFacade::guard('web')->logout();
