@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
+use App\Livewire\Admin\Setting\Users\UserList;
 
 // Locale switching
 Route::get('/locale/{locale}', function (string $locale) {
@@ -56,6 +57,8 @@ Route::middleware(['auth'])
                 Route::get('/stock-locations', \App\Livewire\Admin\Setting\StockLocation\StockLocationList::class)
                     ->middleware('permission:stock-locations.view')
                     ->name('stock-locations');
+
+                    Route::get('/users', UserList::class)->middleware('permission:users.view')->name('users');
             });
 
         // Logout
