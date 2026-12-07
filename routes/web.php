@@ -3,6 +3,7 @@
 
 use App\Livewire\Admin\Customer\CustomerList;
 use App\Livewire\Admin\Customer\DiscoutList;
+use App\Livewire\Admin\Customer\GroupCustomerList;
 use App\Livewire\Auth;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
@@ -46,6 +47,7 @@ Route::middleware(['auth'])
             ->name('dashboard');
 
         Route::get('/discounts', DiscoutList::class)->name('discounts');
+        Route::get('/customer-groups', GroupCustomerList::class)->name('customer-groups');
         Route::get('/customers', CustomerList::class)->name('customers');
         // Settings
         Route::prefix('settings')

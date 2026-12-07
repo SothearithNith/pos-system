@@ -35,4 +35,8 @@ class CustomerGroup extends Model
     {
         return $this->hasMany(Customer::class);
     }
+    public function discounts(): HasMany
+    {
+        return $this->hasMany(Discount::class, 'customer_group_id');
+    }
 }

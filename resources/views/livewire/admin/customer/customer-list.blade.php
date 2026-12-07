@@ -115,11 +115,25 @@
                     placeholder="{{ __('Search name, phone, code or email…') }}" class="{{ $input }} pl-10">
             </div>
 
+            @if ($isMaster)
+                <select wire:model.live="clientFilter" aria-label="{{ __('Filter by client') }}"
+                    class="{{ $input }} lg:w-48">
+                    <option value="">{{ __('All clients') }}</option>
+                    @foreach ($clientNames as $cid => $cname)
+                        <option value="{{ $cid }}">{{ $cname }}</option>
+                    @endforeach
+                </select>
+            @endif
+
             <select wire:model.live="groupFilter" aria-label="{{ __('Filter by group') }}"
                 class="{{ $input }} lg:w-48">
                 <option value="">{{ __('All groups') }}</option>
-                @foreach ($this->groups as $g)
-                    <option value="{{ $g->id }}">{{ $g->name_en }}</option>
+                @foreach ($this->filterGroups as $g)
+                    <option value="{{ $g->id }}">
+                        {{ $g->name_en }}@if ($isMaster && $clientFilter === '' && isset($clientNames[$g->client_id]))
+                            · {{ $clientNames[$g->client_id] }}
+                        @endif
+                    </option>
                 @endforeach
             </select>
 
@@ -138,7 +152,7 @@
         </div>
 
         <div wire:loading.delay.short
-            wire:target="search,status,groupFilter,sort,perPage,gotoPage,nextPage,previousPage"
+            wire:target="search,status,groupFilter,clientFilter,sort,perPage,gotoPage,nextPage,previousPage"
             class="h-0.5 w-full animate-pulse bg-indigo-500"></div>
 
         @if ($customers->isEmpty())
@@ -192,6 +206,9 @@
                                                     class="font-mono">{{ $c->code }}</span>
                                                 @if ($c->name_kh)
                                                     · {{ $c->name_kh }}
+                                                @endif
+                                                @if ($isMaster && isset($clientNames[$c->client_id]))
+                                                    · <i class="bi bi-building"></i> {{ $clientNames[$c->client_id] }}
                                                 @endif
                                             </span>
                                         </span>
@@ -269,7 +286,11 @@
                                 <p class="truncate font-semibold text-slate-900 dark:text-white">{{ $c->name_en }}
                                 </p>
                                 <p class="truncate text-xs text-slate-500 dark:text-slate-400"><span
-                                        class="font-mono">{{ $c->code }}</span> · {{ $c->phone ?: '—' }}</p>
+                                        class="font-mono">{{ $c->code }}</span> · {{ $c->phone ?: '—' }}
+                                    @if ($isMaster && isset($clientNames[$c->client_id]))
+                                        · {{ $clientNames[$c->client_id] }}
+                                    @endif
+                                </p>
                             </div>
                             <span
                                 class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold {{ $statusPill($c->is_active) }}">
@@ -343,7 +364,7 @@
                 x-show="open" x-transition.opacity.duration.200ms></div>
 
             <form wire:submit="save" role="dialog" aria-modal="true" x-show="open"
-                x-transition:enter="transition ease-out duration-200"
+                @scroll.passive="$el.scrollTop = 0" x-transition:enter="transition ease-out duration-200"
                 x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-0 sm:scale-95"
                 x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
                 x-transition:leave="transition ease-in duration-150"
@@ -372,7 +393,7 @@
                             class="bi bi-x-lg"></i></button>
                 </div>
 
-                <div class="space-y-5 overflow-y-auto px-6 py-5">
+                <div class="relative min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
                     {{-- Purchase summary (read-only, only when editing) --}}
                     @if ($this->editing)
                         @php $e = $this->editing; @endphp
@@ -394,6 +415,24 @@
                     @endif
 
                     <div class="grid gap-4 sm:grid-cols-2">
+                        @if ($isMaster)
+                            <div class="sm:col-span-2">
+                                <label for="client_id" class="{{ $label }}">{{ __('Client') }} <span
+                                        class="text-rose-500">*</span></label>
+                                <select id="client_id" wire:model.live="client_id" @disabled($editingId)
+                                    class="{{ $input }}">
+                                    <option value="">{{ __('Select a client…') }}</option>
+                                    @foreach ($clientNames as $cid => $cname)
+                                        <option value="{{ $cid }}">{{ $cname }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 text-xs text-slate-400">
+                                    {{ __('The customer and its group belong to this client.') }}</p>
+                                @error('client_id')
+                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        @endif
                         <div>
                             <label for="name_en" class="{{ $label }}">{{ __('Name') }} <span
                                     class="text-rose-500">*</span></label>
@@ -448,7 +487,7 @@
                                 <option value="">{{ __('Default group') }}</option>
                                 @foreach ($this->groups as $g)
                                     <option value="{{ $g->id }}">
-                                        {{ $g->name_en }}{{ $g->is_default ? ' · ' . __('default') : '' }}
+                                        {{ $g->name_en }}{{ $g->is_default ? ' · ' . __('default') : '' }}{{ $g->is_active ? '' : ' (' . __('inactive') . ')' }}
                                     </option>
                                 @endforeach
                             </select>
@@ -498,7 +537,7 @@
                     </div>
 
                     <label
-                        class="flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50/60 px-4 py-3 ring-1 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10">
+                        class="relative flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50/60 px-4 py-3 ring-1 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10">
                         <span class="min-w-0 flex-1">
                             <span
                                 class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Active') }}</span>
