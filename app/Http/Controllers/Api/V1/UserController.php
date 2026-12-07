@@ -138,12 +138,12 @@ class UserController extends Controller
         if ($isMaster) {
             // Master: no locations, no pos_pin
             $data['default_location_id'] = null;
-            $data['pos_pin']             = null;
-            $locations                   = [];
+            $data['pos_pin'] = null;
+            $locations = [];
         } elseif ($clientChanged) {
             // Moved to another client: old locations are invalid
             $data['default_location_id'] = $data['default_location_id'] ?? null;
-            $locations                   = $data['locations'] ?? [];
+            $locations = $data['locations'] ?? [];
         } elseif (array_key_exists('locations', $data)) {
             $locations = $data['locations'];
         }
@@ -166,7 +166,7 @@ class UserController extends Controller
         });
 
         return response()->json([
-            'data'    => new UserResource($user->fresh($this->relations)),
+            'data' => new UserResource($user->fresh($this->relations)),
             'message' => 'User updated successfully.',
         ]);
     }

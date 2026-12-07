@@ -74,7 +74,7 @@ class Auth extends Component
             __('Login successful.')
         );
 
-        return $this->redirectIntended('/dashboard', navigate: true);
+        return $this->redirectIntended('/admin/dashboard', navigate: true);
     }
 
     private function accountError(User $user): ?string
