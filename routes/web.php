@@ -1,6 +1,7 @@
 
 <?php
 
+use App\Livewire\Admin\Customer\CustomerList;
 use App\Livewire\Auth;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
@@ -43,6 +44,7 @@ Route::middleware(['auth'])
             ->middleware('permission:dashboard.view')
             ->name('dashboard');
 
+            Route::get('/customers',CustomerList::class)->name('customers');
         // Settings
         Route::prefix('settings')
             ->name('settings.')
