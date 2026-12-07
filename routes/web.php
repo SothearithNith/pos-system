@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 use App\Livewire\Admin\Dashboard;
 use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
+use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\Users\UserList;
 
@@ -59,9 +60,9 @@ Route::middleware(['auth'])
                     ->middleware('permission:stock-locations.view')
                     ->name('stock-locations');
 
-                // Route::get('/payment-methods', PaymentMethod\PaymentMethodList::class)
-                //     ->middleware('permission:payment-methods.view')
-                //     ->name('payment-methods');
+                Route::get('/payment-methods', PayMethodList::class)
+                    ->middleware('permission:payment-methods.view')
+                    ->name('payment-methods');
 
                 Route::get('/users', UserList::class)
                     ->middleware('permission:users.view')
