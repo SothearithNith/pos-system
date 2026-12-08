@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Admin\Catalog\ColorList;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
 
@@ -14,7 +15,7 @@ use App\Livewire\Admin\Setting\Clients\ClientList;
 use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
-use App\Livewire\Admin\Setting\Users\UserList; 
+use App\Livewire\Admin\Setting\Users\UserList;
 
 // Locale switching
 Route::get('/locale/{locale}', function (string $locale) {
@@ -103,9 +104,9 @@ Route::middleware(['auth'])
         //     ->middleware('permission:categories.view')
         //     ->name('categories');
 
-        // Route::get('/colors', ColorList::class)
-        //     ->middleware('permission:colors.view')
-        //     ->name('colors');
+        Route::get('/colors', ColorList::class)
+            ->middleware('permission:colors.view')
+            ->name('colors');
 
         Route::get('/sizes', SizeList::class)
             ->middleware('permission:sizes.view')
