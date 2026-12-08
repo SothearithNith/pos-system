@@ -791,106 +791,110 @@
                                 class="{{ $input }}">
                                 <option value="">{{ __('Everyone') }}</option>
                                 @foreach ($this->groups as $g)
-                                    <option value="{{ $g->id }}">{{ $g->name_en }}</option>
-                                @endforeach
-                            </select>
-                            <p class="mt-1 text-xs text-slate-400">
-                                {{ __('Limit this coupon to one customer group.') }}</p>
-                            @error('customer_group_id')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <div>
-                            <label for="starts_at" class="{{ $label }}">{{ __('Starts at') }}</label>
-                            <input id="starts_at" type="datetime-local" wire:model="starts_at"
-                                class="{{ $input }}">
-                            @error('starts_at')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <div>
-                            <label for="ends_at" class="{{ $label }}">{{ __('Ends at') }}</label>
-                            <input id="ends_at" type="datetime-local" wire:model="ends_at"
-                                class="{{ $input }}">
-                            @error('ends_at')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <div class="sm:col-span-2">
-                            <label for="usage_limit" class="{{ $label }}">{{ __('Usage limit') }}</label>
-                            <input id="usage_limit" type="number" min="1" step="1"
-                                wire:model="usage_limit" class="{{ $input }}"
-                                placeholder="{{ __('Unlimited') }}">
-                            @error('usage_limit')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
+                                    <option value="{{ $g->id }}">
+                                        {{ $g->name_en }}@unless ($g->is_active)
+                                        ({{ __('inactive') }})
+                                    @endunless
+                                </option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-slate-400">
+                            {{ __('Limit this coupon to one customer group.') }}</p>
+                        @error('customer_group_id')
+                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
                     </div>
+                    <div>
+                        <label for="starts_at" class="{{ $label }}">{{ __('Starts at') }}</label>
+                        <input id="starts_at" type="datetime-local" wire:model="starts_at"
+                            class="{{ $input }}">
+                        @error('starts_at')
+                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div>
+                        <label for="ends_at" class="{{ $label }}">{{ __('Ends at') }}</label>
+                        <input id="ends_at" type="datetime-local" wire:model="ends_at"
+                            class="{{ $input }}">
+                        @error('ends_at')
+                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="usage_limit" class="{{ $label }}">{{ __('Usage limit') }}</label>
+                        <input id="usage_limit" type="number" min="1" step="1"
+                            wire:model="usage_limit" class="{{ $input }}"
+                            placeholder="{{ __('Unlimited') }}">
+                        @error('usage_limit')
+                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+                </div>
 
-                    <label
-                        class="relative flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50/60 px-4 py-3 ring-1 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10">
-                        <span class="min-w-0 flex-1">
-                            <span
-                                class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Active') }}</span>
-                            <span
-                                class="block text-xs text-slate-500 dark:text-slate-400">{{ __('Turn off to pause this discount without deleting it.') }}</span>
-                        </span>
-                        <input type="checkbox" wire:model="is_active" class="peer sr-only">
+                <label
+                    class="relative flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50/60 px-4 py-3 ring-1 ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10">
+                    <span class="min-w-0 flex-1">
                         <span
-                            class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:bg-slate-600
+                            class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Active') }}</span>
+                        <span
+                            class="block text-xs text-slate-500 dark:text-slate-400">{{ __('Turn off to pause this discount without deleting it.') }}</span>
+                    </span>
+                    <input type="checkbox" wire:model="is_active" class="peer sr-only">
+                    <span
+                        class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:bg-slate-600
                                      after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:after:left-[1.375rem]"></span>
-                    </label>
-                </div>
+                </label>
+            </div>
 
-                <div
-                    class="flex flex-col-reverse gap-2 border-t border-slate-100 px-6 py-4 dark:border-white/10 sm:flex-row sm:justify-end">
-                    <button type="button" @click="close()"
-                        class="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ __('Cancel') }}</button>
-                    <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-60">
-                        <i class="bi bi-arrow-repeat animate-spin" wire:loading wire:target="save"></i>
-                        {{ $editingId ? __('Save changes') : __('Create discount') }}
-                    </button>
-                </div>
-            </form>
-        </div>
-    @endif
+            <div
+                class="flex flex-col-reverse gap-2 border-t border-slate-100 px-6 py-4 dark:border-white/10 sm:flex-row sm:justify-end">
+                <button type="button" @click="close()"
+                    class="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ __('Cancel') }}</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="save"
+                    class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-60">
+                    <i class="bi bi-arrow-repeat animate-spin" wire:loading wire:target="save"></i>
+                    {{ $editingId ? __('Save changes') : __('Create discount') }}
+                </button>
+            </div>
+        </form>
+    </div>
+@endif
 
-    {{-- Delete confirmation --}}
-    @if ($confirmingDeleteId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4" x-data="{ open: false, close() { this.open = false;
-                setTimeout(() => $wire.set('confirmingDeleteId', null), 150) } }"
-            x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
-            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" @click="close()"
-                x-show="open" x-transition.opacity.duration.150ms></div>
-            <div x-show="open" x-transition:enter="transition ease-out duration-200"
-                x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
-                x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
-                x-transition:leave-end="opacity-0 scale-95"
-                class="relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-                <span
-                    class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-xl text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"><i
-                        class="bi bi-exclamation-triangle"></i></span>
-                <h3 class="mt-4 text-base font-bold text-slate-900 dark:text-white">{{ __('Delete this discount?') }}
-                </h3>
-                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    {{ __('This cannot be undone. To pause it instead, turn it off.') }}</p>
-                <div class="mt-5 flex gap-2">
-                    <button type="button" @click="close()"
-                        class="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ __('Cancel') }}</button>
-                    <button type="button" wire:click="delete" wire:loading.attr="disabled"
-                        class="flex-1 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">{{ __('Delete') }}</button>
-                </div>
+{{-- Delete confirmation --}}
+@if ($confirmingDeleteId)
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4" x-data="{ open: false, close() { this.open = false;
+            setTimeout(() => $wire.set('confirmingDeleteId', null), 150) } }"
+        x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
+        <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" @click="close()"
+            x-show="open" x-transition.opacity.duration.150ms></div>
+        <div x-show="open" x-transition:enter="transition ease-out duration-200"
+            x-transition:enter-start="opacity-0 scale-95" x-transition:enter-end="opacity-100 scale-100"
+            x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100 scale-100"
+            x-transition:leave-end="opacity-0 scale-95"
+            class="relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
+            <span
+                class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-xl text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"><i
+                    class="bi bi-exclamation-triangle"></i></span>
+            <h3 class="mt-4 text-base font-bold text-slate-900 dark:text-white">{{ __('Delete this discount?') }}
+            </h3>
+            <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                {{ __('This cannot be undone. To pause it instead, turn it off.') }}</p>
+            <div class="mt-5 flex gap-2">
+                <button type="button" @click="close()"
+                    class="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ __('Cancel') }}</button>
+                <button type="button" wire:click="delete" wire:loading.attr="disabled"
+                    class="flex-1 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">{{ __('Delete') }}</button>
             </div>
         </div>
-    @endif
-
-    {{-- Toast --}}
-    <div x-show="toast" x-cloak x-transition
-        class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
-        <i class="bi"
-            :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
-                'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
-        <span x-text="toast?.message"></span>
     </div>
+@endif
+
+{{-- Toast --}}
+<div x-show="toast" x-cloak x-transition
+    class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
+    <i class="bi"
+        :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
+            'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
+    <span x-text="toast?.message"></span>
+</div>
 </div>

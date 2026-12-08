@@ -136,7 +136,13 @@ class DiscoutList extends Component
     #[Computed]
     public function groups()
     {
-        return $this->tenant(CustomerGroup::class)->orderBy('name_en')->get(['id', 'name_en']);
+        // only active groups can be picked; the one already on this discount stays visible
+        $current = $this->customer_group_id !== '' ? (int) $this->customer_group_id : null;
+
+        return $this->tenant(CustomerGroup::class)
+            ->where(fn($q) => $q->where('is_active', true)->when($current, fn($w) => $w->orWhere('id', $current)))
+            ->orderBy('name_en')
+            ->get(['id', 'name_en', 'is_active']);
     }
 
     /**
