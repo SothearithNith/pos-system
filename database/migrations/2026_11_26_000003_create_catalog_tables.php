@@ -52,6 +52,7 @@ return new class extends Migration
 
         Schema::create('colors', function (Blueprint $t) {
             $t->id();
+            $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
             $t->string('name_en')->unique();
             $t->string('name_kh')->nullable();
             $t->string('code', 20)->nullable();          // hex, e.g. #FF0000
@@ -61,6 +62,7 @@ return new class extends Migration
 
         Schema::create('sizes', function (Blueprint $t) {
             $t->id();
+            $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
             $t->string('name_en')->unique();
             $t->string('name_kh')->nullable();
             $t->boolean('is_active')->default(true);
