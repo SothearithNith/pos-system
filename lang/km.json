@@ -173,5 +173,21 @@
     "Parent category": "ប្រភេទមេ",
     "Manage your product categories.": "គ្រប់គ្រងប្រភេទផលិតផលរបស់អ្នក។",
     "Category is active": "ប្រភេទនេះកំពុងដំណើរការ",
-    "Create category": "បង្កើតប្រភេទ"
+    "Create category": "បង្កើតប្រភេទ",
+    "Delete this brand?": "លុបម៉ាកនេះឬ?",
+    "Manage the default brands shared with every client, and the brands of each client.": "គ្រប់គ្រងម៉ាកយីហោលំនាំដើមដែលត្រូវបានចែករំលែកជាមួយអតិថិជនគ្រប់រូប ព្រមទាំងម៉ាកយីហោរបស់អតិថិជនម្នាក់ៗ។",
+    "All brands": "គ្រប់ម៉ាក",
+    "Search brand…": "ស្វែងរកម៉ាក…",
+    "New brand": "ម៉ាកថ្មី",
+    "Brand is active": "ម៉ាកយីហោនេះកំពុងដំណើរការ",
+    "Save changes": "រក្សាទុកការផ្លាស់ប្តូរ",
+    "Logo": "ឡូហ្គោ",
+    "A default brand is shared with all clients and can only be edited here.": "ម៉ាកយីហោលំនាំដើមត្រូវបានប្រើរួមគ្នាជាមួយអតិថិជនទាំងអស់ ហើយអាចកែសម្រួលបានតែនៅទីនេះប៉ុណ្ណោះ។",
+    "Default brands": "ម៉ាកលំនាំដើម",
+    "Create brand": "បង្កើតម៉ាក",
+    "No brands found": "រកមិនឃើញម៉ាកយីហោទេ",
+    "Try changing your search or filters.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ឬតម្រងរបស់អ្នក។",
+    "Brand": "ម៉ាក",
+    "Default brands are shared with you. Add your own brands for anything missing.": "ម៉ាកយីហោដែលមានស្រាប់ត្រូវបានចែករំលែកជាមួយអ្នក។ សូមបន្ថែមម៉ាកយីហោផ្ទាល់ខ្លួនរបស់អ្នក ប្រសិនបើមានអ្វីខ្វះខាត។",
+    "Choose image": "ជ្រើសរើសរូបភាព"
 }
