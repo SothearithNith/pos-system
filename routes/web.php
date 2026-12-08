@@ -3,6 +3,7 @@
 use App\Livewire\Admin\Catalog\BrandList;
 use App\Livewire\Admin\Catalog\CategoryList;
 use App\Livewire\Admin\Catalog\ColorList;
+use App\Livewire\Admin\Catalog\ProductList;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
 
@@ -94,9 +95,9 @@ Route::middleware(['auth'])
         //     ->name('stock-transfers');
 
         // ---------- Catalog ----------
-        // Route::get('/products', ProductList::class)
-        //     ->middleware('permission:products.view')
-        //     ->name('products');
+        Route::get('/products', ProductList::class)
+            ->middleware('permission:products.view')
+            ->name('products');
 
         Route::get('/brands', BrandList::class)
             ->middleware('permission:brands.view')
