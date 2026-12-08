@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Admin\Catalog\CategoryList;
 use App\Livewire\Admin\Catalog\ColorList;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
@@ -100,9 +101,9 @@ Route::middleware(['auth'])
         //     ->middleware('permission:brands.view')
         //     ->name('brands');
 
-        // Route::get('/categories', CategoryList::class)
-        //     ->middleware('permission:categories.view')
-        //     ->name('categories');
+        Route::get('/categories', CategoryList::class)
+            ->middleware('permission:categories.view')
+            ->name('categories');
 
         Route::get('/colors', ColorList::class)
             ->middleware('permission:colors.view')
