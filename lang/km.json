@@ -273,5 +273,9 @@
     "Discount": "ការបញ្ចុះតម្លៃ",
     "Subtotal": "សរុបរង",
     "Save draft": "រក្សាទុកសេចក្តីព្រាង",
-    "Edit purchase": "កែប្រែការទិញ"
+    "Edit purchase": "កែប្រែការទិញ",
+    "Stock": "ភាគហ៊ុន",
+    "Stock on hand by location. Received purchases add stock here automatically.": "ស្តុកដែលមានតាមទីតាំង។ ទំនិញដែលបានទិញចូលនឹងត្រូវបានបន្ថែមទៅក្នុងស្តុកនៅទីនេះដោយស្វ័យប្រវត្តិ។",
+    "Opening stock": "ស្តុកដើមគ្រា",
+    "Add the first stock of products to a location.": "បន្ថែមស្តុកផលិតផលដំបូងទៅកាន់ទីតាំងមួយ។"
 }
