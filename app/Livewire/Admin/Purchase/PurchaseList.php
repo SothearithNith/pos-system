@@ -1,12 +1,9 @@
 <?php
 
-namespace App\Livewire\Purchase;
+namespace App\Livewire\Admin\Purchase;
 
 use App\Exceptions\StockException;
-use App\Http\Requests\Api\V1\PurchaseRequest;
 use App\Models\Purchase;
-use App\Models\Supplier;
-use App\Services\CodeGenerator;
 use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
 use App\Support\Rules;
@@ -19,6 +16,10 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
+/**
+ * Purchase list. Creating / editing a purchase happens on its own page (PurchaseForm).
+ * Modals here: view | receive | pay
+ */
 #[Layout('layouts.app')]
 #[Title('Purchase')]
 class PurchaseList extends Component
@@ -33,23 +34,11 @@ class PurchaseList extends Component
     public ?string $from = '';
     public ?string $to = '';
 
-    // ---- Which modal is open: form | view | receive | pay ----
+    // ---- Which modal is open: view | receive | pay ----
     #[Locked]
     public ?string $modal = null;
     #[Locked]
     public ?int $purchaseId = null;
-
-    // ---- Purchase form (same keys as PurchaseRequest) ----
-    public $supplier_id = '';
-    public $location_id = '';
-    public $supplier_invoice_no = '';
-    public $currency = 'USD';
-    public $exchange_rate = 1;
-    public $discount_amount = '';
-    public $tax_amount = '';
-    public $note = '';
-    public array $items = [];
-    public string $variantSearch = '';
 
     // ---- Receive ----
     public array $receiveQty = [];
@@ -121,20 +110,6 @@ class PurchaseList extends Component
     /* ---------------------------------------------------------------- */
 
     #[Computed]
-    public function suppliers()
-    {
-        return Supplier::query()->availableTo($this->clientId)
-            ->where('is_active', true)->orderBy('name_en')->get(['id', 'code', 'name_en']);
-    }
-
-    #[Computed]
-    public function locations()
-    {
-        return (new Purchase)->location()->getRelated()->newQuery()
-            ->where('client_id', $this->clientId)->orderBy('name_en')->get();
-    }
-
-    #[Computed]
     public function paymentMethods()
     {
         $model = (new Purchase)->payments()->getRelated()->paymentMethod()->getRelated();
@@ -145,75 +120,6 @@ class PurchaseList extends Component
                 fn($q) => $q->where(fn($w) => $w->where('client_id', $this->clientId)->orWhereNull('client_id'))
             )
             ->orderBy('name_en')->get();
-    }
-
-    private function variantModel()
-    {
-        return (new Purchase)->items()->getRelated()->variant()->getRelated();
-    }
-
-    /** Adjust here if your variant columns are different. */
-    #[Computed]
-    public function variantResults()
-    {
-        $term = trim($this->variantSearch);
-
-        if (! $this->clientId || $this->modal !== 'form') {
-            return collect();
-        }
-
-        $model = $this->variantModel();
-        $table = $model->getTable();
-        $columns = array_values(array_intersect(
-            ['sku', 'barcode', 'code', 'name', 'name_en', 'name_kh'],
-            Schema::getColumnListing($table)
-        ));
-        $hasProduct = method_exists($model, 'product');
-        $ownClient = Schema::hasColumn($table, 'client_id');
-
-        // never list variants when we cannot limit them to this client
-        if (! $ownClient && ! $hasProduct) {
-            return collect();
-        }
-
-        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-
-        // only variants that have stock on hand (adjust the names below if yours differ)
-        $stockRelation = collect(['stocks', 'stock', 'inventories'])
-            ->first(fn($r) => method_exists($model, $r));
-        $stockTable = $stockRelation ? $model->{$stockRelation}()->getRelated()->getTable() : null;
-        $stockColumns = $stockTable ? Schema::getColumnListing($stockTable) : [];
-        $qtyColumn = collect(['quantity', 'qty', 'on_hand', 'available_qty'])
-            ->first(fn($c) => in_array($c, $stockColumns));
-        $locationId = $this->location_id;
-
-        return $model->newQuery()
-            ->when($hasProduct, fn($q) => $q->with('product'))
-            ->when(
-                $stockRelation && $qtyColumn,
-                fn($q) => $q->whereHas($stockRelation, function ($s) use ($qtyColumn, $stockColumns, $locationId) {
-                    $s->where($qtyColumn, '>', 0);
-
-                    if ($locationId !== '' && $locationId !== null && in_array('location_id', $stockColumns)) {
-                        $s->where('location_id', $locationId);
-                    }
-                })
-            )
-            ->when(
-                $ownClient,
-                fn($q) => $q->where('client_id', $this->clientId),
-                fn($q) => $q->whereHas('product', fn($p) => $p->where('client_id', $this->clientId))
-            )
-            ->when($term !== '', fn($query) => $query->where(function ($q) use ($columns, $hasProduct, $like, $term) {
-                $q->whereRaw('1 = 0');
-                foreach ($columns as $column) {
-                    $q->orWhere($column, $like, "%{$term}%");
-                }
-                if ($hasProduct) {
-                    $q->orWhereHas('product', fn($p) => $p->where('name_en', $like, "%{$term}%"));
-                }
-            }))
-            ->limit(30)->get();
     }
 
     public function variantLabel($variant): string
@@ -247,33 +153,8 @@ class PurchaseList extends Component
             : null;
     }
 
-    /** Live totals in the form, using the same math as the API */
-    #[Computed]
-    public function totals(): array
-    {
-        $lines = array_map(fn($i) => [
-            'variant_id' => $i['variant_id'],
-            'quantity' => (int) $i['quantity'],
-            'unit_cost' => (float) $i['unit_cost'],
-            'discount_amount' => (float) $i['discount_amount'],
-        ], $this->items);
-
-        try {
-            [, $totals] = app(PurchaseService::class)->calculate(
-                $lines,
-                (float) $this->discount_amount,
-                (float) $this->tax_amount,
-                (float) $this->exchange_rate,
-            );
-
-            return $totals + ['error' => null];
-        } catch (StockException $e) {
-            return ['subtotal' => 0, 'total' => 0, 'total_base' => 0, 'error' => $e->getMessage()];
-        }
-    }
-
     /* ---------------------------------------------------------------- */
-    /*  Form                                                             */
+    /*  Actions                                                          */
     /* ---------------------------------------------------------------- */
 
     public function updated($property): void
@@ -282,139 +163,6 @@ class PurchaseList extends Component
             $this->resetPage();
         }
     }
-
-    public function create(): void
-    {
-        abort_unless($this->clientId, 403);
-
-        $this->closeModal();
-        $this->modal = 'form';
-    }
-
-    public function edit(int $id): void
-    {
-        $p = $this->findOwn($id)->load('items.variant.product');
-
-        if ($p->status !== 'draft') {
-            $this->toast(__('Only draft purchases can be edited.'), 'error');
-
-            return;
-        }
-
-        $this->closeModal();
-        $this->purchaseId = $p->id;
-        $this->fill($p->only([
-            'supplier_id',
-            'location_id',
-            'supplier_invoice_no',
-            'currency',
-            'exchange_rate',
-            'discount_amount',
-            'tax_amount',
-            'note',
-        ]));
-        $this->items = $p->items->map(fn($i) => [
-            'variant_id' => $i->variant_id,
-            'label' => $this->variantLabel($i->variant),
-            'image' => $this->variantImage($i->variant),
-            'quantity' => $i->quantity,
-            'unit_cost' => $i->unit_cost,
-            'discount_amount' => $i->discount_amount,
-        ])->all();
-        $this->modal = 'form';
-    }
-
-    public function addItem(string $variantId): void
-    {
-        $variant = $this->variantResults->first(fn($v) => (string) $v->getKey() === $variantId);
-
-        if (! $variant) {
-            return;
-        }
-
-        $index = collect($this->items)->search(fn($i) => $i['variant_id'] === $variantId);
-
-        if ($index !== false) {
-            $this->items[$index]['quantity'] = (int) $this->items[$index]['quantity'] + 1;
-        } else {
-            $this->items[] = [
-                'variant_id' => $variantId,
-                'label' => $this->variantLabel($variant),
-                'image' => $this->variantImage($variant),
-                'quantity' => 1,
-                'unit_cost' => 0,
-                'discount_amount' => 0,
-            ];
-        }
-
-        $this->variantSearch = '';
-    }
-
-    public function removeItem(int $index): void
-    {
-        unset($this->items[$index]);
-        $this->items = array_values($this->items);
-        $this->resetValidation();
-    }
-
-    public function save(PurchaseService $service): void
-    {
-        abort_unless($this->clientId, 403);
-
-        $request = PurchaseRequest::create('/', 'POST')->setUserResolver(fn() => auth()->user());
-        $data = $this->validate($request->rules(), $request->messages());
-
-        $ok = $this->attempt(function () use ($service, $data) {
-            DB::transaction(function () use ($service, $data) {
-                $rate = (float) ($data['exchange_rate'] ?: 1);
-
-                [$lines, $totals] = $service->calculate(
-                    $data['items'],
-                    (float) ($data['discount_amount'] ?? 0),
-                    (float) ($data['tax_amount'] ?? 0),
-                    $rate,
-                );
-
-                $header = [
-                    'location_id' => $data['location_id'],
-                    'supplier_id' => $data['supplier_id'],
-                    'supplier_invoice_no' => $data['supplier_invoice_no'] ?: null,
-                    'currency' => strtoupper($data['currency'] ?: 'USD'),
-                    'exchange_rate' => $rate,
-                    'note' => $data['note'] ?: null,
-                    ...$totals,
-                ];
-
-                if ($this->purchaseId) {
-                    $p = $this->scoped()->lockForUpdate()->findOrFail($this->purchaseId);
-
-                    if ($p->status !== 'draft') {
-                        throw new StockException('Only draft purchases can be edited.');
-                    }
-
-                    $p->update($header);
-                    $p->items()->delete();
-                } else {
-                    $p = Purchase::create($header + [
-                        'client_id' => $this->clientId,
-                        'purchase_no' => CodeGenerator::generate($this->clientId, 'purchase', 'PO'),
-                        'status' => 'draft',
-                        'created_by' => auth()->id(),
-                    ]);
-                }
-
-                $p->items()->createMany($lines);
-            });
-        }, __('Purchase saved successfully.'));
-
-        if ($ok) {
-            $this->closeModal();
-        }
-    }
-
-    /* ---------------------------------------------------------------- */
-    /*  Actions                                                          */
-    /* ---------------------------------------------------------------- */
 
     public function view(int $id): void
     {
@@ -515,22 +263,7 @@ class PurchaseList extends Component
 
     public function closeModal(): void
     {
-        $this->reset([
-            'modal',
-            'purchaseId',
-            'supplier_id',
-            'location_id',
-            'supplier_invoice_no',
-            'currency',
-            'exchange_rate',
-            'discount_amount',
-            'tax_amount',
-            'note',
-            'items',
-            'variantSearch',
-            'receiveQty',
-            'payment',
-        ]);
+        $this->reset(['modal', 'purchaseId', 'receiveQty', 'payment']);
         $this->resetValidation();
         unset($this->current);
     }
@@ -581,7 +314,7 @@ class PurchaseList extends Component
             ->whereIn('status', ['ordered', 'partial', 'received'])
             ->sum(DB::raw('(total - paid_amount) * exchange_rate'));
 
-        return view('livewire.purchase.purchase-list', [
+        return view('livewire.admin.purchase.purchase-list', [
             'purchases' => $purchases,
             'counts' => $counts,
             'due' => $due,

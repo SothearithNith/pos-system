@@ -90,15 +90,18 @@
         this.box = null;
     },
 }"
-    @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 4000)">
+    @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 4000)" @if (session('status') || session('error'))
+    x-init="toast = { message: @js(session('status') ?? session('error')), type: '{{ session('error') ? 'error' : 'success' }}' };
+    t = setTimeout(() => toast = null, 4000)"
+    @endif>
 
     {{-- Header --}}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Order, receive and pay your purchases.') }}</p>
         @if ($canWrite)
-            <button type="button" wire:click="create" class="{{ $primary }}">
+            <a href="{{ route('admin.purchase-orders.create') }}" wire:navigate class="{{ $primary }}">
                 <i class="bi bi-plus-lg"></i> {{ __('New purchase') }}
-            </button>
+            </a>
         @endif
     </div>
 
@@ -330,6 +333,15 @@
                                 <td class="px-5 py-4">
                                     <div class="flex justify-end gap-0.5">
                                         @foreach ($actions($p) as [$method, $icon, $text, $confirm, $hover])
+                                            @if ($method === 'edit')
+                                                <a href="{{ route('admin.purchase-orders.edit', $p->id) }}"
+                                                    wire:navigate
+                                                    wire:key="a-{{ $p->id }}-{{ $method }}"
+                                                    title="{{ $text }}" aria-label="{{ $text }}"
+                                                    class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 dark:hover:bg-white/10 {{ $hover }}"><i
+                                                        class="bi {{ $icon }}"></i></a>
+                                                @continue
+                                            @endif
                                             <button type="button"
                                                 wire:key="a-{{ $p->id }}-{{ $method }}"
                                                 @if ($confirm) x-on:click="confirmAction(@js($method), {{ $p->id }}, @js($confirm), @js($text))"
@@ -381,6 +393,13 @@
 
                     <div class="flex flex-wrap gap-2">
                         @foreach ($actions($p) as [$method, $icon, $text, $confirm, $hover])
+                            @if ($method === 'edit')
+                                <a href="{{ route('admin.purchase-orders.edit', $p->id) }}" wire:navigate
+                                    wire:key="m-{{ $p->id }}-{{ $method }}"
+                                    class="{{ $soft }} flex-1"><i class="bi {{ $icon }}"></i>
+                                    {{ $text }}</a>
+                                @continue
+                            @endif
                             <button type="button" wire:key="m-{{ $p->id }}-{{ $method }}"
                                 @if ($confirm) x-on:click="confirmAction(@js($method), {{ $p->id }}, @js($confirm), @js($text))"
                                     @else wire:click="{{ $method }}({{ $p->id }})" @endif
@@ -414,7 +433,7 @@
     @endif
 </div>
 
-{{-- One modal shell for form / view / receive / pay --}}
+{{-- One modal shell for view / receive / pay --}}
 @if ($modal)
     <div class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4"
         wire:key="modal-{{ $modal }}">
@@ -427,21 +446,15 @@
                 <span
                     class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xl text-white shadow-lg shadow-indigo-500/30">
                     <i
-                        class="bi {{ ['form' => 'bi-bag-plus', 'view' => 'bi-receipt', 'receive' => 'bi-box-arrow-in-down', 'pay' => 'bi-cash-coin'][$modal] }}"></i>
+                        class="bi {{ ['view' => 'bi-receipt', 'receive' => 'bi-box-arrow-in-down', 'pay' => 'bi-cash-coin'][$modal] }}"></i>
                 </span>
                 <div class="min-w-0 flex-1">
                     <h2 class="truncate text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                        @if ($modal === 'form')
-                            {{ $purchaseId ? __('Edit purchase') : __('New purchase') }}
-                        @else
-                            {{ ['view' => __('Purchase'), 'receive' => __('Receive stock'), 'pay' => __('Pay supplier')][$modal] }}
-                            · <span class="font-mono">{{ $this->current->purchase_no }}</span>
-                        @endif
+                        {{ ['view' => __('Purchase'), 'receive' => __('Receive stock'), 'pay' => __('Pay supplier')][$modal] }}
+                        · <span class="font-mono">{{ $this->current->purchase_no }}</span>
                     </h2>
                     <p class="text-xs text-slate-500 dark:text-slate-400">
-                        @if ($modal === 'form')
-                            {{ __('Pick the supplier, location and products you are buying.') }}
-                        @elseif ($modal === 'receive')
+                        @if ($modal === 'receive')
                             {{ __('Enter the quantity that arrived for each product.') }}
                         @elseif ($modal === 'pay')
                             {{ __('Record a payment to the supplier.') }}
@@ -458,244 +471,7 @@
             <div
                 class="relative min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-6 text-sm text-slate-700 dark:text-slate-200">
 
-                @if ($modal === 'form')
-                    {{-- Details --}}
-                    <section class="space-y-4">
-                        <h3 class="{{ $section }}"><i class="bi bi-info-circle"></i> {{ __('Details') }}
-                            <span class="h-px flex-1 bg-slate-100 dark:bg-white/10"></span>
-                        </h3>
-                        <div class="grid gap-4 sm:grid-cols-2">
-                            <div>
-                                <label class="{{ $label }}">{{ __('Supplier') }} <span
-                                        class="text-rose-500">*</span></label>
-                                <select wire:model="supplier_id" class="{{ $input }}">
-                                    <option value="">{{ __('Select supplier') }}</option>
-                                    @foreach ($this->suppliers as $s)
-                                        <option value="{{ $s->id }}">{{ $s->name_en }}</option>
-                                    @endforeach
-                                </select>
-                                @error('supplier_id')
-                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div>
-                                <label class="{{ $label }}">{{ __('Stock location') }} <span
-                                        class="text-rose-500">*</span></label>
-                                <select wire:model="location_id" class="{{ $input }}">
-                                    <option value="">{{ __('Select location') }}</option>
-                                    @foreach ($this->locations as $l)
-                                        <option value="{{ $l->id }}">{{ $l->name_en }}</option>
-                                    @endforeach
-                                </select>
-                                @error('location_id')
-                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div>
-                                <label class="{{ $label }}">{{ __('Supplier invoice no.') }}</label>
-                                <input type="text" wire:model="supplier_invoice_no"
-                                    class="{{ $input }}">
-                                @error('supplier_invoice_no')
-                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                @enderror
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Currency') }}</label>
-                                    <input type="text" maxlength="3" wire:model.blur="currency"
-                                        class="{{ $input }} uppercase">
-                                    @error('currency')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Exchange rate') }}</label>
-                                    <input type="number" step="any" min="0"
-                                        wire:model.blur="exchange_rate" class="{{ $input }}">
-                                    @error('exchange_rate')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    {{-- Products --}}
-                    <section class="space-y-4">
-                        <h3 class="{{ $section }}"><i class="bi bi-box-seam"></i> {{ __('Products') }}
-                            <span
-                                class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] dark:bg-white/10">{{ count($items) }}</span>
-                            <span class="h-px flex-1 bg-slate-100 dark:bg-white/10"></span>
-                        </h3>
-
-                        {{-- Searchable variant select: stays open so several can be picked --}}
-                        <div wire:key="variant-picker" x-data="{ open: false }" @click.outside="open = false"
-                            @keydown.escape="open = false">
-                            <button type="button"
-                                @click="open = ! open; if (open) $nextTick(() => $refs.search.focus())"
-                                :aria-expanded="open"
-                                class="{{ $input }} flex items-center justify-between text-left">
-                                <span class="flex items-center gap-2 text-slate-400"><i
-                                        class="bi bi-plus-circle"></i>
-                                    {{ __('Add product variant…') }}</span>
-                                <i class="bi bi-chevron-down text-xs transition-transform"
-                                    :class="open && 'rotate-180'"></i>
-                            </button>
-
-                            <div x-show="open" x-cloak
-                                class="mt-2 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-white/10">
-                                <input type="search" x-ref="search"
-                                    wire:model.live.debounce.300ms="variantSearch" @keydown.enter.prevent
-                                    class="{{ $input }}"
-                                    placeholder="{{ __('Search name, SKU or barcode…') }}">
-                                <div class="mt-2 max-h-72 space-y-0.5 overflow-y-auto">
-                                    @forelse ($this->variantResults as $v)
-                                        @php
-                                            $added = collect($items)->firstWhere('variant_id', (string) $v->getKey());
-                                            [$vTitle, $vSub] = $names($v);
-                                        @endphp
-                                        <button type="button" wire:key="v-{{ $v->getKey() }}"
-                                            wire:click="addItem('{{ $v->getKey() }}')"
-                                            class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-white/5">
-                                            {!! $thumb($v, 'h-11 w-11') !!}
-                                            <span class="min-w-0 flex-1">
-                                                <span
-                                                    class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $vTitle }}</span>
-                                                <span
-                                                    class="block truncate text-xs text-slate-400">{{ $vSub ?: '—' }}</span>
-                                            </span>
-                                            @if ($added)
-                                                <span
-                                                    class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"><i
-                                                        class="bi bi-check2"></i> ×
-                                                    {{ $added['quantity'] }}</span>
-                                            @else
-                                                <span
-                                                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-white/10"><i
-                                                        class="bi bi-plus-lg"></i></span>
-                                            @endif
-                                        </button>
-                                    @empty
-                                        <p class="px-3 py-6 text-center text-xs text-slate-400">
-                                            {{ __('No products found') }}</p>
-                                    @endforelse
-                                </div>
-                                <div class="mt-2 flex justify-end">
-                                    <button type="button" @click="open = false"
-                                        class="{{ $soft }}">{{ __('Done') }}</button>
-                                </div>
-                            </div>
-                            @error('items')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        @if (!$items)
-                            <div
-                                class="flex flex-col items-center rounded-2xl border-2 border-dashed border-slate-200 py-8 text-center dark:border-white/10">
-                                <span
-                                    class="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-lg text-slate-400 dark:bg-white/10"><i
-                                        class="bi bi-box-seam"></i></span>
-                                <p class="mt-2 text-xs text-slate-400">{{ __('No products added yet.') }}</p>
-                            </div>
-                        @endif
-
-                        <div class="space-y-3">
-                            @foreach ($items as $i => $item)
-                                <div wire:key="item-{{ $item['variant_id'] }}"
-                                    class="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
-                                    <div class="flex items-center gap-3">
-                                        @if (!empty($item['image']))
-                                            <button type="button" aria-label="{{ __('Preview image') }}"
-                                                @click="preview = { src: @js($item['image']), name: @js($item['label']) }"
-                                                class="h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 dark:ring-white/10">
-                                                <img src="{{ $item['image'] }}" alt="" loading="lazy"
-                                                    class="h-full w-full object-cover">
-                                            </button>
-                                        @else
-                                            <span
-                                                class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white text-xl text-slate-300 ring-1 ring-slate-200 dark:bg-slate-800 dark:ring-white/10"><i
-                                                    class="bi bi-image"></i></span>
-                                        @endif
-                                        <div class="min-w-0 flex-1">
-                                            <p class="truncate font-semibold text-slate-900 dark:text-white">
-                                                {{ $item['label'] }}</p>
-                                            <p class="text-xs tabular-nums text-slate-400">{{ __('Amount') }}
-                                                <span
-                                                    class="font-semibold text-slate-700 dark:text-slate-200">{{ $money((float) $item['quantity'] * (float) $item['unit_cost'] - (float) $item['discount_amount']) }}</span>
-                                            </p>
-                                        </div>
-                                        <button type="button" wire:click="removeItem({{ $i }})"
-                                            aria-label="{{ __('Remove') }}" title="{{ __('Remove') }}"
-                                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><i
-                                                class="bi bi-trash3"></i></button>
-                                    </div>
-
-                                    <div class="mt-3 grid grid-cols-3 gap-3">
-                                        @foreach (['quantity' => __('Qty'), 'unit_cost' => __('Unit cost'), 'discount_amount' => __('Discount')] as $field => $text)
-                                            <div>
-                                                <label class="{{ $label }}">{{ $text }}</label>
-                                                <input type="number" min="0"
-                                                    step="{{ $field === 'quantity' ? 1 : 'any' }}"
-                                                    wire:model.blur="items.{{ $i }}.{{ $field }}"
-                                                    class="{{ $input }} tabular-nums">
-                                            </div>
-                                        @endforeach
-                                    </div>
-
-                                    @foreach ($errors->get("items.$i.*") as $messages)
-                                        <p class="mt-2 text-xs text-rose-500">{{ $messages[0] }}</p>
-                                    @endforeach
-                                </div>
-                            @endforeach
-                        </div>
-                    </section>
-
-                    {{-- Summary --}}
-                    <section class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <label class="{{ $label }}">{{ __('Note') }}</label>
-                            <textarea rows="5" wire:model="note" class="{{ $input }} resize-none"></textarea>
-                        </div>
-                        <div
-                            class="space-y-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Discount') }}</label>
-                                    <input type="number" min="0" step="any"
-                                        wire:model.blur="discount_amount" class="{{ $input }}">
-                                    @error('discount_amount')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Tax') }}</label>
-                                    <input type="number" min="0" step="any"
-                                        wire:model.blur="tax_amount" class="{{ $input }}">
-                                    @error('tax_amount')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                            </div>
-                            @if ($this->totals['error'])
-                                <p class="text-xs text-rose-500">{{ $this->totals['error'] }}</p>
-                            @else
-                                <div class="space-y-1 border-t border-slate-200 pt-3 dark:border-white/10">
-                                    <p class="flex justify-between text-slate-500 dark:text-slate-400">
-                                        <span>{{ __('Subtotal') }}</span><span
-                                            class="tabular-nums">{{ $money($this->totals['subtotal']) }}</span>
-                                    </p>
-                                    <p
-                                        class="flex justify-between text-base font-bold text-slate-900 dark:text-white">
-                                        <span>{{ __('Total') }}</span><span
-                                            class="tabular-nums">{{ $money($this->totals['total']) }}
-                                            {{ strtoupper($currency) }}</span>
-                                    </p>
-                                </div>
-                            @endif
-                        </div>
-                    </section>
-                @elseif ($modal === 'view')
+                @if ($modal === 'view')
                     @php $c = $this->current; @endphp
 
                     <div class="flex flex-wrap items-center gap-2">
@@ -887,11 +663,11 @@
                 <button type="button" wire:click="closeModal"
                     class="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ __('Close') }}</button>
                 @if ($modal !== 'view')
-                    @php $action = ['form' => 'save', 'receive' => 'receive', 'pay' => 'pay'][$modal]; @endphp
+                    @php $action = ['receive' => 'receive', 'pay' => 'pay'][$modal]; @endphp
                     <button type="button" wire:key="submit-{{ $action }}"
                         wire:click="{{ $action }}" wire:loading.attr="disabled"
                         class="{{ $primary }}">
-                        {{ ['form' => __('Save draft'), 'receive' => __('Receive'), 'pay' => __('Add payment')][$modal] }}
+                        {{ ['receive' => __('Receive'), 'pay' => __('Add payment')][$modal] }}
                     </button>
                 @endif
             </div>
