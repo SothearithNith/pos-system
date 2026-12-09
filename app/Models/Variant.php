@@ -25,6 +25,7 @@ class Variant extends Model
         'price',
         'cost_price',
         'is_active',
+        'image_url'
     ];
 
     protected function casts(): array

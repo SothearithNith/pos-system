@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\VariantRequest;
 use App\Http\Resources\Api\V1\VariantResource;
 use App\Models\Variant;
+use App\Services\ImageUploadService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -37,13 +38,26 @@ class VariantController extends Controller
         ]);
     }
 
-    public function store(VariantRequest $request): JsonResponse
+    public function store(VariantRequest $request, ImageUploadService $imageService): JsonResponse
     {
-        $variant = Variant::create([
-            'id' => (string) Str::uuid(),
-            ...$request->validated(),
-        ]);
+        // $variant = Variant::create([
+        //     'id' => (string) Str::uuid(),
+        //     ...$request->validated(),
+        // ]);
+        $data = $request->validated();
 
+        if ($request->hasFile('image')) {
+            $data['image_url'] = $imageService->upload(
+                $request->file('image'),
+                'variants'
+            );
+        }
+
+        unset($data['image']);
+
+        $data['id'] = (string) Str::uuid();
+
+        $variant = Variant::create($data);
         return (new VariantResource($variant->load('product')))
             ->response()
             ->setStatusCode(201);
@@ -56,10 +70,24 @@ class VariantController extends Controller
         ]);
     }
 
-    public function update(VariantRequest $request, Variant $variant): VariantResource
+    public function update(VariantRequest $request, Variant $variant, ImageUploadService $imageService): VariantResource
     {
-        $variant->update($request->validated());
+        // $variant->update($request->validated());
+        $data = $request->validated();
 
+        if ($request->hasFile('image')) {
+            $newImage = $imageService->upload(
+                $request->file('image'),
+                'variants'
+            );
+
+            $imageService->delete($variant->image_url);
+
+            $data['image_url'] = $newImage;
+        }
+
+        unset($data['image']);
+        $variant->update($data);
         return new VariantResource($variant->load('product'));
     }
 

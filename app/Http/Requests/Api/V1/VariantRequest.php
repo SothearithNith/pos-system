@@ -78,7 +78,12 @@ class VariantRequest extends FormRequest
                 'numeric',
                 'min:0',
             ],
-
+            'image' => [
+                'nullable',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
+            ],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }
