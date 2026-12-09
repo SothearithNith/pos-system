@@ -285,5 +285,9 @@
     "Products": "ផលិតផល",
     "received": "បានទទួល",
     "Tax": "ពន្ធ",
-    "Due": "ដោយសារ"
+    "Due": "ដោយសារ",
+    "Low stock level": "កម្រិតស្តុកទាប",
+    "Alert when stock is at or below": "ជូនដំណឹងនៅពេលស្តុកដល់ ឬទាបជាង",
+    "In stock": "មានក្នុងស្តុក",
+    "Out of stock": "អស់ពីស្តុក"
 }

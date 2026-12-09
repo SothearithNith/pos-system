@@ -6,9 +6,28 @@
         'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-60';
     $soft =
         'rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200';
-    $badge = 'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ';
+    $badge = 'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ';
     $money = fn($v) => number_format((float) $v, 2);
-    $initials = fn($v) => mb_strtoupper(mb_substr($v?->product?->name_en ?? ($v?->name_en ?? '?'), 0, 2));
+    $section = 'flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-400';
+    $thumb = function ($variant, string $size = 'h-12 w-12', bool $zoom = false) {
+        $url = $this->variantImage($variant);
+
+        if (!$url) {
+            $initials = e(mb_strtoupper(mb_substr($variant?->product?->name_en ?? ($variant?->name_en ?? '?'), 0, 2)));
+
+            return '<span class="flex ' .
+                $size .
+                ' shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">' .
+                $initials .
+                '</span>';
+        }
+
+        return '<span class="block ' .
+            $size .
+            ' shrink-0 overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-white/10"><img src="' .
+            e($url) .
+            '" alt="" loading="lazy" class="h-full w-full object-cover"></span>';
+    };
     $qty = fn($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
     $canWrite = (bool) $this->clientId;
     $state = fn($s) => $s->quantity <= 0
@@ -56,9 +75,31 @@
             'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
         ],
     ];
+
+    // ---- Pagination window: 1 … 4 5 6 … 20 ----
+    $curPage = $stocks->currentPage();
+    $lastPage = $stocks->lastPage();
+    $pagerItems = [];
+    $prevPage = null;
+    foreach (
+        collect([1, $lastPage, $curPage - 1, $curPage, $curPage + 1])
+            ->filter(fn($p) => $p >= 1 && $p <= $lastPage)
+            ->unique()
+            ->sort()
+            ->values()
+        as $p
+    ) {
+        if ($prevPage !== null && $p - $prevPage > 1) {
+            $pagerItems[] = '…';
+        }
+        $pagerItems[] = $p;
+        $prevPage = $p;
+    }
+    $pageBtn =
+        'flex h-9 min-w-9 items-center justify-center rounded-lg px-2.5 text-sm font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
 @endphp
 
-<div class="space-y-5" x-data="{ toast: null, t: null, preview: null }"
+<div class="space-y-5" x-data="{ toast: null, t: null, preview: null, closed: {} }"
     @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 4000)">
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -91,7 +132,8 @@
         @endforeach
     </div>
 
-    <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
+    <div data-card
+        class="scroll-mt-4 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
         <div class="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-white/10 lg:flex-row lg:items-center">
             <div class="relative flex-1">
                 <i
@@ -126,152 +168,282 @@
                 </p>
             </div>
         @else
+            {{-- ============ Desktop table ============ --}}
             <div class="hidden overflow-x-auto md:block">
-                <table class="w-full text-left text-sm">
-                    <thead
-                        class="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500 dark:bg-white/[0.03] dark:text-slate-400">
-                        <tr>
-                            <th class="px-5 py-3">{{ __('Product') }}</th>
-                            <th class="px-3 py-3">{{ __('Location') }}</th>
-                            <th class="px-3 py-3">{{ __('On hand') }}</th>
-                            <th class="px-3 py-3 text-right">{{ __('Avg cost') }}</th>
-                            <th class="px-3 py-3 text-right">{{ __('Value') }}</th>
-                            <th class="px-5 py-3 text-right">{{ __('Actions') }}</th>
+                <table class="w-full min-w-[820px] text-left text-sm">
+                    <thead>
+                        <tr
+                            class="border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:border-white/10">
+                            <th class="px-5 py-3 font-semibold">{{ __('Variant') }}</th>
+                            <th class="px-3 py-3 font-semibold">{{ __('Location') }}</th>
+                            <th class="px-3 py-3 text-right font-semibold">{{ __('On hand') }}</th>
+                            <th class="px-3 py-3 font-semibold">{{ __('Status') }}</th>
+                            <th class="px-3 py-3 text-right font-semibold">{{ __('Avg cost') }}</th>
+                            <th class="px-3 py-3 text-right font-semibold">{{ __('Value') }}</th>
+                            <th class="w-14 px-5 py-3"><span class="sr-only">{{ __('Actions') }}</span></th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 dark:divide-white/5">
-                        @foreach ($stocks as $s)
-                            @php [$key, $text, $tone, $dot] = $state($s); @endphp
-                            <tr wire:key="stock-{{ $s->id }}"
-                                class="text-slate-700 transition hover:bg-indigo-50/40 dark:text-slate-200 dark:hover:bg-white/[0.03]">
-                                <td class="px-5 py-3.5">
+
+                    @foreach ($groups as $gid => $groupRows)
+                        @php
+                            $first = $groupRows->first();
+                            $product = $first->variant?->product;
+                            $pName = $product?->name_en ?? ($first->variant?->name_en ?? __('Unknown product'));
+                            $pImg = $this->productImage($product);
+                            $alerts = $groupRows->filter(fn($x) => $x->quantity <= $x->min_quantity)->count();
+                        @endphp
+
+                        {{-- Product header (click to collapse) --}}
+                        <tbody wire:key="gh-{{ $gid }}">
+                            <tr class="cursor-pointer select-none bg-slate-50/70 transition hover:bg-slate-100/70 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]"
+                                @click="closed['{{ $gid }}'] = ! closed['{{ $gid }}']">
+                                <td colspan="7" class="px-5 py-2">
                                     <div class="flex items-center gap-3">
-                                        @php $thumbUrl = $this->variantImage($s->variant); @endphp
-                                        @if ($thumbUrl)
-                                            <button type="button" title="{{ __('Preview image') }}"
-                                                aria-label="{{ __('Preview image') }}"
-                                                @click="preview = { src: @js($thumbUrl), name: @js($s->variant?->product?->name_en ?? $s->variant?->name_en) }"
-                                                class="group relative h-11 w-11 shrink-0 overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:ring-white/10">
-                                                <img src="{{ $thumbUrl }}" alt="" loading="lazy"
+                                        <i class="bi bi-chevron-down text-[10px] text-slate-400 transition-transform duration-200"
+                                            :class="closed['{{ $gid }}'] ? '-rotate-90' : ''"></i>
+                                        @if ($pImg)
+                                            <button type="button" aria-label="{{ __('Preview image') }}"
+                                                @click.stop="preview = { src: @js($pImg), name: @js($pName) }"
+                                                class="h-8 w-8 shrink-0 overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 dark:ring-white/10">
+                                                <img src="{{ $pImg }}" alt="" loading="lazy"
                                                     class="h-full w-full object-cover">
-                                                <span
-                                                    class="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100"><i
-                                                        class="bi bi-arrows-fullscreen text-xs"></i></span>
                                             </button>
                                         @else
                                             <span
-                                                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($s->variant) }}</span>
+                                                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-[10px] font-bold text-white">{{ mb_strtoupper(mb_substr($pName, 0, 2)) }}</span>
                                         @endif
-                                        <div class="min-w-0">
-                                            <p class="font-semibold text-slate-900 dark:text-white">
-                                                {{ $s->variant?->product?->name_en ?? $s->variant?->name_en }}</p>
-                                            <p class="text-xs text-slate-400">
-                                                @if ($s->variant?->product && $s->variant?->name_en)
-                                                    {{ $s->variant->name_en }} ·
-                                                @endif
-                                                <span class="font-mono">{{ $s->variant?->sku ?? '—' }}</span>
-                                            </p>
+                                        <div class="min-w-0 flex-1 truncate">
+                                            <span
+                                                class="text-sm font-semibold text-slate-900 dark:text-white">{{ $pName }}</span>
+                                            @if ($product?->name_kh)
+                                                <span
+                                                    class="ml-1.5 text-xs text-slate-400">{{ $product->name_kh }}</span>
+                                            @endif
                                         </div>
-                                    </div>
-                                </td>
-                                <td class="px-3 py-3.5"><i class="bi bi-geo-alt text-slate-400"></i>
-                                    {{ $s->location?->name_en ?? '—' }}</td>
-                                <td class="px-3 py-3.5">
-                                    <p class="text-base font-bold tabular-nums text-slate-900 dark:text-white">
-                                        {{ $qty($s->quantity) }}</p>
-                                    <span class="{{ $badge . $tone }}"><span
-                                            class="h-1.5 w-1.5 rounded-full {{ $dot }}"></span>{{ $text }}</span>
-                                    <p class="mt-1 text-[11px] text-slate-400">{{ __('Alert at') }}
-                                        {{ $qty($s->min_quantity) }}</p>
-                                </td>
-                                <td class="px-3 py-3.5 text-right tabular-nums">{{ $money($s->avg_cost) }}</td>
-                                <td
-                                    class="px-3 py-3.5 text-right font-semibold tabular-nums text-slate-900 dark:text-white">
-                                    {{ $money($s->quantity * $s->avg_cost) }}</td>
-                                <td class="px-5 py-3.5">
-                                    <div class="flex justify-end">
-                                        @if ($canWrite)
-                                            <button type="button" wire:click="openMin({{ $s->id }})"
-                                                title="{{ __('Set low stock level') }}"
-                                                aria-label="{{ __('Set low stock level') }}"
-                                                class="rounded-lg p-2 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><i
-                                                    class="bi bi-bell"></i></button>
-                                        @else
-                                            <span class="p-2 text-xs text-slate-400"><i class="bi bi-lock"></i>
-                                                {{ __('Read only') }}</span>
+                                        @if ($alerts)
+                                            <span class="text-xs font-semibold text-amber-600 dark:text-amber-400"
+                                                title="{{ __('Low stock') }}"><i
+                                                    class="bi bi-exclamation-triangle"></i> {{ $alerts }}</span>
                                         @endif
+                                        <span class="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                                            {{ trans_choice('{1} :count variant|[2,*] :count variants', $groupRows->count()) }}
+                                            <span class="mx-1 text-slate-300 dark:text-slate-600">·</span>
+                                            {{ $qty($groupRows->sum('quantity')) }} {{ __('units') }}</span>
                                     </div>
                                 </td>
                             </tr>
-                        @endforeach
-                    </tbody>
+                        </tbody>
+
+                        <tbody wire:key="gb-{{ $gid }}" class="divide-y divide-slate-100 dark:divide-white/5"
+                            x-show="! closed['{{ $gid }}']">
+                            @foreach ($groupRows as $s)
+                                @php [$key, $text, $tone, $dot] = $state($s); @endphp
+                                <tr wire:key="stock-{{ $s->id }}"
+                                    class="text-slate-700 transition hover:bg-slate-50/80 dark:text-slate-200 dark:hover:bg-white/[0.03]">
+                                    <td class="py-2.5 pl-12 pr-3">
+                                        <div class="flex items-center gap-3">
+                                            @php $thumbUrl = $this->variantImage($s->variant); @endphp
+                                            @if ($thumbUrl)
+                                                <button type="button" title="{{ __('Preview image') }}"
+                                                    aria-label="{{ __('Preview image') }}"
+                                                    @click="preview = { src: @js($thumbUrl), name: @js($pName . ' - ' . $s->variant?->name_en) }"
+                                                    class="group relative h-10 w-10 shrink-0 overflow-hidden rounded-lg ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:ring-white/10">
+                                                    <img src="{{ $thumbUrl }}" alt="" loading="lazy"
+                                                        class="h-full w-full object-cover">
+                                                    <span
+                                                        class="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100"><i
+                                                            class="bi bi-arrows-fullscreen text-[10px]"></i></span>
+                                                </button>
+                                            @else
+                                                <span
+                                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-base text-slate-300 dark:bg-white/10"><i
+                                                        class="bi bi-image"></i></span>
+                                            @endif
+                                            <div class="min-w-0">
+                                                <p class="truncate font-medium text-slate-900 dark:text-white">
+                                                    {{ $s->variant?->name_en ?: $pName }}</p>
+                                                <p class="font-mono text-xs text-slate-400">
+                                                    {{ $s->variant?->sku ?? '—' }}</p>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-slate-600 dark:text-slate-300">
+                                        {{ $s->location?->name_en ?? '—' }}</td>
+                                    <td class="px-3 py-2.5 text-right">
+                                        <span
+                                            class="text-base font-semibold tabular-nums text-slate-900 dark:text-white">{{ $qty($s->quantity) }}</span>
+                                    </td>
+                                    <td class="px-3 py-2.5">
+                                        <span class="{{ $badge . $tone }}"
+                                            title="{{ __('Alert at') }} {{ $qty($s->min_quantity) }}"><span
+                                                class="h-1.5 w-1.5 rounded-full {{ $dot }}"></span>{{ $text }}</span>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400">
+                                        {{ $money($s->avg_cost) }}</td>
+                                    <td
+                                        class="px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900 dark:text-white">
+                                        {{ $money($s->quantity * $s->avg_cost) }}</td>
+                                    <td class="px-5 py-2.5">
+                                        <div class="flex justify-end">
+                                            @if ($canWrite)
+                                                <button type="button" wire:click="openMin({{ $s->id }})"
+                                                    title="{{ __('Set low stock level') }}"
+                                                    aria-label="{{ __('Set low stock level') }}"
+                                                    class="rounded-lg p-2 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><i
+                                                        class="bi bi-bell"></i></button>
+                                            @else
+                                                <span class="p-2 text-slate-300" title="{{ __('Read only') }}"><i
+                                                        class="bi bi-lock"></i></span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    @endforeach
                 </table>
             </div>
 
-            <div class="divide-y divide-slate-100 dark:divide-white/5 md:hidden">
-                @foreach ($stocks as $s)
-                    @php [$key, $text, $tone, $dot] = $state($s); @endphp
-                    <div wire:key="stock-m-{{ $s->id }}"
-                        class="space-y-2 p-4 text-slate-700 dark:text-slate-200">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="flex min-w-0 items-center gap-3">
+            {{-- ============ Mobile list ============ --}}
+            <div class="md:hidden">
+                @foreach ($groups as $gid => $groupRows)
+                    @php
+                        $first = $groupRows->first();
+                        $product = $first->variant?->product;
+                        $pName = $product?->name_en ?? ($first->variant?->name_en ?? __('Unknown product'));
+                        $pImg = $this->productImage($product);
+                    @endphp
+                    <button type="button" wire:key="mgh-{{ $gid }}"
+                        @click="closed['{{ $gid }}'] = ! closed['{{ $gid }}']"
+                        class="flex w-full items-center gap-2.5 bg-slate-50/70 px-4 py-2.5 text-left dark:bg-white/[0.03]">
+                        <i class="bi bi-chevron-down text-[10px] text-slate-400 transition-transform"
+                            :class="closed['{{ $gid }}'] ? '-rotate-90' : ''"></i>
+                        @if ($pImg)
+                            <img src="{{ $pImg }}" alt="" loading="lazy"
+                                class="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-white/10">
+                        @else
+                            <span
+                                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-[10px] font-bold text-white">{{ mb_strtoupper(mb_substr($pName, 0, 2)) }}</span>
+                        @endif
+                        <span
+                            class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $pName }}</span>
+                        <span
+                            class="text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ $groupRows->count() }}</span>
+                    </button>
+
+                    <div wire:key="mgb-{{ $gid }}" class="divide-y divide-slate-100 dark:divide-white/5"
+                        x-show="! closed['{{ $gid }}']">
+                        @foreach ($groupRows as $s)
+                            @php [$key, $text, $tone, $dot] = $state($s); @endphp
+                            <div wire:key="stock-m-{{ $s->id }}"
+                                class="flex items-center gap-3 px-4 py-3 text-slate-700 dark:text-slate-200">
                                 @php $thumbUrl = $this->variantImage($s->variant); @endphp
                                 @if ($thumbUrl)
                                     <button type="button" title="{{ __('Preview image') }}"
                                         aria-label="{{ __('Preview image') }}"
-                                        @click="preview = { src: @js($thumbUrl), name: @js($s->variant?->product?->name_en ?? $s->variant?->name_en) }"
-                                        class="group relative h-12 w-12 shrink-0 overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:ring-white/10">
+                                        @click="preview = { src: @js($thumbUrl), name: @js($pName . ' - ' . $s->variant?->name_en) }"
+                                        class="h-11 w-11 shrink-0 overflow-hidden rounded-lg ring-1 ring-slate-200 dark:ring-white/10">
                                         <img src="{{ $thumbUrl }}" alt="" loading="lazy"
                                             class="h-full w-full object-cover">
-                                        <span
-                                            class="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100"><i
-                                                class="bi bi-arrows-fullscreen text-xs"></i></span>
                                     </button>
                                 @else
                                     <span
-                                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($s->variant) }}</span>
+                                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-lg text-slate-300 dark:bg-white/10"><i
+                                            class="bi bi-image"></i></span>
                                 @endif
-                                <div class="min-w-0">
-                                    <p class="truncate font-semibold text-slate-900 dark:text-white">
-                                        {{ $s->variant?->product?->name_en ?? $s->variant?->name_en }}</p>
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate text-sm font-medium text-slate-900 dark:text-white">
+                                        {{ $s->variant?->name_en ?: $pName }}</p>
                                     <p class="truncate text-xs text-slate-400">{{ $s->variant?->sku ?? '—' }} ·
                                         {{ $s->location?->name_en }}</p>
+                                    <div class="mt-1 flex items-center gap-2">
+                                        <span class="{{ $badge . $tone }}"><span
+                                                class="h-1.5 w-1.5 rounded-full {{ $dot }}"></span>{{ $text }}</span>
+                                        <span
+                                            class="text-[11px] tabular-nums text-slate-400">{{ $money($s->quantity * $s->avg_cost) }}</span>
+                                    </div>
+                                </div>
+                                <div class="flex shrink-0 flex-col items-end gap-1">
+                                    <p class="text-lg font-bold tabular-nums text-slate-900 dark:text-white">
+                                        {{ $qty($s->quantity) }}</p>
+                                    @if ($canWrite)
+                                        <button type="button" wire:click="openMin({{ $s->id }})"
+                                            aria-label="{{ __('Set low stock level') }}"
+                                            class="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><i
+                                                class="bi bi-bell"></i></button>
+                                    @endif
                                 </div>
                             </div>
-                            <p class="text-xl font-bold tabular-nums text-slate-900 dark:text-white">
-                                {{ $qty($s->quantity) }}</p>
-                        </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <span class="{{ $badge . $tone }}"><span
-                                    class="h-1.5 w-1.5 rounded-full {{ $dot }}"></span>{{ $text }}</span>
-                            <span class="text-xs text-slate-400">{{ __('Value') }}
-                                {{ $money($s->quantity * $s->avg_cost) }}</span>
-                        </div>
-                        @if ($canWrite)
-                            <button type="button" wire:click="openMin({{ $s->id }})"
-                                class="{{ $soft }} w-full"><i class="bi bi-bell"></i>
-                                {{ __('Set low stock level') }}</button>
-                        @endif
+                        @endforeach
                     </div>
                 @endforeach
             </div>
 
+            {{-- ============ Footer: summary + rows per page + pager ============ --}}
             <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
-                <p class="text-xs text-slate-500">
-                    {{ __('Showing :from–:to of :total', ['from' => $stocks->firstItem(), 'to' => $stocks->lastItem(), 'total' => $stocks->total()]) }}
-                    · {{ __('Stock value') }} <b
-                        class="text-slate-700 dark:text-slate-200">{{ $money($stats['value']) }}</b></p>
-                <div class="flex items-center gap-3">
-                    @if ($stocks->hasPages())
-                        <div>{{ $stocks->links() }}</div>
+                class="flex flex-col gap-4 border-t border-slate-100 px-5 py-4 dark:border-white/10 lg:flex-row lg:items-center lg:justify-between">
+                <div
+                    class="flex flex-col gap-1 text-center text-xs text-slate-500 dark:text-slate-400 sm:flex-row sm:items-center sm:gap-3 lg:text-left">
+                    <p>
+                        {{ __('Showing') }}
+                        <b
+                            class="font-semibold tabular-nums text-slate-700 dark:text-slate-200">{{ $stocks->firstItem() }}–{{ $stocks->lastItem() }}</b>
+                        {{ __('of') }}
+                        <b
+                            class="font-semibold tabular-nums text-slate-700 dark:text-slate-200">{{ number_format($stocks->total()) }}</b>
+                    </p>
+                    <span class="hidden h-3 w-px bg-slate-200 dark:bg-white/10 sm:block"></span>
+                    <p>{{ __('Stock value') }}
+                        <b
+                            class="font-semibold tabular-nums text-slate-700 dark:text-slate-200">{{ $money($stats['value']) }}</b>
+                    </p>
+                </div>
+
+                <div class="flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-end">
+                    <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span>{{ __('Rows') }}</span>
+                        <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
+                            class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs font-medium text-slate-700 ring-1 ring-slate-200 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800 dark:text-slate-300 dark:ring-white/10">
+                            @foreach ([10, 25, 50] as $size)
+                                <option value="{{ $size }}">{{ $size }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    @if ($lastPage > 1)
+                        <nav role="navigation" aria-label="{{ __('Page navigation') }}"
+                            class="flex items-center gap-1">
+                            <button type="button" wire:click="previousPage" wire:loading.attr="disabled"
+                                @click="$el.closest('[data-card]').scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                                @disabled($stocks->onFirstPage()) aria-label="{{ __('Previous') }}"
+                                class="{{ $pageBtn }} text-slate-500 hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:hover:bg-white/10">
+                                <i class="bi bi-chevron-left text-xs"></i>
+                            </button>
+
+                            @foreach ($pagerItems as $n => $p)
+                                @if ($p === '…')
+                                    <span wire:key="pg-gap-{{ $n }}"
+                                        class="flex h-9 w-7 items-center justify-center text-slate-400">…</span>
+                                @elseif ($p === $curPage)
+                                    <span wire:key="pg-{{ $p }}" aria-current="page"
+                                        class="{{ $pageBtn }} bg-gradient-to-br from-indigo-500 to-violet-600 font-semibold text-white shadow-sm shadow-indigo-500/30">{{ $p }}</span>
+                                @else
+                                    <button type="button" wire:key="pg-{{ $p }}"
+                                        wire:click="gotoPage({{ $p }})"
+                                        @click="$el.closest('[data-card]').scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                                        aria-label="{{ __('Go to page :page', ['page' => $p]) }}"
+                                        class="{{ $pageBtn }} text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ $p }}</button>
+                                @endif
+                            @endforeach
+
+                            <button type="button" wire:click="nextPage" wire:loading.attr="disabled"
+                                @click="$el.closest('[data-card]').scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                                @disabled(!$stocks->hasMorePages()) aria-label="{{ __('Next') }}"
+                                class="{{ $pageBtn }} text-slate-500 hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40 dark:text-slate-300 dark:hover:bg-white/10">
+                                <i class="bi bi-chevron-right text-xs"></i>
+                            </button>
+                        </nav>
                     @endif
-                    <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
-                        class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-white/10">
-                        @foreach ([10, 25, 50] as $size)
-                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}</option>
-                        @endforeach
-                    </select>
                 </div>
             </div>
         @endif
@@ -349,102 +521,263 @@
                             </div>
                         </div>
 
-                        <div wire:key="variant-picker" x-data="{ open: false }" @click.outside="open = false"
-                            @keydown.escape="open = false">
-                            <label class="{{ $label }}">{{ __('Add products') }} <span
-                                    class="text-rose-500">*</span></label>
-                            <button type="button"
-                                @click="open = ! open; if (open) $nextTick(() => $refs.search.focus())"
-                                :aria-expanded="open"
-                                class="{{ $input }} flex items-center justify-between text-left">
-                                <span class="text-slate-400">{{ __('Select product variant…') }}</span>
-                                <i class="bi bi-chevron-down text-xs transition-transform"
-                                    :class="open && 'rotate-180'"></i>
-                            </button>
-                            <div x-show="open" x-cloak
-                                class="mt-2 rounded-xl p-2 ring-1 ring-slate-200 dark:ring-white/10">
-                                <input type="search" x-ref="search" wire:model.live.debounce.300ms="variantSearch"
-                                    @keydown.enter.prevent class="{{ $input }}"
-                                    placeholder="{{ __('Search name, SKU or barcode…') }}">
-                                <div class="mt-2 max-h-56 overflow-y-auto">
-                                    @forelse ($this->variantResults as $v)
-                                        @php $added = collect($items)->firstWhere('variant_id', (string) $v->getKey()); @endphp
-                                        <button type="button" wire:key="v-{{ $v->getKey() }}"
-                                            wire:click="addItem('{{ $v->getKey() }}')"
-                                            class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-indigo-50 dark:hover:bg-white/5">
-                                            <span class="flex min-w-0 items-center gap-3">
-                                                @php $thumbUrl = $this->variantImage($v); @endphp
-                                                @if ($thumbUrl)
-                                                    <img src="{{ $thumbUrl }}" alt="" loading="lazy"
-                                                        class="h-10 w-10 shrink-0 overflow-hidden rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10">
+                        {{-- Products: 1) choose a product  2) choose its variants  3) enter quantities --}}
+                        <section class="space-y-4">
+                            <h3 class="{{ $section }}"><i class="bi bi-box-seam"></i> {{ __('Products') }}
+                                <span
+                                    class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] dark:bg-white/10">{{ count($this->items) }}</span>
+                                <span class="h-px flex-1 bg-slate-100 dark:bg-white/10"></span>
+                            </h3>
+                            @error('items')
+                                <p class="text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
+
+                            @if ($location_id === '')
+                                <p
+                                    class="rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+                                    <i class="bi bi-info-circle"></i> {{ __('Select a location first.') }}
+                                </p>
+                            @endif
+                            @php
+                                $ap = $this->activeProduct;
+                                $pthumb = function ($product, string $size = 'h-11 w-11') {
+                                    $url = $this->productImage($product);
+
+                                    return $url
+                                        ? '<img src="' .
+                                                e($url) .
+                                                '" alt="" loading="lazy" class="' .
+                                                $size .
+                                                ' shrink-0 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10">'
+                                        : '<span class="flex ' .
+                                                $size .
+                                                ' shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">' .
+                                                e(mb_strtoupper(mb_substr($product?->name_en ?? '?', 0, 2))) .
+                                                '</span>';
+                                };
+                                $step =
+                                    'mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-indigo-500 text-[10px] font-bold text-white';
+                            @endphp
+
+                            {{-- Step 1: product --}}
+                            <div wire:key="product-picker" x-data="{ open: false }" @click.outside="open = false"
+                                @keydown.escape="open = false">
+                                <label class="{{ $label }}"><span
+                                        class="{{ $step }}">1</span>{{ __('Choose a product') }}</label>
+
+                                @if ($ap)
+                                    <div
+                                        class="flex items-center gap-3 rounded-2xl bg-indigo-50/60 p-2.5 ring-1 ring-indigo-200 dark:bg-indigo-500/10 dark:ring-indigo-500/30">
+                                        {!! $pthumb($ap, 'h-12 w-12') !!}
+                                        <div class="min-w-0 flex-1">
+                                            <p class="truncate font-semibold text-slate-900 dark:text-white">
+                                                {{ $ap->name_en }}</p>
+                                            <p class="text-xs text-slate-400">{{ $ap->name_kh ?: '—' }} ·
+                                                {{ $this->variantResults->count() }} {{ __('variants') }}</p>
+                                        </div>
+                                        <button type="button" wire:click="clearProduct"
+                                            class="{{ $soft }}"><i class="bi bi-arrow-left-right"></i>
+                                            {{ __('Change') }}</button>
+                                    </div>
+                                @else
+                                    <button type="button"
+                                        @click="open = ! open; if (open) $nextTick(() => $refs.search.focus())"
+                                        :aria-expanded="open"
+                                        class="{{ $input }} flex items-center justify-between text-left"
+                                        @disabled($location_id === '')>
+                                        <span class="flex items-center gap-2 text-slate-400"><i
+                                                class="bi bi-search"></i>
+                                            {{ __('Search and select a product…') }}</span>
+                                        <i class="bi bi-chevron-down text-xs transition-transform"
+                                            :class="open && 'rotate-180'"></i>
+                                    </button>
+
+                                    <div x-show="open" x-cloak
+                                        class="mt-2 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-white/10">
+                                        <input type="search" x-ref="search"
+                                            wire:model.live.debounce.300ms="productSearch" @keydown.enter.prevent
+                                            class="{{ $input }}"
+                                            placeholder="{{ __('Search product name…') }}">
+                                        <div class="mt-2 max-h-72 space-y-0.5 overflow-y-auto">
+                                            @forelse ($this->productResults as $pr)
+                                                <button type="button" wire:key="pr-{{ $pr->getKey() }}"
+                                                    wire:click="selectProduct('{{ $pr->getKey() }}')"
+                                                    @click="open = false"
+                                                    class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-white/5">
+                                                    {!! $pthumb($pr) !!}
+                                                    <span class="min-w-0 flex-1">
+                                                        <span
+                                                            class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $pr->name_en }}</span>
+                                                        <span
+                                                            class="block truncate text-xs text-slate-400">{{ $pr->name_kh ?: '—' }}</span>
+                                                    </span>
+                                                    <i class="bi bi-chevron-right text-xs text-slate-400"></i>
+                                                </button>
+                                            @empty
+                                                <p class="px-3 py-6 text-center text-xs text-slate-400">
+                                                    {{ __('No products found') }}</p>
+                                            @endforelse
+                                        </div>
+                                    </div>
+                                @endif
+                            </div>
+
+                            {{-- Step 2: variants of the chosen product --}}
+                            @if ($ap)
+                                <div
+                                    class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-white/10">
+                                    <div
+                                        class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5 dark:border-white/10">
+                                        <span class="text-xs font-semibold text-slate-600 dark:text-slate-300"><span
+                                                class="{{ $step }}">2</span>{{ __('Choose variants') }}</span>
+                                        <button type="button" wire:click="addAllVariants"
+                                            class="{{ $soft }}"><i class="bi bi-check2-all"></i>
+                                            {{ __('Add all') }}</button>
+                                    </div>
+                                    <div
+                                        class="max-h-72 divide-y divide-slate-100 overflow-y-auto dark:divide-white/5">
+                                        @forelse ($this->variantResults as $v)
+                                            @php $added = collect($this->items)->firstWhere('variant_id', (string) $v->getKey()); @endphp
+                                            <button type="button" wire:key="v-{{ $v->getKey() }}"
+                                                wire:click="addItem('{{ $v->getKey() }}')"
+                                                class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-indigo-50/60 dark:hover:bg-white/5">
+                                                {!! $thumb($v, 'h-11 w-11', false) !!}
+                                                <span class="min-w-0 flex-1">
+                                                    <span
+                                                        class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $v->name_en ?: '—' }}</span>
+                                                    <span
+                                                        class="block truncate font-mono text-xs text-slate-400">{{ $v->sku ?? ($v->code ?? ($v->barcode ?? '—')) }}</span>
+                                                </span>
+                                                @if ($added)
+                                                    <span
+                                                        class="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400"><i
+                                                            class="bi bi-check2"></i> ×
+                                                        {{ $added['quantity'] }}</span>
                                                 @else
                                                     <span
-                                                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($v) }}</span>
+                                                        class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-white/10"><i
+                                                            class="bi bi-plus-lg"></i></span>
                                                 @endif
-                                                <span class="truncate">{{ $this->variantLabel($v) }}</span>
-                                            </span>
-                                            @if ($added)
-                                                <span
-                                                    class="shrink-0 text-xs font-semibold text-emerald-600 dark:text-emerald-400"><i
-                                                        class="bi bi-check2"></i> × {{ $added['quantity'] }}</span>
-                                            @else
-                                                <i class="bi bi-plus-lg text-slate-400"></i>
-                                            @endif
-                                        </button>
-                                    @empty
-                                        <p class="px-3 py-4 text-center text-xs text-slate-400">
-                                            {{ $location_id === '' ? __('Select a location first.') : __('No products found') }}
-                                        </p>
-                                    @endforelse
+                                            </button>
+                                        @empty
+                                            <p class="px-4 py-6 text-center text-xs text-slate-400">
+                                                {{ __('No variants available for this product.') }}</p>
+                                        @endforelse
+                                    </div>
                                 </div>
-                                <div class="mt-2 flex justify-end"><button type="button" @click="open = false"
-                                        class="{{ $soft }}">{{ __('Done') }}</button></div>
-                            </div>
-                            @error('items')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
+                            @endif
 
-                        <p class="{{ $label }}">{{ __('Items') }} ({{ count($items) }})</p>
-                        @if (!$items)
-                            <p
-                                class="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-400 dark:border-white/10">
-                                {{ __('No products added yet.') }}</p>
-                        @endif
-                        @foreach ($items as $i => $item)
-                            <div wire:key="item-{{ $item['variant_id'] }}"
-                                class="grid grid-cols-2 items-end gap-2 rounded-xl bg-slate-50 p-3 dark:bg-white/5 sm:grid-cols-[1fr_7rem_8rem_auto]">
-                                <div class="col-span-2 flex min-w-0 items-center gap-3 self-center sm:col-span-1">
-                                    @if (!empty($item['image']))
-                                        <img src="{{ $item['image'] }}" alt="" loading="lazy"
-                                            class="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10">
-                                    @else
+                            {{-- Step 3: quantities, grouped by product --}}
+                            <div>
+                                <p class="{{ $label }}"><span
+                                        class="{{ $step }}">3</span>{{ __('Enter quantities') }}</p>
+
+                                @if (!$this->items)
+                                    <div
+                                        class="flex flex-col items-center rounded-2xl border-2 border-dashed border-slate-200 py-8 text-center dark:border-white/10">
                                         <span
-                                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white"><i
-                                                class="bi bi-image"></i></span>
-                                    @endif
-                                    <p class="min-w-0 font-medium">{{ $item['label'] }}</p>
+                                            class="flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-lg text-slate-400 dark:bg-white/10"><i
+                                                class="bi bi-box-seam"></i></span>
+                                        <p class="mt-2 text-xs text-slate-400">{{ __('No products added yet.') }}</p>
+                                    </div>
+                                @endif
+
+                                @php
+                                    $lineGroups = collect($this->items)
+                                        ->map(fn($it, $k) => $it + ['_i' => $k])
+                                        ->groupBy(fn($it) => $it['product_id'] ?? '');
+                                @endphp
+
+                                <div class="space-y-4">
+                                    @foreach ($lineGroups as $pid => $rows)
+                                        @php $firstRow = $rows->first(); @endphp
+                                        <div wire:key="group-{{ $pid }}"
+                                            class="overflow-hidden rounded-2xl ring-1 ring-slate-200/80 dark:ring-white/10">
+                                            <div
+                                                class="flex items-center gap-3 bg-slate-50 px-4 py-3 dark:bg-white/[0.04]">
+                                                @if (!empty($firstRow['product_image']))
+                                                    <img src="{{ $firstRow['product_image'] }}" alt=""
+                                                        loading="lazy"
+                                                        class="h-10 w-10 shrink-0 rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10">
+                                                @else
+                                                    <span
+                                                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ mb_strtoupper(mb_substr($firstRow['product_name'] ?? '?', 0, 2)) }}</span>
+                                                @endif
+                                                <div class="min-w-0 flex-1">
+                                                    <p class="truncate font-semibold text-slate-900 dark:text-white">
+                                                        {{ $firstRow['product_name'] ?? '—' }}</p>
+                                                    <p class="text-xs text-slate-400">{{ $rows->count() }}
+                                                        {{ __('variants') }}</p>
+                                                </div>
+                                                <p class="text-right text-xs tabular-nums text-slate-400">
+                                                    {{ __('Amount') }}
+                                                    <span
+                                                        class="block text-sm font-bold text-slate-900 dark:text-white">{{ $money($rows->sum(fn($r) => (float) $r['quantity'] * (float) ($r['unit_cost'] === '' ? 0 : $r['unit_cost']))) }}</span>
+                                                </p>
+                                            </div>
+
+                                            <div class="divide-y divide-slate-100 dark:divide-white/5">
+                                                @foreach ($rows as $item)
+                                                    @php $i = $item['_i']; @endphp
+                                                    <div wire:key="item-{{ $item['variant_id'] }}" class="p-3">
+                                                        <div class="flex items-center gap-3">
+                                                            @if (!empty($item['image']))
+                                                                <button type="button"
+                                                                    aria-label="{{ __('Preview image') }}"
+                                                                    @click="preview = { src: @js($item['image']), name: @js($item['label']) }"
+                                                                    class="h-12 w-12 shrink-0 overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 dark:ring-white/10">
+                                                                    <img src="{{ $item['image'] }}" alt=""
+                                                                        loading="lazy"
+                                                                        class="h-full w-full object-cover">
+                                                                </button>
+                                                            @else
+                                                                <span
+                                                                    class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-lg text-slate-300 dark:bg-white/10"><i
+                                                                        class="bi bi-image"></i></span>
+                                                            @endif
+                                                            <div class="min-w-0 flex-1">
+                                                                <p
+                                                                    class="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                                                    {{ $item['variant_name'] ?? $item['label'] }}</p>
+                                                                <p class="text-xs tabular-nums text-slate-400">
+                                                                    {{ __('Amount') }} <span
+                                                                        class="font-semibold text-slate-700 dark:text-slate-200">{{ $money((float) $item['quantity'] * (float) ($item['unit_cost'] === '' ? 0 : $item['unit_cost'])) }}</span>
+                                                                </p>
+                                                            </div>
+                                                            <button type="button"
+                                                                wire:click="removeItem({{ $i }})"
+                                                                aria-label="{{ __('Remove') }}"
+                                                                title="{{ __('Remove') }}"
+                                                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10"><i
+                                                                    class="bi bi-trash3"></i></button>
+                                                        </div>
+
+                                                        <div class="mt-3 grid grid-cols-2 gap-3">
+                                                            @foreach (['quantity' => __('Qty'), 'unit_cost' => __('Unit cost')] as $field => $fieldText)
+                                                                <div>
+                                                                    <label
+                                                                        class="{{ $label }}">{{ $fieldText }}</label>
+                                                                    <input type="number"
+                                                                        min="{{ $field === 'quantity' ? 1 : 0 }}"
+                                                                        step="{{ $field === 'quantity' ? 1 : 'any' }}"
+                                                                        wire:model.blur="items.{{ $i }}.{{ $field }}"
+                                                                        class="{{ $input }} tabular-nums">
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
+
+                                                        @foreach ($errors->get("items.$i.*") as $messages)
+                                                            <p class="mt-2 text-xs text-rose-500">{{ $messages[0] }}
+                                                            </p>
+                                                        @endforeach
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endforeach
                                 </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Qty') }}</label>
-                                    <input type="number" min="1" step="1"
-                                        wire:model.blur="items.{{ $i }}.quantity"
-                                        class="{{ $input }}">
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Unit cost') }}</label>
-                                    <input type="number" min="0" step="any"
-                                        wire:model.blur="items.{{ $i }}.unit_cost"
-                                        class="{{ $input }}" placeholder="0.00">
-                                </div>
-                                <button type="button" wire:click="removeItem({{ $i }})"
-                                    aria-label="{{ __('Remove') }}" class="{{ $soft }} text-rose-600"><i
-                                        class="bi bi-trash3"></i></button>
-                                @foreach ($errors->get("items.$i.*") as $messages)
-                                    <p class="col-span-full text-xs text-rose-500">{{ $messages[0] }}</p>
-                                @endforeach
                             </div>
-                        @endforeach
+                        </section>
                     @endif
                 </div>
 
