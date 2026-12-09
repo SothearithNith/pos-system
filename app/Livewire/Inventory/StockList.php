@@ -6,6 +6,7 @@ use App\Exceptions\StockException;
 use App\Http\Requests\Api\V1\StockOpeningRequest;
 use App\Models\Stock;
 use App\Models\Supplier;
+use App\Services\ImageUploadService;
 use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -103,12 +104,23 @@ class StockList extends Component
             return collect();
         }
 
+        // opening stock is per location, so a location must be chosen first
+        if ($this->location_id === '' || $this->location_id === null) {
+            return collect();
+        }
+
         $term = trim($this->variantSearch);
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
         $model = (new Stock)->variant()->getRelated();
         $ownClient = Schema::hasColumn($model->getTable(), 'client_id');
 
+        // variants that already have a stock row (opening stock) at this location
+        $taken = Stock::withoutGlobalScopes()
+            ->where('location_id', $this->location_id)
+            ->pluck('variant_id');
+
         return $model->newQuery()->with('product')
+            ->whereNotIn($model->getQualifiedKeyName(), $taken)
             ->when(
                 $ownClient,
                 fn($q) => $q->where('client_id', $this->clientId),
@@ -134,6 +146,14 @@ class StockList extends Component
         return trim($name . ($variant->sku ? " ({$variant->sku})" : '')) ?: (string) $variant->getKey();
     }
 
+    /** Variant image URL, falling back to the product image; null when neither has one. */
+    public function variantImage($variant): ?string
+    {
+        $path = $variant?->image_url ?: $variant?->product?->image_url;
+
+        return $path ? app(ImageUploadService::class)->url($path) : null;
+    }
+
     #[Computed]
     public function current(): ?Stock
     {
@@ -151,6 +171,26 @@ class StockList extends Component
         if (in_array($property, ['search', 'locationFilter', 'level', 'perPage'])) {
             $this->resetPage();
         }
+    }
+
+    /** Changing the location drops added variants that already have stock there. */
+    public function updatedLocationId(): void
+    {
+        if (! $this->location_id || ! $this->items) {
+            return;
+        }
+
+        $taken = Stock::withoutGlobalScopes()
+            ->where('location_id', $this->location_id)
+            ->whereIn('variant_id', array_column($this->items, 'variant_id'))
+            ->pluck('variant_id')
+            ->map(fn($id) => (string) $id)
+            ->all();
+
+        $this->items = array_values(array_filter(
+            $this->items,
+            fn($i) => ! in_array((string) $i['variant_id'], $taken, true)
+        ));
     }
 
     public function openOpening(): void
@@ -177,6 +217,7 @@ class StockList extends Component
             $this->items[] = [
                 'variant_id' => $variantId,
                 'label' => $this->variantLabel($variant),
+                'image' => $this->variantImage($variant),
                 'quantity' => 1,
                 'unit_cost' => '',
             ];

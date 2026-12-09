@@ -277,5 +277,9 @@
     "Stock": "ភាគហ៊ុន",
     "Stock on hand by location. Received purchases add stock here automatically.": "ស្តុកដែលមានតាមទីតាំង។ ទំនិញដែលបានទិញចូលនឹងត្រូវបានបន្ថែមទៅក្នុងស្តុកនៅទីនេះដោយស្វ័យប្រវត្តិ។",
     "Opening stock": "ស្តុកដើមគ្រា",
-    "Add the first stock of products to a location.": "បន្ថែមស្តុកផលិតផលដំបូងទៅកាន់ទីតាំងមួយ។"
+    "Add the first stock of products to a location.": "បន្ថែមស្តុកផលិតផលដំបូងទៅកាន់ទីតាំងមួយ។",
+    "On hand": "មាននៅក្នុងដៃ",
+    "Add variant": "បន្ថែមវ៉ារ្យ៉ង់",
+    "Search product…": "ស្វែងរកផលិតផល…",
+    "Update variant": "ធ្វើបច្ចុប្បន្នភាពវ៉ារ្យ៉ង់"
 }
