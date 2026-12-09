@@ -61,6 +61,9 @@ class ProductList extends Component
     public $v_price = '';
     public $v_cost_price = '';
     public bool $v_is_active = true;
+    public $v_image = null;
+    public ?string $v_existingImage = null;
+    public bool $v_remove_image = false;
 
     /* ------------------------------------------------------------------ */
     /*  Scope                                                              */
@@ -295,6 +298,8 @@ class ProductList extends Component
         }
 
         $p = $this->findManageable($this->confirmingDeleteId);
+        Variant::where('product_id', $p->id)->pluck('image_url')->filter()
+            ->each(fn($path) => $img->delete($path));
         $img->delete($p->image_url);
         $p->delete();
 
@@ -357,11 +362,23 @@ class ProductList extends Component
         $this->v_price = $v->price;
         $this->v_cost_price = $v->cost_price;
         $this->v_is_active = (bool) $v->is_active;
+        $this->v_image = null;
+        $this->v_remove_image = false;
+        $this->v_existingImage = $v->image_url
+            ? app(ImageUploadService::class)->url($v->image_url)
+            : null;
         $this->showVariantForm = true;
         $this->resetValidation();
     }
 
-    public function saveVariant(): void
+    public function clearVariantImage(): void
+    {
+        $this->v_image = null;
+        $this->v_existingImage = null;
+        $this->v_remove_image = $this->variantId !== null;
+    }
+
+    public function saveVariant(ImageUploadService $img): void
     {
         $this->validate([
             'v_color_id' => ['nullable', 'exists:colors,id'],
@@ -372,14 +389,19 @@ class ProductList extends Component
             'v_name_kh' => ['nullable', 'string', 'max:255'],
             'v_price' => ['required', 'numeric', 'min:0'],
             'v_cost_price' => ['nullable', 'numeric', 'min:0'],
+            'v_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'v_is_active' => ['boolean'],
-        ], [], [
+        ], [
+            'v_image.image' => __('The uploaded file must be an image.'),
+            'v_image.max' => __('Image size cannot exceed 5MB.'),
+        ], [
             'v_sku' => 'SKU',
             'v_barcode' => 'barcode',
             'v_name_en' => 'English name',
             'v_name_kh' => 'Khmer name',
             'v_price' => 'selling price',
             'v_cost_price' => 'cost price',
+            'v_image' => 'image',
         ]);
 
         $data = [
@@ -396,8 +418,23 @@ class ProductList extends Component
         ];
 
         if ($this->variantId) {
-            Variant::where('product_id', $this->variantProductId)->findOrFail($this->variantId)->update($data);
+            $variant = Variant::where('product_id', $this->variantProductId)->findOrFail($this->variantId);
+
+            if ($this->v_image) {
+                $new = $img->upload($this->v_image, 'variants');
+                $img->delete($variant->image_url);
+                $data['image_url'] = $new;
+            } elseif ($this->v_remove_image) {
+                $img->delete($variant->image_url);
+                $data['image_url'] = null;
+            }
+
+            $variant->update($data);
         } else {
+            if ($this->v_image) {
+                $data['image_url'] = $img->upload($this->v_image, 'variants');
+            }
+
             Variant::create(['id' => (string) Str::uuid(), ...$data]);
         }
 
@@ -411,9 +448,11 @@ class ProductList extends Component
         $v->update(['is_active' => ! $v->is_active]);
     }
 
-    public function deleteVariant(string $id): void
+    public function deleteVariant(string $id, ImageUploadService $img): void
     {
-        Variant::where('product_id', $this->variantProductId)->findOrFail($id)->delete();
+        $variant = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
+        $img->delete($variant->image_url);
+        $variant->delete();
 
         if ($this->variantId === $id) {
             $this->resetVariantForm();
@@ -434,6 +473,9 @@ class ProductList extends Component
             'v_name_kh',
             'v_price',
             'v_cost_price',
+            'v_image',
+            'v_existingImage',
+            'v_remove_image',
         ]);
         $this->showVariantForm = false;
         $this->v_is_active = true;

@@ -15,6 +15,7 @@ class ProductResource extends JsonResource
         return [
             'id' => $this->id,
 
+            // Client
             'client_id' => $this->client_id,
             'client' => $this->whenLoaded('client', function () use ($imageService) {
                 return [
@@ -26,6 +27,7 @@ class ProductResource extends JsonResource
                 ];
             }),
 
+            // Category
             'category_id' => $this->category_id,
             'category' => $this->whenLoaded('category', function () {
                 return [
@@ -35,6 +37,7 @@ class ProductResource extends JsonResource
                 ];
             }),
 
+            // Brand
             'brand_id' => $this->brand_id,
             'brand' => $this->whenLoaded('brand', function () use ($imageService) {
                 return [
@@ -46,20 +49,26 @@ class ProductResource extends JsonResource
                 ];
             }),
 
+            // Product Information
             'name_en' => $this->name_en,
             'name_kh' => $this->name_kh,
             'description' => $this->description,
 
+            // Product Image
             'image_url' => $this->image_url,
             'image' => $imageService->url($this->image_url),
 
+            // Pricing
             'base_price' => $this->base_price,
             'is_active' => $this->is_active,
 
-            'variants' => $this->whenLoaded('variants', function () {
-                return $this->variants->map(function ($variant) {
+            // Variants
+            'variants' => $this->whenLoaded('variants', function () use ($imageService) {
+                return $this->variants->map(function ($variant) use ($imageService) {
                     return [
                         'id' => $variant->id,
+
+                        // Color
                         'color_id' => $variant->color_id,
                         'color' => $variant->color ? [
                             'id' => $variant->color->id,
@@ -68,6 +77,7 @@ class ProductResource extends JsonResource
                             'code' => $variant->color->code,
                         ] : null,
 
+                        // Size
                         'size_id' => $variant->size_id,
                         'size' => $variant->size ? [
                             'id' => $variant->size->id,
@@ -75,17 +85,26 @@ class ProductResource extends JsonResource
                             'name_kh' => $variant->size->name_kh,
                         ] : null,
 
+                        // Variant Information
                         'sku' => $variant->sku,
                         'barcode' => $variant->barcode,
                         'name_en' => $variant->name_en,
                         'name_kh' => $variant->name_kh,
+
+                        // Pricing
                         'price' => $variant->price,
                         'cost_price' => $variant->cost_price,
+
                         'is_active' => $variant->is_active,
+
+                        // Variant Image
+                        'image_url' => $variant->image_url,
+                        'image' => $imageService->url($variant->image_url),
                     ];
                 });
             }),
 
+            // Timestamps
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
