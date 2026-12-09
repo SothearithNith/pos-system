@@ -8,6 +8,7 @@ use App\Services\StockService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Database\Eloquent\Builder;
 
 class Supplier extends Model
 {
@@ -59,5 +60,18 @@ class Supplier extends Model
         $movements->load(['location', 'variant', 'supplier']);
 
         return StockMovementResource::collection($movements)->response()->setStatusCode(201);
+    }
+    public function scopeAvailableTo(Builder $query, ?int $clientId): Builder
+    {
+        // no client = platform user, sees everything
+        return $query->when($clientId, fn($q) => $q->where(
+            fn($w) => $w->where('client_id', $clientId)->orWhereNull('client_id')
+        ));
+    }
+
+    public function isSystem(): bool
+    {
+        return $this->client_id === null
+            && $this->code === \App\Livewire\Admin\Purchase\SupplierList::GENERAL_SUPPLIER_CODE;
     }
 }

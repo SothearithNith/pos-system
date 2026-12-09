@@ -3,6 +3,7 @@
 use App\Livewire\Admin\Catalog\BrandList;
 use App\Livewire\Admin\Catalog\CategoryList;
 use App\Livewire\Admin\Catalog\ColorList;
+use App\Livewire\Admin\Catalog\ProductList;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
 
@@ -12,6 +13,7 @@ use App\Livewire\Admin\Catalog\SizeList;
 use App\Livewire\Admin\Customer\CustomerList;
 use App\Livewire\Admin\Customer\DiscoutList;
 use App\Livewire\Admin\Customer\GroupCustomerList;
+use App\Livewire\Admin\Purchase\SupplierList;
 use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
 use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
@@ -68,9 +70,9 @@ Route::middleware(['auth'])
         //     ->middleware('permission:purchase-orders.view')
         //     ->name('purchase-orders');
 
-        // Route::get('/suppliers', SupplierList::class)
-        //     ->middleware('permission:suppliers.view')
-        //     ->name('suppliers');
+        Route::get('/suppliers', SupplierList::class)
+            ->middleware('permission:suppliers.view')
+            ->name('suppliers');
 
         // ---------- Inventory ----------
         // Route::get('/stocks', StockList::class)
@@ -94,9 +96,9 @@ Route::middleware(['auth'])
         //     ->name('stock-transfers');
 
         // ---------- Catalog ----------
-        // Route::get('/products', ProductList::class)
-        //     ->middleware('permission:products.view')
-        //     ->name('products');
+        Route::get('/products', ProductList::class)
+            ->middleware('permission:products.view')
+            ->name('products');
 
         Route::get('/brands', BrandList::class)
             ->middleware('permission:brands.view')

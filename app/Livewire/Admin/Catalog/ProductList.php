@@ -1,0 +1,501 @@
+<?php
+
+namespace App\Livewire\Admin\Catalog;
+
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\Client;
+use App\Models\Color;
+use App\Models\Product;
+use App\Models\Size;
+use App\Models\Variant;
+use App\Services\ImageUploadService;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+use Livewire\WithFileUploads;
+use Livewire\WithPagination;
+
+#[Layout('layouts.app')]
+#[Title('Product')]
+class ProductList extends Component
+{
+    use WithPagination, WithFileUploads;
+
+    // ---- Filters ----
+    public string $search = '';
+    public string $status = '';
+    public $clientFilter = '';
+    public $categoryFilter = '';
+    public int $perPage = 10;
+
+    // ---- Product form ----
+    public bool $showForm = false;
+    public ?string $editingId = null;
+    public ?string $confirmingDeleteId = null;
+    public $client_id = '';
+    public $category_id = '';
+    public $brand_id = '';
+    public $name_en = '';
+    public $name_kh = '';
+    public $description = '';
+    public $base_price = '';
+    public bool $is_active = true;
+    public $image = null;
+    public ?string $existingImage = null;
+    public bool $remove_image = false;
+
+    // ---- Variants modal ----
+    public ?string $variantProductId = null;
+    public bool $showVariantForm = false;
+    public ?string $variantId = null;
+    public $v_color_id = '';
+    public $v_size_id = '';
+    public $v_sku = '';
+    public $v_barcode = '';
+    public $v_name_en = '';
+    public $v_name_kh = '';
+    public $v_price = '';
+    public $v_cost_price = '';
+    public bool $v_is_active = true;
+
+    /* ------------------------------------------------------------------ */
+    /*  Scope                                                              */
+    /* ------------------------------------------------------------------ */
+
+    /** null = platform user (sees every client). Adjust to your auth setup. */
+    #[Computed]
+    public function scopedClientId(): ?int
+    {
+        $id = auth()->user()?->client_id;
+
+        return $id ? (int) $id : null;
+    }
+
+    #[Computed]
+    public function filterClients()
+    {
+        return Client::orderBy('name_en')->get(['id', 'name_en', 'name_kh']);
+    }
+
+    #[Computed]
+    public function clientOptions()
+    {
+        return Client::where('is_active', true)->orderBy('name_en')->get(['id', 'name_en', 'name_kh']);
+    }
+
+    #[Computed]
+    public function colors()
+    {
+        return Color::orderBy('name_en')->get(['id', 'name_en', 'code']);
+    }
+
+    #[Computed]
+    public function sizes()
+    {
+        return Size::orderBy('name_en')->get(['id', 'name_en']);
+    }
+
+    protected function scoped()
+    {
+        return Product::query()
+            ->when($this->scopedClientId, fn($q, $id) => $q->where('client_id', $id));
+    }
+
+    protected function findManageable(string $id): Product
+    {
+        return $this->scoped()->findOrFail($id);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Hooks                                                              */
+    /* ------------------------------------------------------------------ */
+
+    public function updated($property): void
+    {
+        if (in_array($property, ['search', 'status', 'clientFilter', 'categoryFilter', 'perPage'])) {
+            $this->resetPage();
+        }
+    }
+
+    public function updatedClientFilter(): void
+    {
+        $this->categoryFilter = '';
+    }
+
+    public function updatedClientId(): void
+    {
+        $this->category_id = '';
+        $this->brand_id = '';
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Product form                                                       */
+    /* ------------------------------------------------------------------ */
+
+    protected function effectiveClientId()
+    {
+        return $this->scopedClientId ?? $this->client_id;
+    }
+
+    protected function rules(): array
+    {
+        $clientId = $this->effectiveClientId();
+
+        return [
+            'client_id' => [$this->scopedClientId ? 'nullable' : 'required', 'exists:clients,id'],
+            'category_id' => [
+                'nullable',
+                Rule::exists('categories', 'id')->where('client_id', $clientId),
+            ],
+            'brand_id' => [
+                'nullable',
+                Rule::exists('brands', 'id')->where(
+                    fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId)
+                ),
+            ],
+            'name_en' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('products', 'name_en')
+                    ->where('client_id', $clientId)
+                    ->ignore($this->editingId),
+            ],
+            'name_kh' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'base_price' => ['required', 'numeric', 'min:0'],
+            'is_active' => ['boolean'],
+        ];
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'client_id.required' => __('Client is required.'),
+            'category_id.exists' => __('Selected category does not belong to this client.'),
+            'brand_id.exists' => __('Selected brand is invalid for this client.'),
+            'name_en.required' => __('English product name is required.'),
+            'name_en.unique' => __('This product name already exists for this client.'),
+            'base_price.required' => __('Product base price is required.'),
+            'image.image' => __('The uploaded file must be an image.'),
+            'image.max' => __('Image size cannot exceed 5MB.'),
+        ];
+    }
+
+    public function create(): void
+    {
+        $this->resetForm();
+        $this->client_id = $this->scopedClientId ?? '';
+        $this->showForm = true;
+    }
+
+    public function edit(string $id): void
+    {
+        $p = $this->findManageable($id);
+
+        $this->resetForm();
+        $this->editingId = $p->id;
+        $this->client_id = $p->client_id;
+        $this->category_id = $p->category_id ?? '';
+        $this->brand_id = $p->brand_id ?? '';
+        $this->name_en = $p->name_en;
+        $this->name_kh = $p->name_kh;
+        $this->description = $p->description;
+        $this->base_price = $p->base_price;
+        $this->is_active = (bool) $p->is_active;
+        $this->existingImage = $p->image_url
+            ? app(ImageUploadService::class)->url($p->image_url)
+            : null;
+
+        $this->showForm = true;
+    }
+
+    public function closeForm(): void
+    {
+        $this->showForm = false;
+        $this->resetForm();
+    }
+
+    public function clearImage(): void
+    {
+        $this->image = null;
+        $this->existingImage = null;
+        $this->remove_image = $this->editingId !== null;
+    }
+
+    public function save(ImageUploadService $img): void
+    {
+        if ($this->scopedClientId) {
+            $this->client_id = $this->scopedClientId;
+        }
+
+        $this->validate();
+
+        $data = [
+            'client_id' => $this->client_id,
+            'category_id' => $this->category_id ?: null,
+            'brand_id' => $this->brand_id ?: null,
+            'name_en' => $this->name_en,
+            'name_kh' => $this->name_kh ?: null,
+            'description' => $this->description ?: null,
+            'base_price' => $this->base_price,
+            'is_active' => $this->is_active,
+        ];
+
+        if ($this->editingId) {
+            $product = $this->findManageable($this->editingId);
+            unset($data['client_id']); // client cannot change after creation
+
+            if ($this->image) {
+                $new = $img->upload($this->image, 'products');
+                $img->delete($product->image_url);
+                $data['image_url'] = $new;
+            } elseif ($this->remove_image) {
+                $img->delete($product->image_url);
+                $data['image_url'] = null;
+            }
+
+            $product->update($data);
+            $message = __('Product updated successfully.');
+        } else {
+            if ($this->image) {
+                $data['image_url'] = $img->upload($this->image, 'products');
+            }
+
+            Product::create(['id' => (string) Str::uuid(), ...$data]);
+            $message = __('Product created successfully.');
+        }
+
+        $this->closeForm();
+        $this->dispatch('notify', message: $message, type: 'success');
+    }
+
+    public function toggleStatus(string $id): void
+    {
+        $p = $this->findManageable($id);
+        $p->update(['is_active' => ! $p->is_active]);
+
+        $this->dispatch('notify', message: __('Product status updated successfully.'), type: 'success');
+    }
+
+    public function confirmDelete(string $id): void
+    {
+        $this->confirmingDeleteId = $this->findManageable($id)->id;
+    }
+
+    public function delete(ImageUploadService $img): void
+    {
+        if (! $this->confirmingDeleteId) {
+            return;
+        }
+
+        $p = $this->findManageable($this->confirmingDeleteId);
+        $img->delete($p->image_url);
+        $p->delete();
+
+        $this->confirmingDeleteId = null;
+        $this->dispatch('notify', message: __('Product deleted successfully.'), type: 'success');
+    }
+
+    protected function resetForm(): void
+    {
+        $this->reset([
+            'editingId',
+            'client_id',
+            'category_id',
+            'brand_id',
+            'name_en',
+            'name_kh',
+            'description',
+            'base_price',
+            'image',
+            'existingImage',
+            'remove_image',
+        ]);
+        $this->is_active = true;
+        $this->resetValidation();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Variants                                                           */
+    /* ------------------------------------------------------------------ */
+
+    public function openVariants(string $productId): void
+    {
+        $this->variantProductId = $this->findManageable($productId)->id;
+        $this->resetVariantForm();
+    }
+
+    public function newVariant(): void
+    {
+        $this->resetVariantForm();
+        $this->showVariantForm = true;
+    }
+
+    public function closeVariants(): void
+    {
+        $this->variantProductId = null;
+        $this->resetVariantForm();
+    }
+
+    public function editVariant(string $id): void
+    {
+        $v = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
+
+        $this->variantId = $v->id;
+        $this->v_color_id = $v->color_id ?? '';
+        $this->v_size_id = $v->size_id ?? '';
+        $this->v_sku = $v->sku;
+        $this->v_barcode = $v->barcode;
+        $this->v_name_en = $v->name_en;
+        $this->v_name_kh = $v->name_kh;
+        $this->v_price = $v->price;
+        $this->v_cost_price = $v->cost_price;
+        $this->v_is_active = (bool) $v->is_active;
+        $this->showVariantForm = true;
+        $this->resetValidation();
+    }
+
+    public function saveVariant(): void
+    {
+        $this->validate([
+            'v_color_id' => ['nullable', 'exists:colors,id'],
+            'v_size_id' => ['nullable', 'exists:sizes,id'],
+            'v_sku' => ['required', 'string', 'max:100', Rule::unique('variants', 'sku')->ignore($this->variantId)],
+            'v_barcode' => ['nullable', 'string', 'max:100', Rule::unique('variants', 'barcode')->ignore($this->variantId)],
+            'v_name_en' => ['required', 'string', 'max:255'],
+            'v_name_kh' => ['nullable', 'string', 'max:255'],
+            'v_price' => ['required', 'numeric', 'min:0'],
+            'v_cost_price' => ['nullable', 'numeric', 'min:0'],
+            'v_is_active' => ['boolean'],
+        ], [], [
+            'v_sku' => 'SKU',
+            'v_barcode' => 'barcode',
+            'v_name_en' => 'English name',
+            'v_name_kh' => 'Khmer name',
+            'v_price' => 'selling price',
+            'v_cost_price' => 'cost price',
+        ]);
+
+        $data = [
+            'product_id' => $this->variantProductId,
+            'color_id' => $this->v_color_id ?: null,
+            'size_id' => $this->v_size_id ?: null,
+            'sku' => $this->v_sku,
+            'barcode' => $this->v_barcode ?: null,
+            'name_en' => $this->v_name_en,
+            'name_kh' => $this->v_name_kh ?: null,
+            'price' => $this->v_price,
+            'cost_price' => $this->v_cost_price !== '' ? $this->v_cost_price : null,
+            'is_active' => $this->v_is_active,
+        ];
+
+        if ($this->variantId) {
+            Variant::where('product_id', $this->variantProductId)->findOrFail($this->variantId)->update($data);
+        } else {
+            Variant::create(['id' => (string) Str::uuid(), ...$data]);
+        }
+
+        $this->resetVariantForm();
+        $this->dispatch('notify', message: __('Variant saved successfully.'), type: 'success');
+    }
+
+    public function toggleVariant(string $id): void
+    {
+        $v = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
+        $v->update(['is_active' => ! $v->is_active]);
+    }
+
+    public function deleteVariant(string $id): void
+    {
+        Variant::where('product_id', $this->variantProductId)->findOrFail($id)->delete();
+
+        if ($this->variantId === $id) {
+            $this->resetVariantForm();
+        }
+
+        $this->dispatch('notify', message: __('Variant deleted successfully.'), type: 'success');
+    }
+
+    public function resetVariantForm(): void
+    {
+        $this->reset([
+            'variantId',
+            'v_color_id',
+            'v_size_id',
+            'v_sku',
+            'v_barcode',
+            'v_name_en',
+            'v_name_kh',
+            'v_price',
+            'v_cost_price',
+        ]);
+        $this->showVariantForm = false;
+        $this->v_is_active = true;
+        $this->resetValidation();
+    }
+
+    /* ------------------------------------------------------------------ */
+    /*  Render                                                             */
+    /* ------------------------------------------------------------------ */
+
+    public function render()
+    {
+        $isPlatform = ! $this->scopedClientId;
+        $isGrouped = $isPlatform && $this->clientFilter === '';
+
+        $stats = [
+            'total' => $this->scoped()->count(),
+            'active' => $this->scoped()->where('is_active', true)->count(),
+            'inactive' => $this->scoped()->where('is_active', false)->count(),
+            'variants' => Variant::whereIn('product_id', $this->scoped()->select('id'))->count(),
+        ];
+
+        $products = $this->scoped()
+            ->with(['client', 'category', 'brand'])
+            ->withCount('variants')
+            ->when($this->clientFilter !== '' && $isPlatform, fn($q) => $q->where('client_id', $this->clientFilter))
+            ->when($this->categoryFilter !== '', fn($q) => $q->where('category_id', $this->categoryFilter))
+            ->when($this->status !== '', fn($q) => $q->where('is_active', $this->status === '1'))
+            ->when($this->search !== '', function ($q) {
+                $q->where(function ($q) {
+                    $q->where('name_en', 'ilike', "%{$this->search}%")
+                        ->orWhere('name_kh', 'ilike', "%{$this->search}%");
+                });
+            })
+            ->when($isGrouped, fn($q) => $q->orderBy('client_id'))
+            ->orderBy('name_en')
+            ->paginate($this->perPage);
+
+        $formClientId = $this->effectiveClientId();
+
+        return view('livewire.admin.catalog.product-list', [
+            'products' => $products,
+            'groups' => $products->getCollection()->groupBy('client_id'),
+            'isGrouped' => $isGrouped,
+            'stats' => $stats,
+            'filterCategories' => Category::query()
+                ->when(
+                    $this->scopedClientId ?? ($this->clientFilter !== '' ? $this->clientFilter : null),
+                    fn($q, $id) => $q->where('client_id', $id)
+                )
+                ->orderBy('name_en')->get(['id', 'name_en']),
+            'formCategories' => $formClientId
+                ? Category::where('client_id', $formClientId)->orderBy('name_en')->get(['id', 'name_en'])
+                : collect(),
+            'formBrands' => $formClientId
+                ? Brand::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', $formClientId))
+                ->orderBy('name_en')->get(['id', 'name_en'])
+                : collect(),
+            'variants' => $this->variantProductId
+                ? Variant::with(['color', 'size'])->where('product_id', $this->variantProductId)->latest()->get()
+                : collect(),
+            'variantProduct' => $this->variantProductId ? Product::find($this->variantProductId) : null,
+        ]);
+    }
+}
