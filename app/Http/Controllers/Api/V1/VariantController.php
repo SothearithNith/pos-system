@@ -71,8 +71,7 @@ class VariantController extends Controller
     }
 
     public function update(VariantRequest $request, Variant $variant, ImageUploadService $imageService): VariantResource
-    {
-        // $variant->update($request->validated());
+    { 
         $data = $request->validated();
 
         if ($request->hasFile('image')) {
@@ -82,7 +81,6 @@ class VariantController extends Controller
             );
 
             $imageService->delete($variant->image_url);
-
             $data['image_url'] = $newImage;
         }
 
@@ -108,6 +106,6 @@ class VariantController extends Controller
 
         return new VariantResource($variant)->additional([
             'message' => 'Variant status updated successfully.',
-        ]);;
+        ]);
     }
 }

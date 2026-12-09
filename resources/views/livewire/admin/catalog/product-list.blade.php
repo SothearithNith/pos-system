@@ -741,7 +741,7 @@
 
                     {{-- Variant form --}}
                     @if ($showVariantForm)
-                        <form wire:submit="saveVariant" x-data x-init="$nextTick(() => $el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))"
+                        <form wire:submit="saveVariant" x-data="{ drag: false }" x-init="$nextTick(() => $el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))"
                             class="space-y-4 rounded-2xl bg-white p-5 ring-2 ring-indigo-500/30 dark:bg-slate-900">
                             <div class="flex items-center justify-between">
                                 <p class="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
@@ -756,93 +756,149 @@
                                         class="bi bi-x-lg"></i></button>
                             </div>
 
-                            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div class="grid gap-5 lg:grid-cols-[9rem_minmax(0,1fr)]">
+                                {{-- Variant image --}}
                                 <div>
-                                    <label class="{{ $label }}">{{ __('SKU') }} <span
-                                            class="text-rose-500">*</span></label>
-                                    <input type="text" wire:model="v_sku"
-                                        class="{{ $input }} font-mono uppercase" placeholder="TSH-BLK-M">
-                                    @error('v_sku')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Barcode') }}</label>
-                                    <div class="relative">
-                                        <i
-                                            class="bi bi-upc-scan pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                                        <input type="text" wire:model="v_barcode"
-                                            class="{{ $input }} pl-10 font-mono">
+                                    <span class="{{ $label }}">{{ __('Variant image') }}</span>
+                                    <div class="relative aspect-square overflow-hidden rounded-2xl ring-1 transition"
+                                        :class="drag ? 'bg-indigo-50 ring-2 ring-indigo-500 dark:bg-indigo-500/10' :
+                                            'bg-slate-50 ring-slate-200 dark:bg-slate-800/60 dark:ring-white/10'"
+                                        @dragover.prevent="drag = true" @dragleave.prevent="drag = false"
+                                        @drop="drag = false">
+
+                                        @if ($v_image && method_exists($v_image, 'temporaryUrl'))
+                                            <img src="{{ $v_image->temporaryUrl() }}"
+                                                class="h-full w-full object-cover" alt="">
+                                        @elseif ($v_existingImage)
+                                            <img src="{{ $v_existingImage }}" class="h-full w-full object-cover"
+                                                alt="">
+                                        @else
+                                            <div
+                                                class="flex h-full w-full flex-col items-center justify-center gap-1.5 border-2 border-dashed border-slate-300 p-3 text-center dark:border-white/15">
+                                                <span
+                                                    class="flex h-9 w-9 items-center justify-center rounded-full bg-white text-base text-indigo-500 shadow-sm dark:bg-slate-800"><i
+                                                        class="bi bi-cloud-arrow-up"></i></span>
+                                                <p
+                                                    class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                                                    {{ __('Drop an image or click') }}</p>
+                                                <p class="text-[10px] text-slate-400">
+                                                    {{ __('JPG, PNG, WebP · 5 MB') }}</p>
+                                            </div>
+                                        @endif
+
+                                        <input type="file" wire:model="v_image"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            class="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                                            title="{{ __('Choose image') }}">
+
+                                        <div wire:loading.flex wire:target="v_image"
+                                            class="absolute inset-0 items-center justify-center bg-white/70 backdrop-blur-sm dark:bg-slate-900/70">
+                                            <i class="bi bi-arrow-repeat animate-spin text-2xl text-indigo-500"></i>
+                                        </div>
                                     </div>
-                                    @error('v_barcode')
+
+                                    @if ($v_existingImage || $v_image)
+                                        <button type="button" wire:click="clearVariantImage"
+                                            class="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10">
+                                            <i class="bi bi-trash3"></i> {{ __('Remove image') }}
+                                        </button>
+                                    @endif
+                                    @if ($v_remove_image && !$v_image)
+                                        <p class="mt-1 text-center text-[11px] text-amber-600 dark:text-amber-300">
+                                            {{ __('Image will be removed on save.') }}</p>
+                                    @endif
+                                    @error('v_image')
                                         <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                                     @enderror
                                 </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Name (English)') }} <span
-                                            class="text-rose-500">*</span></label>
-                                    <input type="text" wire:model="v_name_en" class="{{ $input }}">
-                                    @error('v_name_en')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Name (Khmer)') }}</label>
-                                    <input type="text" wire:model="v_name_kh" class="{{ $input }}">
-                                    @error('v_name_kh')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Color') }}</label>
-                                    <select wire:model="v_color_id" class="{{ $input }}">
-                                        <option value="">{{ __('None') }}</option>
-                                        @foreach ($this->colors as $c)
-                                            <option value="{{ $c->id }}">{{ $c->name_en }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('v_color_id')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Size') }}</label>
-                                    <select wire:model="v_size_id" class="{{ $input }}">
-                                        <option value="">{{ __('None') }}</option>
-                                        @foreach ($this->sizes as $s)
-                                            <option value="{{ $s->id }}">{{ $s->name_en }}</option>
-                                        @endforeach
-                                    </select>
-                                    @error('v_size_id')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Selling price') }} <span
-                                            class="text-rose-500">*</span></label>
-                                    <div class="relative">
-                                        <span
-                                            class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
-                                        <input type="number" step="0.01" min="0"
-                                            wire:model.live.debounce.300ms="v_price"
-                                            class="{{ $input }} pl-8 tabular-nums">
+                                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('SKU') }} <span
+                                                class="text-rose-500">*</span></label>
+                                        <input type="text" wire:model="v_sku"
+                                            class="{{ $input }} font-mono uppercase" placeholder="TSH-BLK-M">
+                                        @error('v_sku')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
                                     </div>
-                                    @error('v_price')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
-                                </div>
-                                <div>
-                                    <label class="{{ $label }}">{{ __('Cost price') }}</label>
-                                    <div class="relative">
-                                        <span
-                                            class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
-                                        <input type="number" step="0.01" min="0"
-                                            wire:model.live.debounce.300ms="v_cost_price"
-                                            class="{{ $input }} pl-8 tabular-nums">
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('Barcode') }}</label>
+                                        <div class="relative">
+                                            <i
+                                                class="bi bi-upc-scan pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                                            <input type="text" wire:model="v_barcode"
+                                                class="{{ $input }} pl-10 font-mono">
+                                        </div>
+                                        @error('v_barcode')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
                                     </div>
-                                    @error('v_cost_price')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                    @enderror
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('Name (English)') }} <span
+                                                class="text-rose-500">*</span></label>
+                                        <input type="text" wire:model="v_name_en" class="{{ $input }}">
+                                        @error('v_name_en')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('Name (Khmer)') }}</label>
+                                        <input type="text" wire:model="v_name_kh" class="{{ $input }}">
+                                        @error('v_name_kh')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('Color') }}</label>
+                                        <select wire:model="v_color_id" class="{{ $input }}">
+                                            <option value="">{{ __('None') }}</option>
+                                            @foreach ($this->colors as $c)
+                                                <option value="{{ $c->id }}">{{ $c->name_en }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('v_color_id')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('Size') }}</label>
+                                        <select wire:model="v_size_id" class="{{ $input }}">
+                                            <option value="">{{ __('None') }}</option>
+                                            @foreach ($this->sizes as $s)
+                                                <option value="{{ $s->id }}">{{ $s->name_en }}</option>
+                                            @endforeach
+                                        </select>
+                                        @error('v_size_id')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('Selling price') }} <span
+                                                class="text-rose-500">*</span></label>
+                                        <div class="relative">
+                                            <span
+                                                class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
+                                            <input type="number" step="0.01" min="0"
+                                                wire:model.live.debounce.300ms="v_price"
+                                                class="{{ $input }} pl-8 tabular-nums">
+                                        </div>
+                                        @error('v_price')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                    <div>
+                                        <label class="{{ $label }}">{{ __('Cost price') }}</label>
+                                        <div class="relative">
+                                            <span
+                                                class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">$</span>
+                                            <input type="number" step="0.01" min="0"
+                                                wire:model.live.debounce.300ms="v_cost_price"
+                                                class="{{ $input }} pl-8 tabular-nums">
+                                        </div>
+                                        @error('v_cost_price')
+                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                        @enderror
+                                    </div>
                                 </div>
                             </div>
 
@@ -908,6 +964,7 @@
                             @foreach ($variants as $v)
                                 @php
                                     $hex = $isHex($v->color?->code) ? $v->color->code : null;
+                                    $vImg = $imgUrl($v->image_url);
                                     $margin =
                                         $v->cost_price !== null && (float) $v->price > 0
                                             ? (((float) $v->price - (float) $v->cost_price) / (float) $v->price) * 100
@@ -918,14 +975,34 @@
                                            {{ $variantId === $v->id ? 'ring-2 ring-indigo-500' : 'ring-slate-200/70 hover:ring-indigo-300 dark:ring-white/10' }}
                                            {{ $v->is_active ? '' : 'opacity-70' }}">
                                     <div class="flex items-start gap-3">
-                                        <span
-                                            class="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ring-black/10 dark:ring-white/20 {{ $hex ? '' : 'bg-slate-100 text-slate-400 dark:bg-white/10' }}"
-                                            @if ($hex) style="background-color: {{ $hex }}" @endif
-                                            title="{{ $v->color?->name_en }}">
-                                            @unless ($hex)
-                                                <i class="bi bi-palette"></i>
-                                            @endunless
-                                        </span>
+                                        @if ($vImg)
+                                            <span class="relative mt-0.5 shrink-0">
+                                                <button type="button" title="{{ __('Preview image') }}"
+                                                    aria-label="{{ __('Preview image') }}"
+                                                    @click="preview = { src: @js($vImg), name: @js($v->name_en) }"
+                                                    class="group relative block h-14 w-14 overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:ring-white/10">
+                                                    <img src="{{ $vImg }}" alt="" loading="lazy"
+                                                        class="h-full w-full object-cover">
+                                                    <span
+                                                        class="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100"><i
+                                                            class="bi bi-arrows-fullscreen text-xs"></i></span>
+                                                </button>
+                                                @if ($hex)
+                                                    <span title="{{ $v->color?->name_en }}"
+                                                        class="absolute -bottom-1 -right-1 h-4 w-4 rounded-full ring-2 ring-white dark:ring-slate-900"
+                                                        style="background-color: {{ $hex }}"></span>
+                                                @endif
+                                            </span>
+                                        @else
+                                            <span
+                                                class="mt-0.5 flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ring-1 ring-black/10 dark:ring-white/20 {{ $hex ? '' : 'bg-slate-100 text-slate-400 dark:bg-white/10' }}"
+                                                @if ($hex) style="background-color: {{ $hex }}" @endif
+                                                title="{{ $v->color?->name_en }}">
+                                                @unless ($hex)
+                                                    <i class="bi bi-palette"></i>
+                                                @endunless
+                                            </span>
+                                        @endif
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate text-sm font-semibold text-slate-900 dark:text-white">
                                                 {{ $v->name_en }}</p>
