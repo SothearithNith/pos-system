@@ -20,6 +20,7 @@ use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
 use App\Livewire\Admin\Setting\Users\UserList;
+use App\Livewire\Inventory\StockList;
 use App\Livewire\Purchase\PurchaseList;
 
 // Locale switching
@@ -76,9 +77,9 @@ Route::middleware(['auth'])
             ->name('suppliers');
 
         // ---------- Inventory ----------
-        // Route::get('/stocks', StockList::class)
-        //     ->middleware('permission:stocks.view')
-        //     ->name('stocks');
+        Route::get('/stocks', StockList::class)
+            ->middleware('permission:stocks.view')
+            ->name('stocks');
 
         // Route::get('/stock-movements', StockMovementList::class)
         //     ->middleware('permission:stock-movements.view')
