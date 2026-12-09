@@ -241,5 +241,7 @@
     "Search name, code, contact or phone…": "ស្វែងរកឈ្មោះ លេខកូដ ព័ត៌មានទំនាក់ទំនង ឬលេខទូរសព្ទ…",
     "Other": "ផ្សេងៗ",
     "Inactive suppliers are kept for purchase history.": "អ្នកផ្គត់ផ្គង់ដែលលែងសកម្ម ត្រូវបានរក្សាទុកសម្រាប់ប្រវត្តិការទិញ។",
-    "Payment terms, delivery days…": "លក្ខខណ្ឌទូទាត់ រយៈពេលដឹកជញ្ជូន..."
+    "Payment terms, delivery days…": "លក្ខខណ្ឌទូទាត់ រយៈពេលដឹកជញ្ជូន...",
+    "Edit supplier": "កែសម្រួលអ្នកផ្គត់ផ្គង់",
+    "Update the details of this supplier.": "ធ្វើបច្ចុប្បន្នភាពព័ត៌មានលម្អិតរបស់អ្នកផ្គត់ផ្គង់នេះ។"
 }
