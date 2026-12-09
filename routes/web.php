@@ -13,6 +13,9 @@ use App\Livewire\Admin\Catalog\SizeList;
 use App\Livewire\Admin\Customer\CustomerList;
 use App\Livewire\Admin\Customer\DiscoutList;
 use App\Livewire\Admin\Customer\GroupCustomerList;
+use App\Livewire\Admin\Inventory\StockList;
+use App\Livewire\Admin\Purchase\PurchaseForm;
+use App\Livewire\Admin\Purchase\PurchaseList;
 use App\Livewire\Admin\Purchase\SupplierList;
 use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
@@ -20,9 +23,6 @@ use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
 use App\Livewire\Admin\Setting\Users\UserList;
-use App\Livewire\Inventory\StockList;
-use App\Livewire\Purchase\PurchaseForm;
-use App\Livewire\Purchase\PurchaseList;
 
 // Locale switching
 Route::get('/locale/{locale}', function (string $locale) {

@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Purchase;
+namespace App\Livewire\Admin\Purchase;
 
 use App\Exceptions\StockException;
 use App\Models\Purchase;
@@ -314,7 +314,7 @@ class PurchaseList extends Component
             ->whereIn('status', ['ordered', 'partial', 'received'])
             ->sum(DB::raw('(total - paid_amount) * exchange_rate'));
 
-        return view('livewire.purchase.purchase-list', [
+        return view('livewire.admin.purchase.purchase-list', [
             'purchases' => $purchases,
             'counts' => $counts,
             'due' => $due,

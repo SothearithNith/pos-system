@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Purchase;
+namespace App\Livewire\Admin\Purchase;
 
 use App\Exceptions\StockException;
 use App\Http\Requests\Api\V1\PurchaseRequest;
@@ -402,6 +402,6 @@ class PurchaseForm extends Component
 
     public function render()
     {
-        return view('livewire.purchase.purchase-form');
+        return view('livewire.admin.purchase.purchase-form');
     }
 }

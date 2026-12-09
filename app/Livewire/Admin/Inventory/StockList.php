@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Livewire\Inventory;
+namespace App\Livewire\Admin\Inventory;
 
 use App\Exceptions\StockException;
 use App\Http\Requests\Api\V1\StockOpeningRequest;
@@ -456,7 +456,7 @@ class StockList extends Component
             'value' => (float) (clone $base)->sum(DB::raw('quantity * avg_cost')),
         ];
 
-        return view('livewire.inventory.stock-list', [
+        return view('livewire.admin.inventory.stock-list', [
             'stocks' => $stocks,
             // stock rows of the page, grouped by product (rows are already sorted that way)
             'groups' => $stocks->getCollection()->groupBy(fn($s) => (string) ($s->variant?->product_id ?? '')),
