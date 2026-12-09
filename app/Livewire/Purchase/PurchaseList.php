@@ -7,6 +7,7 @@ use App\Http\Requests\Api\V1\PurchaseRequest;
 use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Services\CodeGenerator;
+use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
 use App\Support\Rules;
 use Illuminate\Support\Facades\DB;
@@ -177,8 +178,27 @@ class PurchaseList extends Component
 
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
+        // only variants that have stock on hand (adjust the names below if yours differ)
+        $stockRelation = collect(['stocks', 'stock', 'inventories'])
+            ->first(fn($r) => method_exists($model, $r));
+        $stockTable = $stockRelation ? $model->{$stockRelation}()->getRelated()->getTable() : null;
+        $stockColumns = $stockTable ? Schema::getColumnListing($stockTable) : [];
+        $qtyColumn = collect(['quantity', 'qty', 'on_hand', 'available_qty'])
+            ->first(fn($c) => in_array($c, $stockColumns));
+        $locationId = $this->location_id;
+
         return $model->newQuery()
             ->when($hasProduct, fn($q) => $q->with('product'))
+            ->when(
+                $stockRelation && $qtyColumn,
+                fn($q) => $q->whereHas($stockRelation, function ($s) use ($qtyColumn, $stockColumns, $locationId) {
+                    $s->where($qtyColumn, '>', 0);
+
+                    if ($locationId !== '' && $locationId !== null && in_array('location_id', $stockColumns)) {
+                        $s->where('location_id', $locationId);
+                    }
+                })
+            )
             ->when(
                 $ownClient,
                 fn($q) => $q->where('client_id', $this->clientId),
@@ -211,11 +231,19 @@ class PurchaseList extends Component
         return trim(implode(' - ', $name) . ($code ? " ({$code})" : '')) ?: (string) $variant->getKey();
     }
 
+    /** Variant image URL, falling back to the product image; null when neither has one. */
+    public function variantImage($variant): ?string
+    {
+        $path = $variant?->image_url ?? $variant?->product?->image_url;
+
+        return $path ? app(ImageUploadService::class)->url($path) : null;
+    }
+
     #[Computed]
     public function current(): ?Purchase
     {
         return $this->purchaseId
-            ? $this->find($this->purchaseId)->load(['supplier', 'location', 'items.variant', 'payments.paymentMethod'])
+            ? $this->find($this->purchaseId)->load(['supplier', 'location', 'items.variant.product', 'payments.paymentMethod'])
             : null;
     }
 
@@ -265,7 +293,7 @@ class PurchaseList extends Component
 
     public function edit(int $id): void
     {
-        $p = $this->findOwn($id)->load('items.variant');
+        $p = $this->findOwn($id)->load('items.variant.product');
 
         if ($p->status !== 'draft') {
             $this->toast(__('Only draft purchases can be edited.'), 'error');
@@ -288,6 +316,7 @@ class PurchaseList extends Component
         $this->items = $p->items->map(fn($i) => [
             'variant_id' => $i->variant_id,
             'label' => $this->variantLabel($i->variant),
+            'image' => $this->variantImage($i->variant),
             'quantity' => $i->quantity,
             'unit_cost' => $i->unit_cost,
             'discount_amount' => $i->discount_amount,
@@ -311,6 +340,7 @@ class PurchaseList extends Component
             $this->items[] = [
                 'variant_id' => $variantId,
                 'label' => $this->variantLabel($variant),
+                'image' => $this->variantImage($variant),
                 'quantity' => 1,
                 'unit_cost' => 0,
                 'discount_amount' => 0,
@@ -531,7 +561,7 @@ class PurchaseList extends Component
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
         $purchases = $this->dated()
-            ->with(['supplier', 'location'])->withCount('items')
+            ->with(['supplier', 'location', 'items.variant.product'])->withCount('items')
             ->withSum('items as ordered_qty', 'quantity')
             ->withSum('items as received_total', 'received_qty')
             ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
