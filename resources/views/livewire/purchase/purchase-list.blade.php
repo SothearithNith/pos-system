@@ -1,0 +1,674 @@
+@php
+    $input =
+        'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:focus:bg-slate-800';
+    $label = 'mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300';
+    $primary =
+        'rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 hover:brightness-110 disabled:opacity-60';
+    $soft =
+        'rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200';
+    $tones = [
+        'draft' => 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300',
+        'ordered' => 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
+        'partial' => 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+        'received' => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+        'paid' => 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+        'unpaid' => 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
+        'cancelled' => 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
+    ];
+    $badge = 'inline-block rounded-full px-2.5 py-1 text-xs font-semibold capitalize ';
+    $money = fn($v) => number_format((float) $v, 2);
+    $canWrite = (bool) $this->clientId;
+@endphp
+
+<div class="space-y-5" x-data="{
+    toast: null,
+    t: null,
+    box: null,
+    confirmAction(method, id, title, button) {
+        this.box = { method, id, title, button };
+    },
+    runConfirmed() {
+        this.$wire.call(this.box.method, this.box.id);
+        this.box = null;
+    },
+}"
+    @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 4000)">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p class="text-sm text-slate-500 dark:text-slate-400">{{ __('Order, receive and pay your purchases.') }}</p>
+        @if ($canWrite)
+            <button type="button" wire:click="create" class="{{ $primary }}">
+                <i class="bi bi-plus-lg"></i> {{ __('New purchase') }}
+            </button>
+        @endif
+    </div>
+
+    @php
+        $tiles = [
+            [
+                __('All purchases'),
+                $counts->sum(),
+                'bi-bag',
+                'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
+            ],
+            [
+                __('Waiting to receive'),
+                ($counts['ordered'] ?? 0) + ($counts['partial'] ?? 0),
+                'bi-box-seam',
+                'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
+            ],
+            [
+                __('Received'),
+                $counts['received'] ?? 0,
+                'bi-check2-circle',
+                'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
+            ],
+            [
+                __('Amount due (base)'),
+                $money($due),
+                'bi-wallet2',
+                'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300',
+            ],
+        ];
+
+        // one action list shared by the table and the mobile cards: [method, icon, text, confirm, hover colour]
+        $actions = function ($p) use ($canWrite) {
+            $list = [['view', 'bi-eye', __('View'), null, 'hover:text-indigo-600']];
+            if (!$canWrite) {
+                return $list;
+            }
+            if ($p->status === 'draft') {
+                $list[] = ['edit', 'bi-pencil-square', __('Edit'), null, 'hover:text-indigo-600'];
+                $list[] = [
+                    'order',
+                    'bi-send',
+                    __('Order'),
+                    __('Mark this purchase as ordered?'),
+                    'hover:text-indigo-600',
+                ];
+            }
+            if (in_array($p->status, ['ordered', 'partial'])) {
+                $list[] = ['openReceive', 'bi-box-arrow-in-down', __('Receive'), null, 'hover:text-emerald-600'];
+            }
+            if (in_array($p->status, ['ordered', 'partial', 'received']) && $p->payment_status !== 'paid') {
+                $list[] = ['openPay', 'bi-cash-coin', __('Pay'), null, 'hover:text-emerald-600'];
+            }
+            if (in_array($p->status, ['draft', 'ordered']) && (float) $p->paid_amount == 0) {
+                $list[] = ['cancel', 'bi-x-circle', __('Cancel'), __('Cancel this purchase?'), 'hover:text-amber-600'];
+            }
+            if (in_array($p->status, ['draft', 'cancelled'])) {
+                $list[] = ['delete', 'bi-trash3', __('Delete'), __('Delete this purchase?'), 'hover:text-rose-600'];
+            }
+            return $list;
+        };
+        $percent = fn($part, $whole) => (float) $whole > 0
+            ? min(100, round(((float) $part / (float) $whole) * 100))
+            : 0;
+    @endphp
+
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        @foreach ($tiles as [$text, $value, $icon, $tone])
+            <div
+                class="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
+                <span
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg {{ $tone }}"><i
+                        class="bi {{ $icon }}"></i></span>
+                <div class="min-w-0">
+                    <p class="truncate text-xl font-bold tabular-nums text-slate-900 dark:text-white">
+                        {{ $value }}</p>
+                    <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ $text }}</p>
+                </div>
+            </div>
+        @endforeach
+    </div>
+
+    <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
+        <div class="flex gap-1 overflow-x-auto border-b border-slate-100 px-3 pt-3 dark:border-white/10">
+            @foreach (['', 'draft', 'ordered', 'partial', 'received', 'cancelled'] as $s)
+                <button type="button" wire:key="tab-{{ $s ?: 'all' }}"
+                    wire:click="$set('status', '{{ $s }}')"
+                    class="flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 pt-1 text-sm font-semibold transition {{ $status === $s ? 'border-indigo-500 text-indigo-600 dark:text-indigo-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200' }}">
+                    {{ $s ? __(ucfirst($s)) : __('All') }}
+                    <span
+                        class="rounded-full bg-slate-100 px-2 text-[11px] dark:bg-white/10">{{ $s ? $counts[$s] ?? 0 : $counts->sum() }}</span>
+                </button>
+            @endforeach
+        </div>
+
+        <div class="flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
+            <div class="relative flex-1">
+                <i
+                    class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }} pl-10"
+                    placeholder="{{ __('Search purchase no, invoice no or supplier…') }}">
+            </div>
+            <div class="flex items-center gap-2">
+                <input type="date" wire:model.live="from" max="{{ $to }}"
+                    aria-label="{{ __('From date') }}" title="{{ __('From date') }}"
+                    class="{{ $input }} dark:[color-scheme:dark] lg:w-40">
+                <span class="text-slate-400">–</span>
+                <input type="date" wire:model.live="to" min="{{ $from }}" aria-label="{{ __('To date') }}"
+                    title="{{ __('To date') }}" class="{{ $input }} dark:[color-scheme:dark] lg:w-40">
+                @if ($from !== now()->toDateString() || $to !== now()->toDateString())
+                    <button type="button" wire:click="today" class="{{ $soft }}">{{ __('Today') }}</button>
+                @endif
+                @if ($from || $to)
+                    <button type="button" wire:click="clearDates" title="{{ __('Show all dates') }}"
+                        aria-label="{{ __('Show all dates') }}" class="{{ $soft }}"><i
+                            class="bi bi-x-lg"></i></button>
+                @endif
+            </div>
+            <select wire:model.live="paymentStatus" aria-label="{{ __('Payment') }}"
+                class="{{ $input }} lg:w-44">
+                <option value="">{{ __('All payments') }}</option>
+                @foreach (['unpaid', 'partial', 'paid'] as $s)
+                    <option value="{{ $s }}">{{ __(ucfirst($s)) }}</option>
+                @endforeach
+            </select>
+        </div>
+
+        <div wire:loading.delay.short
+            wire:target="search,status,paymentStatus,from,to,today,clearDates,perPage,gotoPage,nextPage,previousPage"
+            class="h-0.5 w-full animate-pulse bg-indigo-500"></div>
+
+        @if ($purchases->isEmpty())
+            <div class="flex flex-col items-center px-6 py-16 text-center">
+                <span
+                    class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl text-slate-400 dark:bg-white/10"><i
+                        class="bi bi-bag"></i></span>
+                <p class="mt-4 text-sm font-semibold text-slate-900 dark:text-white">{{ __('No purchases found') }}</p>
+                <p class="mt-1 text-sm text-slate-500">{{ __('Try changing your search or filters.') }}</p>
+            </div>
+        @else
+            <div class="hidden overflow-x-auto md:block">
+                <table class="w-full text-left text-sm">
+                    <thead
+                        class="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-500 dark:bg-white/[0.03] dark:text-slate-400">
+                        <tr>
+                            <th class="px-5 py-3">{{ __('Purchase') }}</th>
+                            <th class="px-3 py-3">{{ __('Supplier') }}</th>
+                            <th class="px-3 py-3">{{ __('Receiving') }}</th>
+                            <th class="px-3 py-3 text-right">{{ __('Total') }}</th>
+                            <th class="px-3 py-3">{{ __('Payment') }}</th>
+                            <th class="px-5 py-3 text-right">{{ __('Actions') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-white/5">
+                        @foreach ($purchases as $p)
+                            <tr wire:key="purchase-{{ $p->id }}"
+                                class="text-slate-700 transition hover:bg-indigo-50/40 dark:text-slate-200 dark:hover:bg-white/[0.03]">
+                                <td class="px-5 py-4">
+                                    <button type="button" wire:click="view({{ $p->id }})"
+                                        class="font-mono font-semibold text-slate-900 hover:text-indigo-600 dark:text-white">{{ $p->purchase_no }}</button>
+                                    <p class="text-xs text-slate-400">{{ $p->created_at?->format('d M Y') }}</p>
+                                    @unless ($canWrite)
+                                        <p class="mt-0.5 text-xs font-medium text-indigo-500"><i class="bi bi-building"></i>
+                                            {{ $clientNames[$p->client_id] ?? '—' }}</p>
+                                    @endunless
+                                </td>
+                                <td class="px-3 py-4">
+                                    <div class="flex items-center gap-3">
+                                        <span
+                                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ mb_strtoupper(mb_substr($p->supplier?->name_en ?? '?', 0, 2)) }}</span>
+                                        <div>
+                                            <p class="font-semibold">{{ $p->supplier?->name_en ?? '—' }}</p>
+                                            <p class="text-xs text-slate-400"><i class="bi bi-geo-alt"></i>
+                                                {{ $p->location?->name_en }}</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="px-3 py-4">
+                                    <span
+                                        class="{{ $badge . ($tones[$p->status] ?? '') }}">{{ __(ucfirst($p->status)) }}</span>
+                                    <div
+                                        class="mt-2 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                                        <div class="h-full rounded-full bg-indigo-500"
+                                            style="width: {{ $percent($p->received_total, $p->ordered_qty) }}%"></div>
+                                    </div>
+                                    <p class="mt-1 text-[11px] text-slate-400">{{ (int) $p->received_total }} /
+                                        {{ (int) $p->ordered_qty }}</p>
+                                </td>
+                                <td class="px-3 py-4 text-right tabular-nums">
+                                    <p class="font-bold text-slate-900 dark:text-white">{{ $money($p->total) }} <span
+                                            class="text-xs font-medium text-slate-400">{{ $p->currency }}</span></p>
+                                    <p class="text-xs text-slate-400">{{ $p->items_count }} {{ __('items') }}</p>
+                                </td>
+                                <td class="px-3 py-4">
+                                    <span
+                                        class="{{ $badge . ($tones[$p->payment_status ?? 'unpaid'] ?? '') }}">{{ __(ucfirst($p->payment_status ?? 'unpaid')) }}</span>
+                                    <div
+                                        class="mt-2 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100 dark:bg-white/10">
+                                        <div class="h-full rounded-full bg-emerald-500"
+                                            style="width: {{ $percent($p->paid_amount, $p->total) }}%"></div>
+                                    </div>
+                                    <p class="mt-1 text-[11px] text-slate-400">{{ __('Due') }}
+                                        {{ $money($p->total - $p->paid_amount) }}</p>
+                                </td>
+                                <td class="px-5 py-4">
+                                    <div class="flex justify-end gap-0.5">
+                                        @foreach ($actions($p) as [$method, $icon, $text, $confirm, $hover])
+                                            <button type="button"
+                                                wire:key="a-{{ $p->id }}-{{ $method }}"
+                                                @if ($confirm) x-on:click="confirmAction(@js($method), {{ $p->id }}, @js($confirm), @js($text))"
+                                                @else wire:click="{{ $method }}({{ $p->id }})" @endif
+                                                title="{{ $text }}" aria-label="{{ $text }}"
+                                                class="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 dark:hover:bg-white/10 {{ $hover }}"><i
+                                                    class="bi {{ $icon }}"></i></button>
+                                        @endforeach
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="divide-y divide-slate-100 dark:divide-white/5 md:hidden">
+                @foreach ($purchases as $p)
+                    <div wire:key="purchase-m-{{ $p->id }}"
+                        class="space-y-3 p-4 text-slate-700 dark:text-slate-200">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="truncate font-semibold text-slate-900 dark:text-white">
+                                    {{ $p->supplier?->name_en ?? '—' }}</p>
+                                <p class="text-xs text-slate-400">{{ $p->purchase_no }} ·
+                                    {{ $p->created_at?->format('d M Y') }}@unless ($canWrite)
+                                    · {{ $clientNames[$p->client_id] ?? '—' }}
+                                @endunless
+                            </p>
+                        </div>
+                        <p class="shrink-0 font-bold tabular-nums">{{ $money($p->total) }} {{ $p->currency }}
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span
+                            class="{{ $badge . ($tones[$p->status] ?? '') }}">{{ __(ucfirst($p->status)) }}</span>
+                        <span
+                            class="{{ $badge . ($tones[$p->payment_status ?? 'unpaid'] ?? '') }}">{{ __(ucfirst($p->payment_status ?? 'unpaid')) }}</span>
+                        <span class="text-xs text-slate-400">{{ (int) $p->received_total }} /
+                            {{ (int) $p->ordered_qty }} {{ __('received') }}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach ($actions($p) as [$method, $icon, $text, $confirm, $hover])
+                            <button type="button" wire:key="m-{{ $p->id }}-{{ $method }}"
+                                @if ($confirm) x-on:click="confirmAction(@js($method), {{ $p->id }}, @js($confirm), @js($text))"
+                                    @else wire:click="{{ $method }}({{ $p->id }})" @endif
+                                class="{{ $soft }} flex-1"><i class="bi {{ $icon }}"></i>
+                                {{ $text }}</button>
+                        @endforeach
+                    </div>
+                </div>
+            @endforeach
+        </div>
+
+        <div
+            class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
+            <p class="text-xs text-slate-500">
+                {{ __('Showing :from–:to of :total', ['from' => $purchases->firstItem(), 'to' => $purchases->lastItem(), 'total' => $purchases->total()]) }}
+            </p>
+            <div class="flex items-center gap-3">
+                @if ($purchases->hasPages())
+                    <div>{{ $purchases->links() }}</div>
+                @endif
+                <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
+                    class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-white/10">
+                    @foreach ([10, 25, 50] as $size)
+                        <option value="{{ $size }}">{{ $size }} / {{ __('page') }}</option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+    @endif
+</div>
+
+{{-- One modal shell for form / view / receive / pay --}}
+@if ($modal)
+    <div class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4"
+        wire:key="modal-{{ $modal }}">
+        <div role="dialog" aria-modal="true"
+            class="relative flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl dark:bg-slate-900 sm:rounded-3xl {{ $modal === 'pay' ? 'max-w-lg' : 'max-w-4xl' }}">
+
+            <div
+                class="flex items-center gap-4 border-b border-slate-100 bg-gradient-to-br from-indigo-50 via-white to-violet-50 px-6 py-5 dark:border-white/10 dark:from-indigo-500/10 dark:via-slate-900 dark:to-violet-500/10">
+                <span
+                    class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xl text-white shadow-lg shadow-indigo-500/30">
+                    <i
+                        class="bi {{ ['form' => 'bi-bag-plus', 'view' => 'bi-receipt', 'receive' => 'bi-box-arrow-in-down', 'pay' => 'bi-cash-coin'][$modal] }}"></i>
+                </span>
+                <h2 class="min-w-0 flex-1 text-lg font-bold text-slate-900 dark:text-white">
+                    @if ($modal === 'form')
+                        {{ $purchaseId ? __('Edit purchase') : __('New purchase') }}
+                    @else
+                        {{ ['view' => __('Purchase'), 'receive' => __('Receive stock'), 'pay' => __('Pay supplier')][$modal] }}
+                        · {{ $this->current->purchase_no }}
+                    @endif
+                </h2>
+                <button type="button" wire:click="closeModal" aria-label="{{ __('Close') }}"
+                    class="{{ $soft }}"><i class="bi bi-x-lg"></i></button>
+            </div>
+
+            <div
+                class="relative min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm text-slate-700 dark:text-slate-200">
+                @if ($modal === 'form')
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="{{ $label }}">{{ __('Supplier') }} *</label>
+                            <select wire:model="supplier_id" class="{{ $input }}">
+                                <option value="">{{ __('Select supplier') }}</option>
+                                @foreach ($this->suppliers as $s)
+                                    <option value="{{ $s->id }}">{{ $s->name_en }}</option>
+                                @endforeach
+                            </select>
+                            @error('supplier_id')
+                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label class="{{ $label }}">{{ __('Stock location') }} *</label>
+                            <select wire:model="location_id" class="{{ $input }}">
+                                <option value="">{{ __('Select location') }}</option>
+                                @foreach ($this->locations as $l)
+                                    <option value="{{ $l->id }}">{{ $l->name_en }}</option>
+                                @endforeach
+                            </select>
+                            @error('location_id')
+                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div>
+                            <label class="{{ $label }}">{{ __('Supplier invoice no.') }}</label>
+                            <input type="text" wire:model="supplier_invoice_no" class="{{ $input }}">
+                            @error('supplier_invoice_no')
+                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="{{ $label }}">{{ __('Currency') }}</label>
+                                <input type="text" maxlength="3" wire:model.blur="currency"
+                                    class="{{ $input }} uppercase">
+                                @error('currency')
+                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <div>
+                                <label class="{{ $label }}">{{ __('Exchange rate') }}</label>
+                                <input type="number" step="any" min="0"
+                                    wire:model.blur="exchange_rate" class="{{ $input }}">
+                                @error('exchange_rate')
+                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+                    </div>
+
+                    {{-- Searchable variant select: stays open so several can be picked --}}
+                    <div wire:key="variant-picker" x-data="{ open: false }" @click.outside="open = false"
+                        @keydown.escape="open = false">
+                        <label class="{{ $label }}">{{ __('Add products') }} *</label>
+                        <button type="button"
+                            @click="open = ! open; if (open) $nextTick(() => $refs.search.focus())"
+                            :aria-expanded="open"
+                            class="{{ $input }} flex items-center justify-between text-left">
+                            <span class="text-slate-400">{{ __('Select product variant…') }}</span>
+                            <i class="bi bi-chevron-down text-xs transition-transform"
+                                :class="open && 'rotate-180'"></i>
+                        </button>
+
+                        <div x-show="open" x-cloak
+                            class="mt-2 rounded-xl p-2 ring-1 ring-slate-200 dark:ring-white/10">
+                            <input type="search" x-ref="search" wire:model.live.debounce.300ms="variantSearch"
+                                @keydown.enter.prevent class="{{ $input }}"
+                                placeholder="{{ __('Search name, SKU or barcode…') }}">
+                            <div class="mt-2 max-h-56 overflow-y-auto">
+                                @forelse ($this->variantResults as $v)
+                                    @php $added = collect($items)->firstWhere('variant_id', (string) $v->getKey()); @endphp
+                                    <button type="button" wire:key="v-{{ $v->getKey() }}"
+                                        wire:click="addItem('{{ $v->getKey() }}')"
+                                        class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-indigo-50 dark:hover:bg-white/5">
+                                        <span>{{ $this->variantLabel($v) }}</span>
+                                        @if ($added)
+                                            <span
+                                                class="shrink-0 text-xs font-semibold text-emerald-600 dark:text-emerald-400"><i
+                                                    class="bi bi-check2"></i> × {{ $added['quantity'] }}</span>
+                                        @else
+                                            <i class="bi bi-plus-lg text-slate-400"></i>
+                                        @endif
+                                    </button>
+                                @empty
+                                    <p class="px-3 py-4 text-center text-xs text-slate-400">
+                                        {{ __('No products found') }}</p>
+                                @endforelse
+                            </div>
+                            <div class="mt-2 flex justify-end">
+                                <button type="button" @click="open = false"
+                                    class="{{ $soft }}">{{ __('Done') }}</button>
+                            </div>
+                        </div>
+                        @error('items')
+                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <p class="{{ $label }}">{{ __('Items') }} ({{ count($items) }})</p>
+                    @if (!$items)
+                        <p
+                            class="rounded-xl border border-dashed border-slate-200 py-6 text-center text-xs text-slate-400 dark:border-white/10">
+                            {{ __('No products added yet.') }}</p>
+                    @endif
+
+                    @foreach ($items as $i => $item)
+                        <div wire:key="item-{{ $item['variant_id'] }}"
+                            class="grid grid-cols-3 items-end gap-2 rounded-xl bg-slate-50 p-3 dark:bg-white/5 sm:grid-cols-[1fr_6rem_8rem_8rem_auto]">
+                            <div class="col-span-3 self-center sm:col-span-1">
+                                <p class="font-medium">{{ $item['label'] }}</p>
+                                <p class="text-xs tabular-nums text-slate-400">{{ __('Amount') }}:
+                                    {{ $money((float) $item['quantity'] * (float) $item['unit_cost'] - (float) $item['discount_amount']) }}
+                                </p>
+                            </div>
+                            @foreach (['quantity' => __('Qty'), 'unit_cost' => __('Unit cost'), 'discount_amount' => __('Discount')] as $field => $text)
+                                <div>
+                                    <label class="{{ $label }}">{{ $text }}</label>
+                                    <input type="number" min="0"
+                                        step="{{ $field === 'quantity' ? 1 : 'any' }}"
+                                        wire:model.blur="items.{{ $i }}.{{ $field }}"
+                                        class="{{ $input }}">
+                                </div>
+                            @endforeach
+                            <button type="button" wire:click="removeItem({{ $i }})"
+                                aria-label="{{ __('Remove') }}" class="{{ $soft }} text-rose-600"><i
+                                    class="bi bi-trash3"></i></button>
+                            @foreach ($errors->get("items.$i.*") as $messages)
+                                <p class="col-span-full text-xs text-rose-500">{{ $messages[0] }}</p>
+                            @endforeach
+                        </div>
+                    @endforeach
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label class="{{ $label }}">{{ __('Note') }}</label>
+                            <textarea rows="4" wire:model="note" class="{{ $input }}"></textarea>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="{{ $label }}">{{ __('Discount') }}</label>
+                                    <input type="number" min="0" step="any"
+                                        wire:model.blur="discount_amount" class="{{ $input }}">
+                                    @error('discount_amount')
+                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                                <div>
+                                    <label class="{{ $label }}">{{ __('Tax') }}</label>
+                                    <input type="number" min="0" step="any"
+                                        wire:model.blur="tax_amount" class="{{ $input }}">
+                                    @error('tax_amount')
+                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+                            @if ($this->totals['error'])
+                                <p class="text-xs text-rose-500">{{ $this->totals['error'] }}</p>
+                            @else
+                                <p class="flex justify-between">
+                                    <span>{{ __('Subtotal') }}</span><span>{{ $money($this->totals['subtotal']) }}</span>
+                                </p>
+                                <p class="flex justify-between text-base font-bold">
+                                    <span>{{ __('Total') }}</span><span>{{ $money($this->totals['total']) }}
+                                        {{ strtoupper($currency) }}</span></p>
+                            @endif
+                        </div>
+                    </div>
+                @elseif ($modal === 'view')
+                    @php $c = $this->current; @endphp
+                    <p>{{ $c->supplier?->name_en }} · {{ $c->location?->name_en }}
+                        <span
+                            class="{{ $badge . ($tones[$c->status] ?? '') }}">{{ __(ucfirst($c->status)) }}</span>
+                    </p>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-right">
+                            <tr class="text-xs text-slate-400">
+                                <th class="py-2 text-left">{{ __('Product') }}</th>
+                                <th>{{ __('Qty') }}</th>
+                                <th>{{ __('Received') }}</th>
+                                <th>{{ __('Unit cost') }}</th>
+                                <th>{{ __('Amount') }}</th>
+                            </tr>
+                            @foreach ($c->items as $item)
+                                <tr class="border-t border-slate-100 dark:border-white/5">
+                                    <td class="py-2 text-left">{{ $this->variantLabel($item->variant) }}</td>
+                                    <td>{{ $item->quantity }}</td>
+                                    <td>{{ $item->received_qty }}</td>
+                                    <td>{{ $money($item->unit_cost) }}</td>
+                                    <td>{{ $money($item->line_total) }}</td>
+                                </tr>
+                            @endforeach
+                        </table>
+                    </div>
+                    <div class="ml-auto max-w-xs space-y-1">
+                        @foreach ([__('Subtotal') => $c->subtotal, __('Discount') => $c->discount_amount, __('Tax') => $c->tax_amount, __('Total') => $c->total, __('Paid') => $c->paid_amount, __('Due') => $c->total - $c->paid_amount] as $text => $value)
+                            <p class="flex justify-between">
+                                <span>{{ $text }}</span><span>{{ $money($value) }}
+                                    {{ $c->currency }}</span></p>
+                        @endforeach
+                    </div>
+                    @if ($c->payments->isNotEmpty())
+                        <h3 class="font-bold">{{ __('Payments') }}</h3>
+                        @foreach ($c->payments as $pay)
+                            <p class="flex justify-between border-t border-slate-100 py-1 dark:border-white/5">
+                                <span>{{ \Illuminate\Support\Carbon::parse($pay->paid_at)->format('d M Y') }} ·
+                                    {{ $pay->paymentMethod?->name_en }} {{ $pay->reference_no }}</span>
+                                <span>{{ $money($pay->amount) }} {{ $pay->currency }}</span>
+                            </p>
+                        @endforeach
+                    @endif
+                    @if ($c->note)
+                        <p class="text-slate-500">{{ $c->note }}</p>
+                    @endif
+                @elseif ($modal === 'receive')
+                    @foreach ($this->current->items as $item)
+                        <div wire:key="r-{{ $item->id }}" class="flex items-center gap-3">
+                            <p class="flex-1">{{ $this->variantLabel($item->variant) }}
+                                <span class="block text-xs text-slate-400">{{ __('Ordered') }}
+                                    {{ $item->quantity }} · {{ __('Received') }}
+                                    {{ $item->received_qty }}</span>
+                            </p>
+                            <div class="w-28">
+                                <input type="number" min="0"
+                                    max="{{ $item->quantity - $item->received_qty }}"
+                                    wire:model="receiveQty.{{ $item->id }}" class="{{ $input }}"
+                                    @disabled($item->quantity === $item->received_qty)>
+                                @error("receiveQty.{$item->id}")
+                                    <p class="text-xs text-rose-500">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+                    @endforeach
+                @else
+                    <p>{{ __('Amount due') }}:
+                        <b>{{ $money($this->current->total - $this->current->paid_amount) }}
+                            {{ $this->current->currency }}</b></p>
+                    <div>
+                        <label class="{{ $label }}">{{ __('Payment method') }} *</label>
+                        <select wire:model="payment.payment_method_id" class="{{ $input }}">
+                            <option value="">{{ __('Select method') }}</option>
+                            @foreach ($this->paymentMethods as $m)
+                                <option value="{{ $m->id }}">{{ $m->name_en }}</option>
+                            @endforeach
+                        </select>
+                        @error('payment.payment_method_id')
+                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    @foreach ([
+    'amount' => [__('Amount'), 'number'],
+    'currency' => [__('Currency'), 'text'],
+    'exchange_rate' => [__('Exchange rate (only for another currency)'), 'number'],
+    'reference_no' => [__('Reference no.'), 'text'],
+    'paid_at' => [__('Payment date'), 'date'],
+] as $field => [$text, $type])
+                        <div>
+                            <label class="{{ $label }}">{{ $text }}</label>
+                            <input type="{{ $type }}" step="any"
+                                wire:model="payment.{{ $field }}" class="{{ $input }}">
+                            @error("payment.$field")
+                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    @endforeach
+                @endif
+            </div>
+
+            <div class="flex justify-end gap-2 border-t border-slate-100 px-6 py-4 dark:border-white/10">
+                <button type="button" wire:click="closeModal"
+                    class="{{ $soft }} px-4">{{ __('Close') }}</button>
+                @if ($modal !== 'view')
+                    @php $action = ['form' => 'save', 'receive' => 'receive', 'pay' => 'pay'][$modal]; @endphp
+                    <button type="button" wire:key="submit-{{ $action }}"
+                        wire:click="{{ $action }}" wire:loading.attr="disabled"
+                        class="{{ $primary }}">
+                        {{ ['form' => __('Save draft'), 'receive' => __('Receive'), 'pay' => __('Add payment')][$modal] }}
+                    </button>
+                @endif
+            </div>
+        </div>
+    </div>
+@endif
+
+{{-- Confirmation (same design as the supplier delete popup) --}}
+<div x-show="box" x-cloak x-transition.opacity @keydown.escape.window="box = null"
+    class="fixed inset-0 z-[55] flex items-center justify-center p-4">
+    <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
+    <div role="alertdialog" aria-modal="true"
+        class="relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
+        <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-full text-xl"
+            :class="box?.method === 'order' ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300' :
+                'bg-rose-100 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300'">
+            <i class="bi" :class="box?.method === 'order' ? 'bi-send' : 'bi-exclamation-triangle'"></i>
+        </span>
+        <h3 class="mt-4 text-base font-bold text-slate-900 dark:text-white" x-text="box?.title"></h3>
+        <p class="mt-1 text-sm text-slate-500 dark:text-slate-400"
+            x-text="box && {
+                    order: @js(__('An ordered purchase can no longer be edited.')),
+                    cancel: @js(__('A cancelled purchase cannot be received or paid.')),
+                    delete: @js(__('This cannot be undone.')),
+                }[box.method]">
+        </p>
+        <div class="mt-5 flex gap-2">
+            <button type="button" @click="box = null"
+                class="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ __('Close') }}</button>
+            <button type="button" @click="runConfirmed()" x-text="box?.button"
+                class="flex-1 rounded-xl py-2.5 text-sm font-semibold text-white"
+                :class="box?.method === 'order' ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-rose-600 hover:bg-rose-700'"></button>
+        </div>
+    </div>
+</div>
+
+<div x-show="toast" x-cloak x-transition
+    class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl">
+    <i class="bi"
+        :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400' :
+            'bi-check-circle-fill text-emerald-400'"></i>
+    <span x-text="toast?.message"></span>
+</div>
+</div>

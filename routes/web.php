@@ -20,6 +20,7 @@ use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
 use App\Livewire\Admin\Setting\Users\UserList;
+use App\Livewire\Purchase\PurchaseList;
 
 // Locale switching
 Route::get('/locale/{locale}', function (string $locale) {
@@ -66,9 +67,9 @@ Route::middleware(['auth'])
         //     ->name('cash-registers');
 
         // ---------- Purchasing ----------
-        // Route::get('/purchase-orders', PurchaseOrderList::class)
-        //     ->middleware('permission:purchase-orders.view')
-        //     ->name('purchase-orders');
+        Route::get('/purchase-orders', PurchaseList::class)
+            ->middleware('permission:purchase-orders.view')
+            ->name('purchase-orders');
 
         Route::get('/suppliers', SupplierList::class)
             ->middleware('permission:suppliers.view')
