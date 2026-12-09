@@ -224,5 +224,22 @@
     "Total": "សរុប",
     "Barcode": "បាកូដ",
     "Selling price": "តម្លៃលក់",
-    "Cost price": "តម្លៃដើម"
+    "Cost price": "តម្លៃដើម",
+    "No products found": "រកមិនឃើញផលិតផលទេ",
+    "Supplier": "អ្នកផ្គត់ផ្គង់",
+    "Manage the suppliers you purchase from.": "គ្រប់គ្រងអ្នកផ្គត់ផ្គង់ដែលអ្នកទិញទំនិញពី។",
+    "All suppliers": "អ្នកផ្គត់ផ្គង់ទាំងអស់",
+    "New supplier": "អ្នកផ្គត់ផ្គង់ថ្មី",
+    "Add a supplier you purchase products from.": "បន្ថែមអ្នកផ្គត់ផ្គង់ដែលអ្នកទិញផលិតផលពី។",
+    "Manage the suppliers of every client and the general supplier.": "គ្រប់គ្រងអ្នកផ្គត់ផ្គង់របស់អតិថិជនម្នាក់ៗ និងអ្នកផ្គត់ផ្គង់ទូទៅ។",
+    "Added this month": "បានបន្ថែមក្នុងខែនេះ",
+    "Pick the client that owns this supplier.": "ជ្រើសរើសអតិថិជនដែលជាម្ចាស់អ្នកផ្គត់ផ្គង់នេះ។",
+    "Supplier code": "លេខកូដអ្នកផ្គត់ផ្គង់",
+    "TIN no.": "លេខ TIN",
+    "Contact person": "អ្នកទំនាក់ទំនង",
+    "Read only": "សម្រាប់អានតែប៉ុណ្ណោះ",
+    "Search name, code, contact or phone…": "ស្វែងរកឈ្មោះ លេខកូដ ព័ត៌មានទំនាក់ទំនង ឬលេខទូរសព្ទ…",
+    "Other": "ផ្សេងៗ",
+    "Inactive suppliers are kept for purchase history.": "អ្នកផ្គត់ផ្គង់ដែលលែងសកម្ម ត្រូវបានរក្សាទុកសម្រាប់ប្រវត្តិការទិញ។",
+    "Payment terms, delivery days…": "លក្ខខណ្ឌទូទាត់ រយៈពេលដឹកជញ្ជូន..."
 }

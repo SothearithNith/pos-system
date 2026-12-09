@@ -13,6 +13,7 @@ use App\Livewire\Admin\Catalog\SizeList;
 use App\Livewire\Admin\Customer\CustomerList;
 use App\Livewire\Admin\Customer\DiscoutList;
 use App\Livewire\Admin\Customer\GroupCustomerList;
+use App\Livewire\Admin\Purchase\SupplierList;
 use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
 use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
@@ -69,9 +70,9 @@ Route::middleware(['auth'])
         //     ->middleware('permission:purchase-orders.view')
         //     ->name('purchase-orders');
 
-        // Route::get('/suppliers', SupplierList::class)
-        //     ->middleware('permission:suppliers.view')
-        //     ->name('suppliers');
+        Route::get('/suppliers', SupplierList::class)
+            ->middleware('permission:suppliers.view')
+            ->name('suppliers');
 
         // ---------- Inventory ----------
         // Route::get('/stocks', StockList::class)
