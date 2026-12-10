@@ -281,6 +281,7 @@ Route::prefix('v1')->group(function () {
 
         // ================= PURCHASING =================
         Route::controller(PurchaseController::class)->prefix('purchases')->group(function () {
+            Route::get('/summary', 'summary')->middleware('permission:purchase-orders.view');
             Route::get('/', 'index')->middleware('permission:purchase-orders.view');
             Route::post('/', 'store')->middleware('permission:purchase-orders.create');
             Route::get('/{purchase}', 'show')->middleware('permission:purchase-orders.view');
