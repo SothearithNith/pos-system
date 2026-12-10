@@ -5,32 +5,53 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StockOpeningRequest;
 use App\Http\Resources\Api\V1\StockResource;
+use App\Http\Resources\Api\V1\VariantResource;
 use App\Models\Stock;
+use App\Services\ImageUploadService;
+use App\Services\StockLookup;
 use App\Services\StockService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class StockController extends Controller
 {
-    /** GET /stocks?location_id=&variant_id=&low_stock=1&search= */
-    public function index(Request $request)
+    /**
+     * GET /stocks?location_id=&variant_id=&level=low|out&low_stock=1&search=&group_by=product|none
+     *
+     * Same as the web page: rows are sorted by product name, then variant, and the page comes back
+     * grouped by product (product -> its variants' stock rows). Use group_by=none for the flat list.
+     */
+    public function index(Request $request, StockLookup $lookup)
     {
-        $stocks = Stock::query()
-            ->with(['location', 'variant.product'])
-            ->when($request->filled('location_id'), fn($q) => $q->where('location_id', $request->location_id))
-            ->when($request->filled('variant_id'), fn($q) => $q->where('variant_id', $request->variant_id))
-            ->when($request->boolean('low_stock'), fn($q) => $q->whereColumn('quantity', '<=', 'min_quantity'))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $s = $request->search;
-                $q->whereHas('variant', fn($v) => $v->where('sku', 'like', "%{$s}%")
-                    ->orWhere('barcode', 'like', "%{$s}%")
-                    ->orWhere('name_en', 'like', "%{$s}%")
-                    ->orWhere('name_kh', 'like', "%{$s}%"));
-            })
-            ->latest('updated_at')
-            ->paginate($request->integer('per_page', 15));
+        $query = $this->filtered($request)->with(['location', 'variant.product']);
+
+        $lookup->orderByProduct($query)->latest('updated_at');
+
+        $stocks = $query->paginate($request->integer('per_page', 15));
+
+        if ($request->query('group_by', 'product') !== 'none') {
+            return $this->grouped($stocks, $request);
+        }
 
         return StockResource::collection($stocks);
+    }
+
+    /** GET /stocks/summary?location_id=: the numbers of the web tiles */
+    public function summary(Request $request): JsonResponse
+    {
+        $base = fn() => Stock::query()
+            ->when($request->filled('location_id'), fn($q) => $q->where('location_id', $request->location_id));
+
+        return response()->json(['data' => [
+            'items' => $base()->count(),
+            'units' => (int) $base()->sum('quantity'),
+            'low' => $base()->whereColumn('quantity', '<=', 'min_quantity')->where('quantity', '>', 0)->count(),
+            'out' => $base()->where('quantity', '<=', 0)->count(),
+            'value' => round((float) $base()->sum(DB::raw('quantity * avg_cost')), 2),
+        ]]);
     }
 
     public function show(Stock $stock): StockResource
@@ -48,6 +69,41 @@ class StockController extends Controller
         return new StockResource($stock->load(['location', 'variant.product']));
     }
 
+    /**
+     * Opening stock, same flow as the web page:
+     *   1) GET /stocks/lookup/products?location_id=&search=            products that still have variants to open
+     *   2) GET /stocks/lookup/products/{product}/variants?location_id= the variants of the chosen product
+     *   3) POST /stocks/opening                                        send the variants with quantity / unit_cost
+     * Variants that already have stock at the location are not offered (use a stock adjustment for them).
+     */
+    public function lookupProducts(Request $request, StockLookup $lookup): JsonResponse
+    {
+        $clientId = $this->clientId($request);
+        $data = $this->lookupParams($request, $clientId);
+        $images = app(ImageUploadService::class);
+
+        $products = $lookup->products($clientId, $data['location_id'], (string) ($data['search'] ?? ''))
+            ->map(fn($p) => [
+                'id' => $p->id,
+                'name_en' => $p->name_en,
+                'name_kh' => $p->name_kh,
+                'image_url' => $p->image_url ? $images->url($p->image_url) : null,
+            ])->values();
+
+        return response()->json(['data' => $products]);
+    }
+
+    public function lookupVariants(Request $request, string $product, StockLookup $lookup)
+    {
+        $clientId = $this->clientId($request);
+        $data = $this->lookupParams($request, $clientId);
+
+        $variants = $lookup->variantsOf($clientId, $product, $data['location_id'])
+            ->loadMissing(['color', 'size']);
+
+        return VariantResource::collection($variants);
+    }
+
     /** POST /stocks/opening: first stock for a location */
     public function opening(StockOpeningRequest $request, StockService $service): JsonResponse
     {
@@ -61,5 +117,58 @@ class StockController extends Controller
             ->get();
 
         return StockResource::collection($stocks)->response()->setStatusCode(201);
+    }
+
+    /* ---------------------------------------------------------------- */
+
+    private function filtered(Request $request): Builder
+    {
+        return Stock::query()
+            ->when($request->filled('location_id'), fn($q) => $q->where('location_id', $request->location_id))
+            ->when($request->filled('variant_id'), fn($q) => $q->where('variant_id', $request->variant_id))
+            ->when($request->boolean('low_stock') || $request->query('level') === 'low', fn($q) => $q
+                ->whereColumn('quantity', '<=', 'min_quantity')->where('quantity', '>', 0))
+            ->when($request->query('level') === 'out', fn($q) => $q->where('quantity', '<=', 0))
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $s = $request->search;
+                $q->whereHas('variant', fn($v) => $v->where(fn($w) => $w
+                    ->where('sku', 'like', "%{$s}%")
+                    ->orWhere('barcode', 'like', "%{$s}%")
+                    ->orWhere('name_en', 'like', "%{$s}%")
+                    ->orWhere('name_kh', 'like', "%{$s}%")
+                    ->orWhereHas('product', fn($p) => $p->where('name_en', 'like', "%{$s}%"))));
+            });
+    }
+
+    /** The page as product groups; links / meta stay the standard paginated ones. */
+    private function grouped($stocks, Request $request): JsonResponse
+    {
+        $payload = StockResource::collection($stocks)->response($request)->getData(true);
+
+        $payload['data'] = collect($payload['data'])
+            ->groupBy(fn($row) => (string) ($row['product_id'] ?? ''))
+            ->map(fn($rows) => [
+                'product' => $rows->first()['product'],
+                'variants_count' => $rows->count(),
+                'units' => $rows->sum('quantity'),
+                'alerts' => $rows->filter(fn($r) => $r['quantity'] <= $r['min_quantity'])->count(),
+                'items' => $rows->values(),
+            ])->values();
+
+        return response()->json($payload);
+    }
+
+    private function clientId(Request $request): int
+    {
+        return (int) ($request->user()->client_id ?? abort(403, 'Only a client user can add opening stock.'));
+    }
+
+    /** opening stock is per location, so location_id is required for the lookups */
+    private function lookupParams(Request $request, int $clientId): array
+    {
+        return $request->validate([
+            'search' => ['nullable', 'string', 'max:255'],
+            'location_id' => ['required', Rule::exists('stock_locations', 'id')->where('client_id', $clientId)],
+        ]);
     }
 }
