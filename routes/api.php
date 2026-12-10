@@ -226,6 +226,9 @@ Route::prefix('v1')->group(function () {
 
         // ---------------- Inventory ----------------
         Route::controller(StockController::class)->prefix('stocks')->group(function () {
+            Route::get('/summary', 'summary')->middleware('permission:stocks.view');
+            Route::get('/lookup/products', 'lookupProducts')->middleware('permission:stocks.create');
+            Route::get('/lookup/products/{product}/variants', 'lookupVariants')->middleware('permission:stocks.create');
             Route::post('/opening', 'opening')->middleware('permission:stocks.create');
             Route::get('/', 'index')->middleware('permission:stocks.view');
             Route::get('/{stock}', 'show')->middleware('permission:stocks.view');
