@@ -457,8 +457,7 @@ class StockList extends Component
         ];
 
         return view('livewire.admin.inventory.stock-list', [
-            'stocks' => $stocks,
-            // stock rows of the page, grouped by product (rows are already sorted that way)
+            'stocks' => $stocks, 
             'groups' => $stocks->getCollection()->groupBy(fn($s) => (string) ($s->variant?->product_id ?? '')),
             'stats' => $stats,
         ]);
