@@ -287,6 +287,9 @@ Route::prefix('v1')->group(function () {
             Route::get('/{purchase}', 'show')->middleware('permission:purchase-orders.view');
             Route::match(['put', 'patch'], '/{purchase}', 'update')->middleware('permission:purchase-orders.update');
             Route::delete('/{purchase}', 'destroy')->middleware('permission:purchase-orders.delete');
+            Route::get('lookup/products', [PurchaseController::class, 'products']);
+            Route::get('lookup/products/{product}/variants', [PurchaseController::class, 'productVariants']);
+            Route::get('lookup/payment-methods', [PurchaseController::class, 'paymentMethods']);
 
             Route::post('/{purchase}/order', 'order')->middleware('permission:purchase-orders.update');
             Route::post('/{purchase}/receive', 'receive')->middleware('permission:purchase-orders.receive');
