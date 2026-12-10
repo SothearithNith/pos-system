@@ -289,5 +289,13 @@
     "Low stock level": "កម្រិតស្តុកទាប",
     "Alert when stock is at or below": "ជូនដំណឹងនៅពេលស្តុកដល់ ឬទាបជាង",
     "In stock": "មានក្នុងស្តុក",
-    "Out of stock": "អស់ពីស្តុក"
+    "Out of stock": "អស់ពីស្តុក",
+    "No stock movements found": "រកមិនឃើញចលនាស្តុកទេ",
+    "Search product, SKU or note…": "ស្វែងរកផលិតផល លេខកូដផលិតផល (SKU) ឬកំណត់ចំណាំ…",
+    "Movements": "ចលនា",
+    "Stock in (qty)": "ចំនួនស្តុកចូល",
+    "Stock out (qty)": "អស់ស្តុក (បរិមាណ)",
+    "Net change": "ការផ្លាស់ប្តូរសុទ្ធ",
+    "Product / variant": "ផលិតផល / ជម្រើស",
+    "Today": ""
 }
