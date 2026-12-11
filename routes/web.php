@@ -227,3 +227,7 @@ Route::middleware(['auth'])
             return redirect()->route('login');
         })->name('logout');
     });
+if (app()->isLocal()) {
+    Route::get('/_errors/{code}', fn(int $code) => abort($code))
+        ->whereIn('code', [401, 403, 404, 419, 429, 500, 503]);
+}
