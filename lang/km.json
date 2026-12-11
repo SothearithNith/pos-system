@@ -321,5 +321,6 @@
     "Counting": "ការរាប់",
     "New stock check": "ពិនិត្យមើលទំនិញថ្មី",
     "The location cannot be changed after creating.": "ទីតាំងមិនអាចផ្លាស់ប្តូរបានទេ បន្ទាប់ពីបានបង្កើតរួច។",
-    "The check is saved as a draft. Press <Start> when your team is ready to count.": "ការត្រួតពិនិត្យត្រូវបានរក្សាទុកជាសេចក្តីព្រាង។ សូមចុច <Start> នៅពេលដែលក្រុមរបស់អ្នករួចរាល់ក្នុងការរាប់។"
+    "The check is saved as a draft. Press <Start> when your team is ready to count.": "ការត្រួតពិនិត្យត្រូវបានរក្សាទុកជាសេចក្តីព្រាង។ សូមចុច <Start> នៅពេលដែលក្រុមរបស់អ្នករួចរាល់ក្នុងការរាប់។",
+    "Stock Adjustments": "ការកែតម្រូវស្តុក"
 }

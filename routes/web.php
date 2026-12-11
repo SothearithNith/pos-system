@@ -13,6 +13,7 @@ use App\Livewire\Admin\Catalog\SizeList;
 use App\Livewire\Admin\Customer\CustomerList;
 use App\Livewire\Admin\Customer\DiscoutList;
 use App\Livewire\Admin\Customer\GroupCustomerList;
+use App\Livewire\Admin\Inventory\StockAdjustmentList;
 use App\Livewire\Admin\Inventory\StockCheckDetail;
 use App\Livewire\Admin\Inventory\StockCheckList;
 use App\Livewire\Admin\Inventory\StockList;
@@ -101,9 +102,9 @@ Route::middleware(['auth'])
             ->name('stock-checks');
         Route::get('stock-checks/{stockCheck}', StockCheckDetail::class)->name('stock-checks.show');
 
-        // Route::get('/stock-adjustments', StockAdjustmentList::class)
-        //     ->middleware('permission:stock-adjustments.view')
-        //     ->name('stock-adjustments');
+        Route::get('/stock-adjustments', StockAdjustmentList::class)
+            ->middleware('permission:stock-adjustments.view')
+            ->name('stock-adjustments');
 
         // Route::get('/stock-transfers', StockTransferList::class)
         //     ->middleware('permission:stock-transfers.view')
