@@ -2,6 +2,7 @@
 @php
     $input =
         'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 transition focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:placeholder:text-slate-500 dark:focus:bg-slate-800';
+    $dateInput = $input . ' [color-scheme:light] dark:[color-scheme:dark]';
     $soft =
         'inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15';
     $primary =
@@ -11,6 +12,8 @@
     $chip = 'inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums ';
     $pageBtn =
         'inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-semibold transition disabled:pointer-events-none disabled:opacity-40 ';
+    $navBtn =
+        'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-100 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10 dark:hover:bg-white/10';
 
     // icon tile per status
     $iconOf = [
@@ -75,10 +78,22 @@
         'cancelled' => [__('Cancelled'), $counts['cancelled'] ?? 0],
     ];
 
-    $filtered = $search !== '' || $status !== '' || $locationId !== '';
+    // date filter
+    $periods = [
+        '' => [__('All time'), 'bi-infinity'],
+        'day' => [__('Day'), 'bi-calendar-day'],
+        'week' => [__('Week'), 'bi-calendar-week'],
+        'month' => [__('Month'), 'bi-calendar-month'],
+        'custom' => [__('Custom'), 'bi-calendar-range'],
+    ];
+    $currentLabel = ['day' => __('Today'), 'week' => __('This week'), 'month' => __('This month')][$period] ?? '';
+    $isStepper = in_array($period, ['day', 'week', 'month'], true);
+
+    $filtered = $search !== '' || $status !== '' || $locationId !== '' || $period !== '';
     $cur = $checks->currentPage();
     $last = $checks->lastPage();
-    $targets = 'search,status,locationId,perPage,gotoPage,nextPage,previousPage,clearFilters';
+    $targets =
+        'search,status,locationId,period,anchor,dateFrom,dateTo,setPeriod,shift,goToCurrent,perPage,gotoPage,nextPage,previousPage,clearFilters';
 @endphp
 
 <div class="space-y-5" x-data="{ top() { this.$refs.list?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }">
@@ -164,6 +179,68 @@
             @endif
         </div>
 
+        {{-- Date filter --}}
+        <div
+            class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/50 px-4 py-3 dark:border-white/10 dark:bg-white/[0.02] xl:flex-row xl:items-center">
+            {{-- period type --}}
+            <div class="flex shrink-0 gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-white/5" role="tablist"
+                aria-label="{{ __('Date filter') }}">
+                @foreach ($periods as $key => [$text, $icon])
+                    <button type="button" role="tab" wire:key="period-{{ $key ?: 'all' }}"
+                        wire:click="setPeriod(@js($key))"
+                        aria-selected="{{ $period === $key ? 'true' : 'false' }}"
+                        class="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $period === $key ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' }}">
+                        <i class="bi {{ $icon }}"></i> {{ $text }}
+                    </button>
+                @endforeach
+            </div>
+
+            @if ($isStepper)
+                {{-- previous / label / next + jump to date --}}
+                <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" wire:click="shift(-1)" class="{{ $navBtn }}"
+                            aria-label="{{ __('Previous') }}"><i class="bi bi-chevron-left"></i></button>
+
+                        <div
+                            class="flex h-10 min-w-[11rem] items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-slate-900 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-white dark:ring-white/10">
+                            <i class="bi bi-calendar3 text-indigo-500"></i>
+                            <span class="tabular-nums">{{ $this->periodLabel }}</span>
+                        </div>
+
+                        <button type="button" wire:click="shift(1)" class="{{ $navBtn }}"
+                            aria-label="{{ __('Next') }}"><i class="bi bi-chevron-right"></i></button>
+                    </div>
+
+                    <input type="date" wire:model.live="anchor" aria-label="{{ __('Jump to date') }}"
+                        class="{{ $dateInput }} !w-auto !py-2">
+
+                    @unless ($this->isCurrentPeriod)
+                        <button type="button" wire:click="goToCurrent" class="{{ $soft }} py-2.5">
+                            <i class="bi bi-arrow-counterclockwise"></i> {{ $currentLabel }}
+                        </button>
+                    @endunless
+                </div>
+            @elseif ($period === 'custom')
+                {{-- custom range --}}
+                <div class="flex flex-wrap items-center gap-2">
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {{ __('From') }}
+                        <input type="date" wire:model.live="dateFrom" max="{{ $dateTo ?: '' }}"
+                            class="{{ $dateInput }} !w-auto !py-2">
+                    </label>
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {{ __('To') }}
+                        <input type="date" wire:model.live="dateTo" min="{{ $dateFrom ?: '' }}"
+                            class="{{ $dateInput }} !w-auto !py-2">
+                    </label>
+                </div>
+            @else
+                <p class="text-xs text-slate-400"><i class="bi bi-info-circle"></i>
+                    {{ __('Showing checks from any date. Pick Day, Week, Month or Custom to narrow it down.') }}</p>
+            @endif
+        </div>
+
         @if ($checks->isNotEmpty())
             <div
                 class="hidden items-center gap-4 border-y border-slate-100 bg-slate-50/60 px-5 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:border-white/10 dark:bg-white/[0.02] lg:grid lg:grid-cols-[2.75rem_minmax(0,1.3fr)_minmax(0,1fr)_7rem_6rem_8rem_11rem]">
@@ -184,17 +261,26 @@
             <div class="flex flex-col items-center px-6 py-16 text-center">
                 <span
                     class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl text-slate-400 dark:bg-white/10"><i
-                        class="bi bi-clipboard"></i></span>
+                        class="bi {{ $period !== '' ? 'bi-calendar-x' : 'bi-clipboard' }}"></i></span>
                 <p class="mt-4 text-sm font-semibold text-slate-900 dark:text-white">{{ __('No stock checks found') }}
                 </p>
                 <p class="mt-1 text-sm text-slate-500">
-                    {{ $filtered ? __('Try changing your search or filters.') : __('Create your first stock check to get started.') }}
+                    @if ($period !== '' && $this->periodLabel !== '')
+                        {{ __('Nothing found for :period.', ['period' => $this->periodLabel]) }}
+                    @elseif ($filtered)
+                        {{ __('Try changing your search or filters.') }}
+                    @else
+                        {{ __('Create your first stock check to get started.') }}
+                    @endif
                 </p>
-                @unless ($filtered)
+                @if ($filtered)
+                    <button type="button" wire:click="clearFilters" class="{{ $soft }} mt-4"><i
+                            class="bi bi-x-lg"></i> {{ __('Clear filters') }}</button>
+                @else
                     <button type="button" wire:click="openCreate" class="{{ $primary }} mt-5"><i
                             class="bi bi-plus-lg"></i>
                         {{ __('New stock check') }}</button>
-                @endunless
+                @endif
             </div>
         @else
             <div class="divide-y divide-slate-100 transition dark:divide-white/5" wire:loading.class="opacity-60"
@@ -363,7 +449,8 @@
                     <select wire:model.live="perPage" aria-label="{{ __('Checks per page') }}"
                         class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-white/10">
                         @foreach (\App\Livewire\Admin\Inventory\StockCheckList::PER_PAGE as $size)
-                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}</option>
+                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}
+                            </option>
                         @endforeach
                     </select>
                 </div>
@@ -410,7 +497,8 @@
                             @endforeach
                         </select>
                         @error('newLocationId')
-                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}
+                            </p>
                         @enderror
                     </div>
 
@@ -422,14 +510,15 @@
                         <textarea id="newNote" wire:model="newNote" rows="3" class="{{ $input }}"
                             placeholder="{{ __('e.g. Monthly count, front shelves only') }}"></textarea>
                         @error('newNote')
-                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}
+                            </p>
                         @enderror
                     </div>
 
                     <p
                         class="flex gap-2 rounded-xl bg-indigo-50/60 px-3 py-2 text-xs text-slate-600 dark:bg-indigo-500/5 dark:text-slate-300">
                         <i class="bi bi-info-circle text-indigo-500"></i>
-                        {{ __('The check is saved as a draft. Press "Start" when your team is ready to count.') }}
+                        {{ __('The check is saved as a draft. Press <Start> when your team is ready to count.') }}
                     </p>
                 </div>
 

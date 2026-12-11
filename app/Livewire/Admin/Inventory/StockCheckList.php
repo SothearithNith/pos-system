@@ -9,6 +9,7 @@ use App\Models\StockCheck;
 use App\Models\StockLocation;
 use App\Services\CodeGenerator;
 use App\Services\StockService;
+use Carbon\CarbonImmutable;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -24,6 +25,7 @@ class StockCheckList extends Component
     use WithPagination;
 
     public const PER_PAGE = [10, 15, 25, 50];
+    public const PERIODS = ['day', 'week', 'month', 'custom'];
 
     /* ---------- filters (kept in the URL) ---------- */
     #[Url(except: '')]
@@ -34,6 +36,21 @@ class StockCheckList extends Component
 
     #[Url(as: 'location', except: '')]
     public string $locationId = '';
+
+    /** '' (all time) | day | week | month | custom */
+    #[Url(except: '')]
+    public string $period = '';
+
+    /** reference date (Y-m-d) for day / week / month */
+    #[Url(except: '')]
+    public string $anchor = '';
+
+    /** custom range (Y-m-d), either side may be empty */
+    #[Url(as: 'from', except: '')]
+    public string $dateFrom = '';
+
+    #[Url(as: 'to', except: '')]
+    public string $dateTo = '';
 
     #[Url(except: 15)]
     public int $perPage = 15;
@@ -53,15 +70,159 @@ class StockCheckList extends Component
             $this->perPage = 15;
         }
 
-        if (in_array($property, ['search', 'status', 'locationId', 'perPage'], true)) {
+        if (in_array($property, ['search', 'status', 'locationId', 'perPage', 'anchor', 'dateFrom', 'dateTo'], true)) {
             $this->resetPage();
         }
     }
 
     public function clearFilters(): void
     {
-        $this->reset('search', 'status', 'locationId');
+        $this->reset('search', 'status', 'locationId', 'period', 'anchor', 'dateFrom', 'dateTo');
         $this->resetPage();
+    }
+
+    /* ---------------------------------------------------------------
+     |  Date filter
+     | --------------------------------------------------------------- */
+
+    public function setPeriod(string $period): void
+    {
+        $this->period = in_array($period, self::PERIODS, true) ? $period : '';
+        $this->anchor = in_array($this->period, ['day', 'week', 'month'], true) ? today()->toDateString() : '';
+
+        if ($this->period !== 'custom') {
+            $this->reset('dateFrom', 'dateTo');
+        }
+
+        $this->resetPage();
+    }
+
+    /** previous (-1) / next (+1) day, week or month */
+    public function shift(int $direction): void
+    {
+        $date = $this->anchorDate();
+        $step = $direction < 0 ? -1 : 1;
+
+        $date = match ($this->period) {
+            'day'   => $date->addDays($step),
+            'week'  => $date->addWeeks($step),
+            'month' => $date->addMonthsNoOverflow($step),
+            default => null,
+        };
+
+        if ($date) {
+            $this->anchor = $date->toDateString();
+            $this->resetPage();
+        }
+    }
+
+    public function goToCurrent(): void
+    {
+        $this->anchor = today()->toDateString();
+        $this->resetPage();
+    }
+
+    private function parseDate(string $value): ?CarbonImmutable
+    {
+        if ($value === '') {
+            return null;
+        }
+
+        try {
+            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $date ?: null;
+    }
+
+    private function anchorDate(): CarbonImmutable
+    {
+        return $this->parseDate($this->anchor) ?? CarbonImmutable::today();
+    }
+
+    /** [from, to] of the selected period, or null for "all time" */
+    #[Computed]
+    public function range(): ?array
+    {
+        $d = $this->anchorDate();
+
+        return match ($this->period) {
+            'day'    => [$d->startOfDay(), $d->endOfDay()],
+            'week'   => [$d->startOfWeek(), $d->endOfWeek()],
+            'month'  => [$d->startOfMonth(), $d->endOfMonth()],
+            'custom' => $this->customRange(),
+            default  => null,
+        };
+    }
+
+    private function customRange(): ?array
+    {
+        $from = $this->parseDate($this->dateFrom)?->startOfDay();
+        $to = $this->parseDate($this->dateTo)?->endOfDay();
+
+        if (! $from && ! $to) {
+            return null;
+        }
+
+        // reversed dates: swap instead of showing nothing
+        if ($from && $to && $from->greaterThan($to)) {
+            [$from, $to] = [$to->startOfDay(), $from->endOfDay()];
+        }
+
+        return [$from, $to];
+    }
+
+    #[Computed]
+    public function periodLabel(): string
+    {
+        $range = $this->range;
+
+        if (! $range) {
+            return '';
+        }
+
+        [$from, $to] = $range;
+
+        return match ($this->period) {
+            'day'    => $from->translatedFormat('D, d M Y'),
+            'month'  => $from->translatedFormat('F Y'),
+            'week'   => $from->translatedFormat('d M') . ' – ' . $to->translatedFormat('d M Y'),
+            default  => match (true) {
+                $from && $to => $from->translatedFormat('d M Y') . ' – ' . $to->translatedFormat('d M Y'),
+                (bool) $from => __('From') . ' ' . $from->translatedFormat('d M Y'),
+                default      => __('Until') . ' ' . $to->translatedFormat('d M Y'),
+            },
+        };
+    }
+
+    /** true when the selected day / week / month contains today */
+    #[Computed]
+    public function isCurrentPeriod(): bool
+    {
+        $range = $this->range;
+
+        return $range && $range[0] && $range[1] && today()->between($range[0], $range[1]);
+    }
+
+    /** location + date filters shared by the list and the status counts */
+    private function scoped($query)
+    {
+        return $query
+            ->when($this->locationId !== '', fn($q) => $q->where('location_id', $this->locationId))
+            ->when($this->range, function ($q, $range) {
+                // same date that the list shows: completed > started > created
+                [$from, $to] = $range;
+                $date = 'COALESCE(completed_at, started_at, created_at)';
+
+                if ($from) {
+                    $q->whereRaw("{$date} >= ?", [$from->toDateTimeString()]);
+                }
+                if ($to) {
+                    $q->whereRaw("{$date} <= ?", [$to->toDateTimeString()]);
+                }
+            });
     }
 
     /* ---------------------------------------------------------------
@@ -74,12 +235,11 @@ class StockCheckList extends Component
         return StockLocation::query()->orderBy('name_en')->get(['id', 'name_en', 'name_kh', 'code']);
     }
 
-    /** counts per status (respects the location filter, not the status tab) */
+    /** counts per status (respects location + date filters, not the status tab) */
     #[Computed]
     public function statusCounts()
     {
-        return StockCheck::query()
-            ->when($this->locationId !== '', fn($q) => $q->where('location_id', $this->locationId))
+        return $this->scoped(StockCheck::query())
             ->selectRaw('status, count(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -90,11 +250,10 @@ class StockCheckList extends Component
     {
         $term = trim($this->search);
 
-        return StockCheck::query()
+        return $this->scoped(StockCheck::query())
             ->with('location')
             ->withCount('items')
             ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
-            ->when($this->locationId !== '', fn($q) => $q->where('location_id', $this->locationId))
             ->when($term !== '', fn($q) => $q->where(fn($q) => $q
                 ->where('check_no', 'like', "%{$term}%")
                 ->orWhere('note', 'like', "%{$term}%")))
