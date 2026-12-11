@@ -13,6 +13,8 @@ use App\Livewire\Admin\Catalog\SizeList;
 use App\Livewire\Admin\Customer\CustomerList;
 use App\Livewire\Admin\Customer\DiscoutList;
 use App\Livewire\Admin\Customer\GroupCustomerList;
+use App\Livewire\Admin\Inventory\StockCheckDetail;
+use App\Livewire\Admin\Inventory\StockCheckList;
 use App\Livewire\Admin\Inventory\StockList;
 use App\Livewire\Admin\Inventory\StockMovementList;
 use App\Livewire\Admin\Purchase\PurchaseForm;
@@ -56,31 +58,31 @@ Route::middleware(['auth'])
             ->middleware('permission:dashboard.view')
             ->name('dashboard');
 
-    // ---------- Sales & Cash ----------
-    // Route::get('/sales', SaleList::class)
-    //     ->middleware('permission:sales.view')
-    //     ->name('sales');
+        // ---------- Sales & Cash ----------
+        // Route::get('/sales', SaleList::class)
+        //     ->middleware('permission:sales.view')
+        //     ->name('sales');
 
-    // Route::get('/shifts', ShiftList::class)
-    //     ->middleware('permission:shifts.view')
-    //     ->name('shifts');
+        // Route::get('/shifts', ShiftList::class)
+        //     ->middleware('permission:shifts.view')
+        //     ->name('shifts');
 
-    // Route::get('/cash-registers', CashRegisterList::class)
-    //     ->middleware('permission:cash-registers.view')
-    //     ->name('cash-registers');
+        // Route::get('/cash-registers', CashRegisterList::class)
+        //     ->middleware('permission:cash-registers.view')
+        //     ->name('cash-registers');
 
-    // ---------- Purchasing ----------
-    Route::get('/purchase-orders', PurchaseList::class)
-        ->middleware('permission:purchase-orders.view')
-        ->name('purchase-orders');
+        // ---------- Purchasing ----------
+        Route::get('/purchase-orders', PurchaseList::class)
+            ->middleware('permission:purchase-orders.view')
+            ->name('purchase-orders');
 
-    Route::get('/purchase-orders/create', PurchaseForm::class)
-        ->middleware('permission:purchase-orders.create')
-        ->name('purchase-orders.create');
+        Route::get('/purchase-orders/create', PurchaseForm::class)
+            ->middleware('permission:purchase-orders.create')
+            ->name('purchase-orders.create');
 
-    Route::get('/purchase-orders/{purchase}/edit', PurchaseForm::class)
-        ->middleware('permission:purchase-orders.edit')
-        ->name('purchase-orders.edit');
+        Route::get('/purchase-orders/{purchase}/edit', PurchaseForm::class)
+            ->middleware('permission:purchase-orders.edit')
+            ->name('purchase-orders.edit');
         Route::get('/suppliers', SupplierList::class)
             ->middleware('permission:suppliers.view')
             ->name('suppliers');
@@ -94,9 +96,10 @@ Route::middleware(['auth'])
             ->middleware('permission:stock-movements.view')
             ->name('stock-movements');
 
-        // Route::get('/stock-checks', StockCheckList::class)
-        //     ->middleware('permission:stock-checks.view')
-        //     ->name('stock-checks');
+        Route::get('/stock-checks', StockCheckList::class)
+            ->middleware('permission:stock-checks.view')
+            ->name('stock-checks');
+        Route::get('stock-checks/{stockCheck}', StockCheckDetail::class)->name('stock-checks.show');
 
         // Route::get('/stock-adjustments', StockAdjustmentList::class)
         //     ->middleware('permission:stock-adjustments.view')
