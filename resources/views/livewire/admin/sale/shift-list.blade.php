@@ -92,7 +92,7 @@
             </div>
             <div class="flex gap-2">
                 <button type="button" wire:click="view({{ $myOpenShift->id }})"
-                    class="rounded-xl bg-white/70 px-3.5 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-white dark:bg-white/10 dark:text-emerald-200">{{ __('Live summary') }}</button>
+                    class="rounded-xl bg-white/70 px-3.5 py-2 text-sm font-semibold text-emerald-800 transition hover:bg-white dark:bg-white/10 dark:text-emerald-200 dark:hover:bg-white/20">{{ __('Live summary') }}</button>
                 <button type="button" wire:click="startClose({{ $myOpenShift->id }})"
                     class="rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700">{{ __('Close shift') }}</button>
             </div>
@@ -170,13 +170,13 @@
                 </div>
                 <div class="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-white/10">
                     <button type="button" wire:click="today"
-                        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $isDefaultDates ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300' }}">{{ __('Today') }}</button>
+                        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $isDefaultDates ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">{{ __('Today') }}</button>
                     <button type="button" wire:click="allDates"
-                        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $from === '' && $to === '' ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300' }}">{{ __('All dates') }}</button>
+                        class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $from === '' && $to === '' ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">{{ __('All dates') }}</button>
                 </div>
                 @if ($hasFilters)
                     <button type="button" wire:click="resetFilters"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 sm:ml-auto">
+                        class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 sm:ml-auto">
                         <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
                     </button>
                 @endif
@@ -198,12 +198,12 @@
                 </p>
                 @if ($hasFilters)
                     <button type="button" wire:click="resetFilters"
-                        class="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200">
+                        class="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15">
                         <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
                     </button>
                 @elseif ($canOperate && !$myOpenShift)
                     <button type="button" wire:click="startOpen"
-                        class="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200">
+                        class="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15">
                         <i class="bi bi-unlock"></i> {{ __('Open shift') }}
                     </button>
                 @endif
@@ -235,7 +235,7 @@
                                 $badge = $diffBadge($shift);
                                 $isOpen = $shift->status === 'open';
                             @endphp
-                            <tr wire:key="shift-{{ $shift->id }}" class="transition hover:bg-indigo-50/40 dark:hover:bg-white/[0.03]">
+                            <tr wire:key="shift-{{ $shift->id }}" class="transition hover:bg-indigo-50/40 dark:hover:bg-white/[0.06]">
                                 <td class="py-3.5 pl-5 pr-2 text-xs font-medium tabular-nums text-slate-400">{{ $n }}</td>
 
                                 <td class="px-3 py-3.5">
@@ -392,9 +392,8 @@
 
     {{-- Open shift modal --}}
     @if ($showOpen)
-        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
-            @keydown.escape.window="$wire.closeOpenModal()">
-            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" wire:click="closeOpenModal"></div>
+        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70"></div>
 
             <form wire:submit="submitOpen" role="dialog" aria-modal="true"
                 class="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:rounded-3xl">
@@ -474,9 +473,8 @@
             $exp = $closing['expected'];
             $entered = is_numeric($closingCash) && $closingCash !== '' ? round((float) $closingCash - $exp, 2) : null;
         @endphp
-        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
-            @keydown.escape.window="$wire.cancelClose()">
-            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" wire:click="cancelClose"></div>
+        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70"></div>
 
             <form wire:submit="submitClose" role="dialog" aria-modal="true"
                 class="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:rounded-3xl">
@@ -561,9 +559,8 @@
             $badge = $diffBadge($s);
             $expectedCash = $isOpen ? $sum['expected_cash'] : ($s->expected_cash ?? $sum['expected_cash']);
         @endphp
-        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
-            @keydown.escape.window="$wire.closeView()">
-            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" wire:click="closeView"></div>
+        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
+            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70"></div>
 
             <div role="dialog" aria-modal="true"
                 class="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:rounded-3xl">
