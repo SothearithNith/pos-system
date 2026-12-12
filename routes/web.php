@@ -22,6 +22,7 @@ use App\Livewire\Admin\Inventory\StockTransferList;
 use App\Livewire\Admin\Purchase\PurchaseForm;
 use App\Livewire\Admin\Purchase\PurchaseList;
 use App\Livewire\Admin\Purchase\SupplierList;
+use App\Livewire\Admin\Sale\CashList;
 use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
 use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
@@ -69,9 +70,9 @@ Route::middleware(['auth'])
         //     ->middleware('permission:shifts.view')
         //     ->name('shifts');
 
-        // Route::get('/cash-registers', CashRegisterList::class)
-        //     ->middleware('permission:cash-registers.view')
-        //     ->name('cash-registers');
+        Route::get('/cash-registers', CashList::class)
+            ->middleware('permission:cash-registers.view')
+            ->name('cash-registers');
 
         // ---------- Purchasing ----------
         Route::get('/purchase-orders', PurchaseList::class)
