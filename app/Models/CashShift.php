@@ -20,12 +20,22 @@ class CashShift extends Model
             'closing_cash' => 'decimal:2',
             'difference' => 'decimal:2',
             'opened_at' => 'datetime',
-            'closed_at' => 'datetime'
+            'closed_at' => 'datetime',
         ];
     }
 
     public function register(): BelongsTo
     {
         return $this->belongsTo(CashRegister::class, 'cash_register_id');
+    }
+
+    public function cashier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cashier_id');
+    }
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
     }
 }
