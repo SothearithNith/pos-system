@@ -1,0 +1,448 @@
+<?php
+
+namespace App\Livewire\Admin\Sale;
+
+use App\Exceptions\StockException;
+use App\Models\CashRegister;
+use App\Models\CashShift;
+use App\Models\Client;
+use App\Models\User;
+use App\Services\ShiftService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+#[Layout('layouts.app')]
+#[Title('Shifts')]
+class ShiftList extends Component
+{
+    use WithPagination;
+
+    /** Roles that may close any open shift (everyone else: only their own). */
+    private const MANAGER_ROLES = ['Platform Admin', 'Admin'];
+
+    // Filters
+    #[Url(as: 'q', history: false)]
+    public string $search = '';
+
+    #[Url(history: false)]
+    public string $status = '';           // '' | 'open' | 'closed'
+
+    #[Url(history: false)]
+    public string $clientFilter = '';     // platform only
+
+    #[Url(history: false)]
+    public string $registerFilter = '';
+
+    #[Url(history: false)]
+    public string $cashierFilter = '';
+
+    #[Url(history: false)]
+    public string $from = '';
+
+    #[Url(history: false)]
+    public string $to = '';
+
+    public int $perPage = 10;
+
+    // Open-shift modal
+    public bool $showOpen = false;
+    public $openRegisterId = '';
+    public $openingCash = '';
+    public string $openPin = '';
+    public string $openNote = '';
+
+    // Close-shift modal
+    public ?int $closingId = null;
+    public $closingCash = '';
+    public string $closeNote = '';
+
+    // Report modal
+    public ?int $viewingId = null;
+
+    public function mount(): void
+    {
+        // Default to today, unless the URL already carries a date filter.
+        if (! request()->hasAny(['from', 'to'])) {
+            $this->from = $this->to = now()->toDateString();
+        }
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* Scope helpers                                                     */
+    /* ----------------------------------------------------------------- */
+
+    #[Computed]
+    public function scopedClientId(): ?int
+    {
+        return Auth::user()?->client_id ? (int) Auth::user()->client_id : null;
+    }
+
+    #[Computed]
+    public function clients()
+    {
+        return $this->scopedClientId
+            ? collect()
+            : Client::orderBy('name_en')->get(['id', 'name_en', 'name_kh']);
+    }
+
+    private function filterClientId(): ?int
+    {
+        return $this->scopedClientId ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null);
+    }
+
+    #[Computed]
+    public function filterRegisters()
+    {
+        $id = $this->filterClientId();
+
+        return $id
+            ? CashRegister::where('client_id', $id)->orderBy('code')->get(['id', 'code', 'name_en'])
+            : collect();
+    }
+
+    #[Computed]
+    public function filterCashiers()
+    {
+        $id = $this->filterClientId();
+
+        return $id
+            ? User::where('client_id', $id)->orderBy('name_en')->get(['id', 'name_en', 'name_kh'])
+            : collect();
+    }
+
+    /** Registers the current user may open a shift on (mirrors ShiftService::open). */
+    #[Computed]
+    public function openableRegisters()
+    {
+        if (! $this->scopedClientId) {
+            return collect();
+        }
+
+        $user = Auth::user();
+        $allowed = $user->locations()->pluck('stock_locations.id')->push($user->default_location_id)->filter()->unique();
+        $busy = CashShift::withoutGlobalScopes()->where('status', 'open')->pluck('cash_register_id');
+
+        return CashRegister::with('location:id,name_en')
+            ->where('client_id', $this->scopedClientId)
+            ->where('is_active', true)
+            ->when($allowed->isNotEmpty(), fn($q) => $q->whereIn('location_id', $allowed))
+            ->orderBy('code')
+            ->get()
+            ->each(fn($r) => $r->busy = $busy->contains($r->id));
+    }
+
+    private function scopedQuery(): Builder
+    {
+        return CashShift::query()
+            ->when($this->scopedClientId, fn($q, $id) => $q->where('client_id', $id))
+            ->when(
+                ! $this->scopedClientId && $this->clientFilter !== '',
+                fn($q) => $q->where('client_id', (int) $this->clientFilter)
+            )
+            ->when($this->from !== '', fn($q) => $q->whereDate('opened_at', '>=', $this->from))
+            ->when($this->to !== '', fn($q) => $q->whereDate('opened_at', '<=', $this->to));
+    }
+
+    /** Open shift only; allowed for its own cashier or for a manager role. */
+    private function canClose(CashShift $shift): bool
+    {
+        $user = Auth::user();
+
+        return $shift->status === 'open'
+            && $user !== null
+            && ($shift->cashier_id === $user->id || $user->hasAnyRole(self::MANAGER_ROLES));
+    }
+
+    private function findShift(int $id): CashShift
+    {
+        return CashShift::query()
+            ->when($this->scopedClientId, fn($q, $cid) => $q->where('client_id', $cid))
+            ->findOrFail($id);
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* Lifecycle                                                         */
+    /* ----------------------------------------------------------------- */
+
+    public function updating($name): void
+    {
+        if (in_array($name, ['search', 'status', 'clientFilter', 'registerFilter', 'cashierFilter', 'from', 'to', 'perPage'], true)) {
+            $this->resetPage();
+        }
+    }
+
+    public function updatedClientFilter(): void
+    {
+        $this->registerFilter = '';
+        $this->cashierFilter = '';
+    }
+
+    public function today(): void
+    {
+        $this->from = $this->to = now()->toDateString();
+        $this->resetPage();
+    }
+
+    public function allDates(): void
+    {
+        $this->from = $this->to = '';
+        $this->resetPage();
+    }
+
+    public function resetFilters(): void
+    {
+        $this->reset('search', 'status', 'clientFilter', 'registerFilter', 'cashierFilter');
+        $this->from = $this->to = now()->toDateString();   // default view = today
+        $this->resetPage();
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* Open shift                                                        */
+    /* ----------------------------------------------------------------- */
+
+    public function startOpen(): void
+    {
+        abort_if(! $this->scopedClientId, 403);
+
+        $this->reset('openRegisterId', 'openingCash', 'openPin', 'openNote');
+        $this->resetValidation();
+        $this->showOpen = true;
+    }
+
+    public function closeOpenModal(): void
+    {
+        $this->showOpen = false;
+        $this->reset('openPin');
+        $this->resetValidation();
+    }
+
+    public function submitOpen(): void
+    {
+        abort_if(! $this->scopedClientId, 403);
+
+        $data = $this->validate([
+            'openRegisterId' => ['required', Rule::exists('cash_registers', 'id')
+                ->where('client_id', $this->scopedClientId)->where('is_active', true)],
+            'openingCash' => ['required', 'numeric', 'min:0'],
+            'openPin' => ['required', 'string', 'max:20'],
+            'openNote' => ['nullable', 'string'],
+        ], [], [
+            'openRegisterId' => __('cash register'),
+            'openingCash' => __('opening cash'),
+            'openPin' => __('POS PIN'),
+            'openNote' => __('note'),
+        ]);
+
+        // --- POS PIN check (5 attempts per minute) ---
+        $user = Auth::user();
+        $key = 'shift-pin:' . $user->id;
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->reset('openPin');
+            $this->addError('openPin', __('Too many attempts. Try again in :s seconds.', ['s' => RateLimiter::availableIn($key)]));
+
+            return;
+        }
+
+        if (! $user->pos_pin || ! Hash::check($data['openPin'], $user->pos_pin)) {
+            RateLimiter::hit($key, 60);
+            $this->reset('openPin');
+            $this->addError('openPin', $user->pos_pin
+                ? __('Incorrect PIN.')
+                : __('You have no POS PIN yet. Ask an admin to set one.'));
+
+            return;
+        }
+
+        RateLimiter::clear($key);
+        $this->reset('openPin');
+        // --- end PIN check ---
+
+        try {
+            app(ShiftService::class)->open(
+                $user,
+                (int) $data['openRegisterId'],
+                (float) $data['openingCash'],
+                $data['openNote'] ?: null,
+            );
+        } catch (StockException $e) {
+            $this->notify($e->getMessage(), 'error');
+
+            return;
+        } catch (ModelNotFoundException) {
+            $this->notify(__('This cash register is no longer available.'), 'error');
+
+            return;
+        }
+
+        $this->closeOpenModal();
+        $this->resetPage();
+        $this->notify(__('Shift opened.'));
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* Close shift                                                       */
+    /* ----------------------------------------------------------------- */
+
+    public function startClose(int $id): void
+    {
+        abort_if(! $this->scopedClientId, 403);
+
+        $shift = $this->findShift($id);
+
+        if ($shift->status !== 'open') {
+            $this->notify(__('This shift is already closed.'), 'error');
+
+            return;
+        }
+
+        if (! $this->canClose($shift)) {
+            $this->notify(__('Only the cashier of this shift or a manager can close it.'), 'error');
+
+            return;
+        }
+
+        $this->reset('closingCash', 'closeNote');
+        $this->resetValidation();
+        $this->viewingId = null;
+        $this->closingId = $shift->id;
+    }
+
+    public function cancelClose(): void
+    {
+        $this->closingId = null;
+        $this->resetValidation();
+    }
+
+    public function submitClose(): void
+    {
+        abort_if(! $this->scopedClientId, 403);
+
+        $data = $this->validate([
+            'closingCash' => ['required', 'numeric', 'min:0'],
+            'closeNote' => ['nullable', 'string'],
+        ], [], [
+            'closingCash' => __('closing cash'),
+            'closeNote' => __('note'),
+        ]);
+
+        $target = $this->findShift((int) $this->closingId);
+        abort_unless($this->canClose($target), 403);
+
+        try {
+            $shift = app(ShiftService::class)->close(
+                $target,
+                (float) $data['closingCash'],
+                $data['closeNote'] ?: null,
+            );
+        } catch (StockException $e) {
+            $this->closingId = null;
+            $this->notify($e->getMessage(), 'error');
+
+            return;
+        }
+
+        $this->closingId = null;
+        $this->viewingId = $shift->id;      // jump straight to the end-of-shift report
+        $this->notify(__('Shift closed.'));
+    }
+
+    /* ----------------------------------------------------------------- */
+    /* Report                                                            */
+    /* ----------------------------------------------------------------- */
+
+    public function view(int $id): void
+    {
+        $this->viewingId = $this->findShift($id)->id;
+    }
+
+    public function closeView(): void
+    {
+        $this->viewingId = null;
+    }
+
+    private function notify(string $message, string $type = 'success'): void
+    {
+        $this->dispatch('notify', type: $type, message: $message);
+    }
+
+    /* ----------------------------------------------------------------- */
+
+    public function render()
+    {
+        $service = app(ShiftService::class);
+
+        $shifts = $this->scopedQuery()
+            ->with([
+                'register:id,code,name_en,location_id',
+                'register.location:id,name_en',
+                'cashier:id,name_en,name_kh',
+                'client:id,name_en',
+            ])
+            ->when($this->search !== '', function ($q) {
+                $term = '%' . trim($this->search) . '%';
+                $q->where(fn($w) => $w
+                    ->whereHas('register', fn($r) => $r->where('code', 'like', $term)->orWhere('name_en', 'like', $term))
+                    ->orWhereHas('cashier', fn($c) => $c
+                        ->where('name_en', 'like', $term)
+                        ->orWhere('name_kh', 'like', $term)
+                        ->orWhere('username', 'like', $term)));
+            })
+            ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
+            ->when($this->registerFilter !== '', fn($q) => $q->where('cash_register_id', (int) $this->registerFilter))
+            ->when($this->cashierFilter !== '', fn($q) => $q->where('cashier_id', (int) $this->cashierFilter))
+            ->latest('opened_at')
+            ->paginate($this->perPage);
+
+        $base = $this->scopedQuery();
+        $stats = [
+            'total' => (clone $base)->count(),
+            'open' => (clone $base)->where('status', 'open')->count(),
+            'closed' => (clone $base)->where('status', 'closed')->count(),
+            'difference' => round((float) (clone $base)->where('status', 'closed')->sum('difference'), 2),
+        ];
+
+        $myOpenShift = $this->scopedClientId
+            ? CashShift::withoutGlobalScopes()->with('register:id,code,name_en')
+            ->where('cashier_id', Auth::id())->where('status', 'open')->first()
+            : null;
+
+        $closing = null;
+        if ($this->closingId) {
+            $shift = $this->scopedQuery()->with('register:id,code,name_en')->find($this->closingId);
+            $closing = $shift ? [
+                'shift' => $shift,
+                'expected' => round((float) $shift->opening_cash + $service->cashIn($shift->id), 2),
+            ] : null;
+        }
+
+        $detail = null;
+        if ($this->viewingId) {
+            $shift = $this->scopedQuery()
+                ->with(['register:id,code,name_en,location_id', 'register.location:id,name_en', 'cashier:id,name_en,name_kh'])
+                ->find($this->viewingId);
+            $detail = $shift ? ['shift' => $shift, 'summary' => $service->summary($shift)] : null;
+        }
+
+        return view('livewire.admin.sale.shift-list', [
+            'shifts' => $shifts,
+            'stats' => $stats,
+            'myOpenShift' => $myOpenShift,
+            'closing' => $closing,
+            'detail' => $detail,
+            'canClose' => fn(CashShift $shift) => $this->canClose($shift),
+            'hasPin' => filled(Auth::user()?->pos_pin),
+            'currency' => config('app.currency_symbol', '$'),
+        ]);
+    }
+}
