@@ -19,8 +19,9 @@
               focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60
               dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:placeholder:text-slate-500 dark:focus:bg-slate-800';
     $label = 'mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300';
-    $primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white
-                shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60';
+    $primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/25 transition
+                hover:bg-indigo-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500
+                disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none dark:disabled:bg-white/10';
     $soft = 'inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200
              dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15';
     $iconBtn =
@@ -102,62 +103,58 @@
 <div class="space-y-5">
 
     {{-- Header --}}
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <p class="text-sm text-slate-500 dark:text-slate-400">
                 {{ $isPlatform ? __('Review the sales of every client.') : __('Sell, hold and review your invoices.') }}
             </p>
-            @if ($canOperate)
-                <p
-                    class="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold {{ $myShift ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400' }}">
-                    <span
-                        class="h-1.5 w-1.5 rounded-full {{ $myShift ? 'animate-pulse bg-emerald-500' : 'bg-amber-500' }}"></span>
-                    {{ $myShift ? __('Shift open on :register', ['register' => $myShift->register?->name_en ?? '—']) : __('Open a cash shift before selling.') }}
-                </p>
-            @endif
+            <p class="mt-2 text-xs font-medium text-slate-400">
+                {{ $isDefaultDates ? __('Today') : ($from || $to ? trim(($from ?: '…') . ' → ' . ($to ?: '…')) : __('All dates')) }}
+            </p>
+            <p class="text-4xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-white">
+                {{ $money($stats['revenue']) }}</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                {{ trans_choice(':n completed sale|:n completed sales', $stats['completed'], ['n' => $stats['completed']]) }}</p>
         </div>
 
         @if ($canOperate)
-            @if ($myShift)
-                <a href="{{ route('admin.sales.create') }}" wire:navigate class="{{ $primary }}"><i
-                        class="bi bi-plus-lg"></i> {{ __('New sale') }}</a>
-            @else
-                <button type="button" disabled class="{{ $primary }}"><i class="bi bi-plus-lg"></i>
-                    {{ __('New sale') }}</button>
-            @endif
+            <div class="flex flex-col items-stretch gap-2 sm:items-end">
+                @if ($myShift)
+                    <a href="{{ route('admin.sales.create') }}" wire:navigate class="{{ $primary }} !px-5 !py-3"><i
+                            class="bi bi-plus-lg"></i> {{ __('New sale') }}</a>
+                @else
+                    <button type="button" disabled class="{{ $primary }} !px-5 !py-3"><i class="bi bi-plus-lg"></i>
+                        {{ __('New sale') }}</button>
+                @endif
+                <p
+                    class="inline-flex items-center gap-1.5 text-xs font-medium {{ $myShift ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400' }}">
+                    <span
+                        class="h-1.5 w-1.5 rounded-full {{ $myShift ? 'animate-pulse bg-emerald-500' : 'bg-amber-500' }}"></span>
+                    {{ $myShift ? __('Shift open on :register', ['register' => $myShift->register?->name_en ?? '—']) : __('Open a cash shift to start selling.') }}
+                </p>
+            </div>
         @endif
     </div>
 
-    {{-- Summary tiles --}}
-    <div class="grid grid-cols-2 gap-3 lg:grid-cols-5">
+    {{-- Status tabs --}}
+    <div class="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5" role="tablist" aria-label="{{ __('Filter by status') }}">
         @foreach ($tiles as $tile)
-            @php
-                $clickable = $tile['status'] !== null;
-                $ring =
-                    $clickable && $status === $tile['status']
-                        ? 'ring-2 ring-indigo-500'
-                        : 'ring-1 ring-slate-200/70 dark:ring-white/10';
-            @endphp
-            <button type="button"
-                @if ($clickable) wire:click="$set('status', '{{ $tile['status'] }}')" @endif
-                class="flex items-center gap-3 rounded-2xl bg-white p-4 text-left transition dark:bg-slate-900 {{ $ring }} {{ $clickable ? 'hover:shadow-md hover:shadow-slate-900/5' : 'col-span-2 cursor-default lg:col-span-1' }}">
+            @continue($tile['status'] === null)
+            @php $active = $status === $tile['status']; @endphp
+            <button type="button" role="tab" aria-selected="{{ $active ? 'true' : 'false' }}"
+                wire:click="$set('status', '{{ $tile['status'] }}')"
+                class="flex shrink-0 items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium transition {{ $active ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900' : 'bg-white text-slate-600 ring-1 ring-slate-200/80 hover:ring-slate-400 dark:bg-slate-900 dark:text-slate-300 dark:ring-white/10' }}">
+                <i class="bi {{ $tile['icon'] }}"></i>
+                {{ $tile['label'] }}
                 <span
-                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg {{ $tones[$tile['tone']] }}">
-                    <i class="bi {{ $tile['icon'] }}"></i>
-                </span>
-                <span class="min-w-0">
-                    <span
-                        class="block truncate text-2xl font-bold leading-none tracking-tight text-slate-900 dark:text-white">{{ $tile['value'] }}</span>
-                    <span
-                        class="mt-1 block truncate text-xs text-slate-500 dark:text-slate-400">{{ $tile['label'] }}</span>
-                </span>
+                    class="rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums {{ $active ? 'bg-white/20 dark:bg-slate-900/10' : $tones[$tile['tone']] }}">{{ $tile['value'] }}</span>
             </button>
         @endforeach
     </div>
 
     {{-- Table card --}}
     <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-        <div class="space-y-3 border-b border-slate-100 p-4 dark:border-white/10">
+        <div class="space-y-3 p-4">
             <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
                 <div class="relative flex-1">
                     <i
@@ -202,12 +199,12 @@
                 <div class="inline-flex self-start rounded-xl bg-slate-100 p-1 dark:bg-white/10">
                     @foreach ([['today', __('Today'), $isDefaultDates], ['allDates', __('All dates'), $from === '' && $to === '']] as [$action, $text, $active])
                         <button type="button" wire:click="{{ $action }}"
-                            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $active ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">{{ $text }}</button>
+                            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $active ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'text-slate-500 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">{{ $text }}</button>
                     @endforeach
                 </div>
                 @if ($hasFilters)
                     <button type="button" wire:click="resetFilters"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 sm:ml-auto">
+                        class="inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10 sm:ml-auto">
                         <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
                     </button>
                 @endif
@@ -219,55 +216,53 @@
             class="h-0.5 w-full animate-pulse bg-indigo-500"></div>
 
         @if ($sales->isEmpty())
-            <div class="flex flex-col items-center justify-center px-6 py-16 text-center">
+            <div class="flex flex-col items-center justify-center border-t border-slate-100 px-6 py-16 text-center dark:border-white/10">
                 <span
                     class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl text-slate-400 dark:bg-white/10">
                     <i class="bi bi-receipt"></i>
                 </span>
                 <p class="mt-4 text-sm font-semibold text-slate-900 dark:text-white">{{ __('No sales found') }}</p>
-                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                    {{ $hasFilters ? __('Try changing your search or filters.') : __('Sales made today will appear here.') }}
+                <p class="mt-1 max-w-xs text-sm text-slate-500 dark:text-slate-400">
+                    {{ $hasFilters ? __('Try a different search, or clear the filters.') : __('Sales you make today will show up here.') }}
                 </p>
                 @if ($hasFilters)
                     <button type="button" wire:click="resetFilters" class="{{ $soft }} mt-5">
                         <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
                     </button>
+                @elseif ($canOperate && $myShift)
+                    <a href="{{ route('admin.sales.create') }}" wire:navigate class="{{ $primary }} mt-5"><i
+                            class="bi bi-plus-lg"></i> {{ __('Make the first sale') }}</a>
                 @endif
             </div>
         @else
             {{-- Desktop table --}}
-            <div class="hidden overflow-x-auto md:block">
+            <div class="hidden overflow-x-auto border-t border-slate-100 dark:border-white/10 md:block">
                 <table class="w-full text-left text-sm">
                     <thead>
-                        <tr
-                            class="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:bg-white/[0.03] dark:text-slate-400">
-                            <th class="py-3 pl-5 pr-3 font-semibold">{{ __('Invoice') }}</th>
-                            <th class="px-3 py-3 font-semibold">{{ __('Items') }}</th>
-                            <th class="px-3 py-3 font-semibold">{{ __('Customer') }}</th>
-                            <th class="px-3 py-3 font-semibold">{{ __('Cashier') }}</th>
-                            <th class="px-3 py-3 text-right font-semibold">{{ __('Total') }}</th>
-                            <th class="px-3 py-3 font-semibold">{{ __('Payment') }}</th>
-                            <th class="px-3 py-3 font-semibold">{{ __('Status') }}</th>
-                            <th class="py-3 pl-3 pr-5 text-right font-semibold">{{ __('Actions') }}</th>
+                        <tr class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                            <th class="py-3 pl-5 pr-3 font-medium">{{ __('Invoice') }}</th>
+                            <th class="px-3 py-3 font-medium">{{ __('Items') }}</th>
+                            <th class="px-3 py-3 font-medium">{{ __('Customer') }}</th>
+                            <th class="px-3 py-3 font-medium">{{ __('Cashier') }}</th>
+                            <th class="px-3 py-3 text-right font-medium">{{ __('Total') }}</th>
+                            <th class="px-3 py-3 font-medium">{{ __('Payment') }}</th>
+                            <th class="px-3 py-3 font-medium">{{ __('Status') }}</th>
+                            <th class="py-3 pl-3 pr-5 text-right font-medium"><span class="sr-only">{{ __('Actions') }}</span></th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 dark:divide-white/5">
+                    <tbody class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/10">
                         @foreach ($sales as $sale)
                             @php
                                 $sm = $statusMeta[$sale->status] ?? [$sale->status, $chip, 'bg-slate-400'];
-                                $pm =
-                                    $sale->status === 'hold'
-                                        ? null
-                                        : $payMeta[$sale->payment_status] ?? $payMeta['unpaid'];
+                                $pm = $sale->status === 'hold' ? null : $payMeta[$sale->payment_status] ?? $payMeta['unpaid'];
                                 $who = $cashierNames[$sale->created_by] ?? null;
                             @endphp
                             <tr wire:key="sale-{{ $sale->id }}"
-                                class="transition hover:bg-indigo-50/40 dark:hover:bg-white/[0.06]">
+                                class="group transition hover:bg-slate-50 dark:hover:bg-white/[0.04]">
                                 <td class="py-3.5 pl-5 pr-3">
-                                    <p class="font-mono text-sm font-semibold text-slate-900 dark:text-white">
-                                        {{ $sale->invoice_no }}</p>
-                                    <p class="text-xs text-slate-400">{{ $dt($sale->sold_at)?->format('d M Y, H:i') }}
-                                    </p>
+                                    <a href="{{ route('admin.sales.show', $sale->id) }}" wire:navigate
+                                        class="font-mono text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-white dark:hover:text-indigo-300">{{ $sale->invoice_no }}</a>
+                                    <p class="text-xs text-slate-400">{{ $dt($sale->sold_at)?->format('d M Y, H:i') }}</p>
                                 </td>
                                 <td class="px-3 py-3.5">
                                     <div class="flex items-center">
@@ -284,8 +279,7 @@
                                             @endforeach
                                         </div>
                                         @if ($sale->items->count() > 3)
-                                            <span
-                                                class="ml-2 text-xs font-semibold text-slate-400">+{{ $sale->items->count() - 3 }}</span>
+                                            <span class="ml-2 text-xs font-semibold text-slate-400">+{{ $sale->items->count() - 3 }}</span>
                                         @endif
                                     </div>
                                 </td>
@@ -294,42 +288,45 @@
                                 <td class="px-3 py-3.5">
                                     <div class="flex items-center gap-2.5">
                                         <span
-                                            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-bold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">{{ $initials($who) }}</span>
-                                        <span
-                                            class="truncate text-slate-700 dark:text-slate-200">{{ $who ?? '—' }}</span>
+                                            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500 dark:bg-white/10 dark:text-slate-300">{{ $initials($who) }}</span>
+                                        <span class="truncate text-slate-600 dark:text-slate-300">{{ $who ?? '—' }}</span>
                                     </div>
                                 </td>
-                                <td
-                                    class="px-3 py-3.5 text-right font-semibold tabular-nums text-slate-900 dark:text-white">
-                                    {{ $money($sale->total, $sale->currency) }}</td>
+                                <td class="px-3 py-3.5 text-right font-semibold tabular-nums text-slate-900 dark:text-white">
+                                    {{ $money($sale->total, $sale->currency) }}
+                                    @if ($sale->discount_amount > 0)
+                                        <span class="block text-[11px] font-medium text-emerald-600 dark:text-emerald-400">−{{ $money($sale->discount_amount, $sale->currency) }}</span>
+                                    @endif
+                                </td>
                                 <td class="px-3 py-3.5">
                                     @if ($pm)
-                                        <span
-                                            class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $pm[1] }}">{{ $pm[0] }}</span>
+                                        <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold {{ $pm[1] }}">{{ $pm[0] }}</span>
                                     @else
                                         <span class="text-slate-400">—</span>
                                     @endif
                                 </td>
                                 <td class="px-3 py-3.5">
-                                    <span
-                                        class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold {{ $sm[1] }}">
-                                        <span
-                                            class="h-1.5 w-1.5 rounded-full {{ $sm[2] }}"></span>{{ $sm[0] }}
+                                    <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold {{ $sm[1] }}">
+                                        <span class="h-1.5 w-1.5 rounded-full {{ $sm[2] }}"></span>{{ $sm[0] }}
                                     </span>
                                 </td>
                                 <td class="py-3.5 pl-3 pr-5">
                                     <div class="flex justify-end gap-1">
-                                        <a href="{{ route('admin.sales.show', $sale->id) }}" wire:navigate
-                                            aria-label="{{ __('View') }}" title="{{ __('View') }}"
-                                            class="{{ $iconBtn }}"><i class="bi bi-eye"></i></a>
                                         @if ($sale->status === 'hold' && $canOperate)
+                                            <a href="{{ route('admin.sales.show', $sale->id) }}" wire:navigate
+                                                class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"><i
+                                                    class="bi bi-credit-card"></i> {{ __('Take payment') }}</a>
                                             <a href="{{ route('admin.sales.edit', $sale->id) }}" wire:navigate
                                                 aria-label="{{ __('Edit') }}" title="{{ __('Edit') }}"
                                                 class="{{ $iconBtn }}"><i class="bi bi-pencil"></i></a>
                                             <button type="button" wire:click="delete('{{ $sale->id }}')"
                                                 wire:confirm="{{ __('Delete this held sale?') }}"
                                                 aria-label="{{ __('Delete') }}" title="{{ __('Delete') }}"
-                                                class="{{ $iconBtn }}"><i class="bi bi-trash"></i></button>
+                                                class="{{ $iconBtn }} hover:!text-rose-500"><i class="bi bi-trash"></i></button>
+                                        @else
+                                            <a href="{{ route('admin.sales.show', $sale->id) }}" wire:navigate
+                                                aria-label="{{ __('View') }}" title="{{ __('View') }}"
+                                                class="{{ $iconBtn }}"><i class="bi bi-eye"></i></a>
                                         @endif
                                     </div>
                                 </td>
@@ -340,32 +337,36 @@
             </div>
 
             {{-- Mobile cards --}}
-            <div class="divide-y divide-slate-100 dark:divide-white/5 md:hidden">
+            <div class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/10 md:hidden">
                 @foreach ($sales as $sale)
-                    @php $sm = $statusMeta[$sale->status] ?? [$sale->status, $chip, 'bg-slate-400']; @endphp
+                    @php
+                        $sm = $statusMeta[$sale->status] ?? [$sale->status, $chip, 'bg-slate-400'];
+                        $first = $sale->items->first();
+                    @endphp
                     <a href="{{ route('admin.sales.show', $sale->id) }}" wire:navigate
-                        wire:key="sale-m-{{ $sale->id }}" class="block w-full space-y-2 p-4 text-left">
-                        <div class="flex items-center justify-between gap-3">
-                            <span
-                                class="font-mono text-sm font-semibold text-slate-900 dark:text-white">{{ $sale->invoice_no }}</span>
-                            <span
-                                class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold {{ $sm[1] }}">
-                                <span class="h-1.5 w-1.5 rounded-full {{ $sm[2] }}"></span>{{ $sm[0] }}
-                            </span>
-                        </div>
-                        <div class="flex items-center justify-between gap-3">
-                            <span
-                                class="truncate text-xs text-slate-500 dark:text-slate-400">{{ $sale->customer?->name_en ?? __('Walk-in') }}
-                                · {{ $dt($sale->sold_at)?->format('d M, H:i') }}</span>
-                            <b
-                                class="tabular-nums text-slate-900 dark:text-white">{{ $money($sale->total, $sale->currency) }}</b>
+                        wire:key="sale-m-{{ $sale->id }}" class="flex items-center gap-3 p-4 active:bg-slate-50 dark:active:bg-white/5">
+                        @if ($first && ($images[$first->variant_id] ?? null))
+                            <img src="{{ $images[$first->variant_id] }}" alt="" class="h-12 w-12 shrink-0 rounded-xl object-cover">
+                        @else
+                            <span class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-xs font-bold text-slate-400 dark:bg-white/10">{{ $initials($first?->product_name_en) }}</span>
+                        @endif
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">{{ $sale->invoice_no }}</span>
+                                <b class="shrink-0 tabular-nums text-slate-900 dark:text-white">{{ $money($sale->total, $sale->currency) }}</b>
+                            </div>
+                            <div class="mt-1 flex items-center justify-between gap-2">
+                                <span class="truncate text-xs text-slate-500 dark:text-slate-400">{{ $sale->customer?->name_en ?? __('Walk-in') }} · {{ $dt($sale->sold_at)?->format('d M, H:i') }}</span>
+                                <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold {{ $sm[1] }}">
+                                    <span class="h-1.5 w-1.5 rounded-full {{ $sm[2] }}"></span>{{ $sm[0] }}
+                                </span>
+                            </div>
                         </div>
                     </a>
                 @endforeach
             </div>
 
-            <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
+            <div class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
                 <p class="text-xs text-slate-500 dark:text-slate-400">
                     {{ __('Showing :from–:to of :total', ['from' => $sales->firstItem(), 'to' => $sales->lastItem(), 'total' => $sales->total()]) }}
                 </p>

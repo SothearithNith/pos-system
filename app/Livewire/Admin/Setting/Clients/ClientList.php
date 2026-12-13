@@ -2,10 +2,14 @@
 
 namespace App\Livewire\Admin\Setting\Clients;
 
+use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Models\Client;
+use App\Models\PaymentMethod;
 use App\Services\ImageUploadService;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -47,7 +51,16 @@ class ClientList extends Component
     public $logo = null;
     public ?string $existingLogo = null;
 
+    /** Payment methods of the client (columns of payment_methods that the form edits). */
+    public array $methods = [];
+
     public ?int $confirmingDeleteId = null;
+
+    /** Every new client starts with these (unless shared methods already exist), so sales can be completed. */
+    private const DEFAULT_METHODS = [
+        ['code' => 'CASH', 'name_en' => 'Cash', 'type' => 'cash', 'is_cash' => true, 'is_default' => true],
+        ['code' => 'KHQR', 'name_en' => 'KHQR', 'type' => 'qr', 'is_cash' => false, 'is_default' => false],
+    ];
 
     /* ---------------------------------------------------------------
      | Permissions (mirrors the API controller)
@@ -97,7 +110,147 @@ class ClientList extends Component
             $rules = collect($rules)->except(self::PLATFORM_ONLY_FIELDS)->all();
         }
 
+        // payment methods: a client needs at least one of its own unless shared methods already cover it
+        $rules['methods'] = ['array', Rule::when(! $this->hasSharedMethods(), ['required', 'min:1'])];
+        $rules['methods.*.name_en'] = ['required', 'string', 'max:255', 'distinct:ignore_case'];
+        $rules['methods.*.type'] = ['required', 'string', Rule::in(PayMethodList::TYPES)];
+        $rules['methods.*.is_cash'] = ['boolean'];
+        $rules['methods.*.is_default'] = ['boolean'];
+
         return $rules;
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'methods.required' => __('Add at least one payment method, or sales cannot be completed.'),
+            'methods.min' => __('Add at least one payment method, or sales cannot be completed.'),
+            'methods.*.name_en.required' => __('Each payment method needs a name.'),
+            'methods.*.name_en.distinct' => __('Payment method names must be different.'),
+        ];
+    }
+
+    /* ---------------------------------------------------------------
+     | Payment methods (form rows)
+     * ------------------------------------------------------------- */
+
+    /** Methods with no owner are available to every client (see Settings > Payment methods). */
+    #[Computed]
+    public function sharedMethods(): bool
+    {
+        return $this->hasSharedMethods();
+    }
+
+    private function hasSharedMethods(): bool
+    {
+        return PaymentMethod::withoutGlobalScopes()->whereNull('client_id')->where('is_active', true)->exists();
+    }
+
+    public function addMethod(): void
+    {
+        $this->methods[] = [
+            'id' => null,
+            'code' => null,
+            'name_en' => '',
+            'type' => 'other',
+            'is_cash' => false,
+            'is_default' => $this->methods === [],
+            'is_active' => true,
+        ];
+    }
+
+    public function removeMethod(int $index): void
+    {
+        $wasDefault = ! empty($this->methods[$index]['is_default']);
+
+        unset($this->methods[$index]);
+        $this->methods = array_values($this->methods);
+
+        if ($wasDefault && $this->methods) {
+            $this->methods[0]['is_default'] = true;
+        }
+
+        $this->resetValidation('methods');
+    }
+
+    public function setDefaultMethod(int $index): void
+    {
+        foreach ($this->methods as $i => $_) {
+            $this->methods[$i]['is_default'] = $i === $index;
+        }
+    }
+
+    /** Picking the "cash" type ticks the cash flag, like the payment methods screen. */
+    public function updatedMethods($value, $key): void
+    {
+        [$i, $field] = array_pad(explode('.', (string) $key, 2), 2, null);
+
+        if ($field === 'type' && isset($this->methods[$i])) {
+            $this->methods[$i]['is_cash'] = $value === 'cash';
+        }
+    }
+
+    private function uniqueCode(?string $wanted, string $name, array $taken): string
+    {
+        $base = strtoupper(preg_replace('/[^A-Z0-9]/i', '', Str::ascii($wanted ?: $name)));
+        $base = substr($base !== '' ? $base : 'PM', 0, 24);
+
+        $code = $base;
+        for ($n = 2; in_array($code, $taken, true); $n++) {
+            $code = $base . $n;
+        }
+
+        return $code;
+    }
+
+    /** Make the payment_methods rows of this client match the form. Returns names that could not be deleted. */
+    private function syncMethods(Client $client): ?string
+    {
+        $existing = PaymentMethod::withoutGlobalScopes()->where('client_id', $client->id)->get()->keyBy('id');
+        $taken = $existing->pluck('code')->map(fn($c) => strtoupper((string) $c))->all();
+
+        $rows = array_values($this->methods);
+        $default = collect($rows)->search(fn($r) => ! empty($r['is_default']));
+        $default = $default === false ? 0 : $default;
+
+        // one default per owner: clear first, then set it on the chosen row
+        PaymentMethod::withoutGlobalScopes()->where('client_id', $client->id)->update(['is_default' => false]);
+
+        $keep = [];
+
+        foreach ($rows as $i => $row) {
+            $m = ! empty($row['id']) ? $existing->get($row['id']) : null;
+
+            if (! $m) {
+                $m = new PaymentMethod();
+                $m->client_id = $client->id;
+                $m->code = $this->uniqueCode($row['code'] ?? null, $row['name_en'], $taken);
+                $m->is_active = true;
+                $taken[] = $m->code;
+            }
+
+            $m->name_en = trim($row['name_en']);
+            $m->type = $row['type'];
+            $m->is_cash = (bool) ($row['is_cash'] ?? false);
+            $m->is_default = $i === $default;
+            $m->sort_order = $i + 1;
+            $m->save();
+
+            $keep[] = $m->id;
+        }
+
+        $blocked = [];
+
+        foreach ($existing->except($keep) as $m) {
+            try {
+                // savepoint: a failed delete (method already used) must not abort the whole save
+                DB::transaction(fn() => $m->delete());
+            } catch (QueryException) {
+                $blocked[] = $m->name_en;
+            }
+        }
+
+        return $blocked ? implode(', ', $blocked) : null;
     }
 
     /* ---------------------------------------------------------------
@@ -125,6 +278,9 @@ class ClientList extends Component
     {
         $this->authorizePlatform();
         $this->resetForm();
+        $this->methods = $this->hasSharedMethods()
+            ? []
+            : array_map(fn($m) => ['id' => null, 'is_active' => true] + $m, self::DEFAULT_METHODS);
         $this->showForm = true;
     }
 
@@ -143,6 +299,18 @@ class ClientList extends Component
         $this->expired_at = $client->expired_at ? \Carbon\Carbon::parse($client->expired_at)->format('Y-m-d') : '';
         $this->is_active = (bool) $client->is_active;
         $this->existingLogo = $client->logo ? Storage::disk('r2')->url($client->logo) : null;
+        $this->methods = PaymentMethod::withoutGlobalScopes()->where('client_id', $client->id)
+            ->orderBy('sort_order')->orderBy('id')->get()
+            ->map(fn($m) => [
+                'id' => $m->id,
+                'code' => (string) $m->code,
+                'name_en' => (string) $m->name_en,
+                'type' => (string) ($m->type ?: 'other'),
+                'is_cash' => (bool) $m->is_cash,
+                'is_default' => (bool) $m->is_default,
+                'is_active' => (bool) $m->is_active,
+            ])
+            ->all();
         $this->showForm = true;
     }
 
@@ -161,11 +329,14 @@ class ClientList extends Component
     {
         $this->editingId ? $this->authorizeUpdate() : $this->authorizePlatform();
 
+        // ignore rows left blank, then validate what is left
+        $this->methods = array_values(array_filter($this->methods, fn($m) => trim($m['name_en'] ?? '') !== ''));
+
         $validated = $this->validate();
 
         // Livewire does not run ConvertEmptyStringsToNull, so do it here.
         $data = collect($validated)
-            ->except('logo')
+            ->except(['logo', 'methods'])
             ->map(fn($v) => $v === '' ? null : $v)
             ->all();
 
@@ -173,14 +344,23 @@ class ClientList extends Component
             $data['logo'] = $imageService->upload($this->logo, 'clients/logos');
         }
 
+        $blocked = null;
+
         if ($this->editingId) {
-            $this->findAuthorized($this->editingId)->update($data);
+            DB::transaction(function () use ($data, &$blocked) {
+                $client = $this->findAuthorized($this->editingId);
+                $client->update($data);
+                $blocked = $this->syncMethods($client);
+            });
             $message = __('Client updated successfully.');
         } else {
             $data['created_by'] = auth()->id();
 
             DB::transaction(function () use ($data) {
                 $client = Client::create($data);
+
+                // Payment methods chosen in the form (Cash + Bank / QR by default)
+                $this->syncMethods($client);
 
                 // Default branch for every new client
                 $branch = $client->branches()->create([
@@ -212,6 +392,10 @@ class ClientList extends Component
 
         $this->closeForm();
         $this->dispatch('notify', type: 'success', message: $message);
+
+        if ($blocked) {
+            $this->dispatch('notify', type: 'error', message: __('Kept because they already have payments: :names.', ['names' => $blocked]));
+        }
     }
 
     private function authorizeUpdate(): void
@@ -259,6 +443,7 @@ class ClientList extends Component
             'expired_at',
             'logo',
             'existingLogo',
+            'methods',
         ]);
         $this->base_currency = 'USD';
         $this->is_active = true;

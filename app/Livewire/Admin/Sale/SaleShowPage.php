@@ -24,7 +24,17 @@ class SaleShowPage extends Component
 
     public function mount($sale): void
     {
-        $this->saleId = $this->findSale($sale)->getKey();
+        $sale = $this->findSale($sale);
+        $this->saleId = $sale->getKey();
+
+        // a held sale opens with one payment line ready (cash if available) so Complete sale is clickable
+        if ($this->scopedClientId && $sale->status === 'hold' && (float) $sale->total > 0) {
+            $default = $this->defaultMethod();
+
+            if ($default) {
+                $this->pay($default->id, (float) $sale->total);
+            }
+        }
     }
 
     public function checkout(SaleService $service): void
@@ -69,7 +79,7 @@ class SaleShowPage extends Component
 
         $sale->delete();
         $this->flashToast(__('Held sale deleted.'));
-        $this->redirectRoute('admin.sales.index', navigate: true);
+        $this->redirectRoute('admin.sales', navigate: true);
     }
 
     public function render()

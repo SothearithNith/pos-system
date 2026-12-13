@@ -79,14 +79,18 @@ class SaleService
         $lines = $this->buildLines($locationId, $data['items']);
         $subtotal = round(collect($lines)->sum('line_total'), 2);
 
-        [, $source,,, $amount] = $this->orderDiscount($data, $customer, $subtotal);
+        [, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal);
 
         return [
             'lines' => collect($lines)->keyBy('variant_id')->all(),
             'subtotal' => $subtotal,
             'source' => $source,
+            'discount_type' => $type,
+            'discount_value' => $value,
             'discount' => $amount,
             'total' => round($subtotal - $amount, 2),
+            // what the customer's own record / group would give (shown even when a coupon or manual discount wins)
+            'customer_discount' => $this->customerDiscount($customer),
         ];
     }
 
@@ -369,20 +373,46 @@ class SaleService
             return [null, 'manual', $t, $v, $this->off($t, $v, $subtotal)];
         }
 
-        if ($customer) {
-            if ($customer->discount_type && (float) $customer->discount_value > 0) {
-                $v = (float) $customer->discount_value;
-                return [null, 'customer', $customer->discount_type, $v, $this->off($customer->discount_type, $v, $subtotal)];
-            }
-
-            $g = $customer->group;
-            if ($g && $g->is_active && $g->discount_type && (float) $g->discount_value > 0) {
-                $v = (float) $g->discount_value;
-                return [null, 'group', $g->discount_type, $v, $this->off($g->discount_type, $v, $subtotal)];
-            }
+        if ($cd = $this->customerDiscount($customer)) {
+            return [null, $cd['source'], $cd['type'], $cd['value'], $this->off($cd['type'], $cd['value'], $subtotal)];
         }
 
         return [null, null, null, 0, 0.0];
+    }
+
+    /**
+     * Discount a customer gets from the tables: their own discount (customers) first,
+     * then the discount of their active group (customer_groups).
+     *
+     * @return array{source:string,type:string,value:float,name:?string}|null
+     */
+    public function customerDiscount(?Customer $customer): ?array
+    {
+        if (! $customer) {
+            return null;
+        }
+
+        if ($customer->discount_type && (float) $customer->discount_value > 0) {
+            return [
+                'source' => 'customer',
+                'type' => $customer->discount_type,
+                'value' => (float) $customer->discount_value,
+                'name' => $customer->name_en,
+            ];
+        }
+
+        $g = $customer->relationLoaded('group') ? $customer->group : $customer->group()->first();
+
+        if ($g && $g->is_active && $g->discount_type && (float) $g->discount_value > 0) {
+            return [
+                'source' => 'group',
+                'type' => $g->discount_type,
+                'value' => (float) $g->discount_value,
+                'name' => $g->name_en,
+            ];
+        }
+
+        return null;
     }
 
     private function off(?string $type, float $value, float $base): float

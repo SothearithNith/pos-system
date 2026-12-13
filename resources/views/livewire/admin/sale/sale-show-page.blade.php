@@ -199,10 +199,14 @@
             @if ($canOperate && $sale->status === 'hold')
                 <div class="{{ $card }} space-y-4 p-5">
                     <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ __('Take payment') }}</h2>
-                    @include('livewire.admin.sale.partials.payment-rows')
+                    @include('livewire.admin.sale.partials.payment-rows', ['compact' => true])
                     <button type="button" wire:click="checkout" wire:loading.attr="disabled"
-                        @disabled(!$payments && $sale->total > 0)
+                        @disabled($sale->total > 0 && $summary['paid'] <= 0)
                         class="{{ $primary }} w-full">{{ __('Complete sale') }}</button>
+                    @if ($sale->total > 0 && $summary['paid'] <= 0)
+                        <p class="text-center text-xs font-medium text-amber-600 dark:text-amber-400">
+                            {{ $payments ? __('Enter the amount received.') : __('Choose a payment method.') }}</p>
+                    @endif
                 </div>
             @endif
 
