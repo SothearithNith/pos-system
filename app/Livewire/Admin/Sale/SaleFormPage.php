@@ -13,6 +13,7 @@ use App\Services\SaleService;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -185,6 +186,14 @@ class SaleFormPage extends Component
         $this->resetValidation();
     }
 
+    /** Step 1: ask */
+    public function askClear(): void
+    {
+        $this->confirm('sale-form-clear', __('Remove all items?'), __('The order will be emptied.'), [], true);
+    }
+
+    /** Step 2: runs only after the user confirms */
+    #[On('sale-form-clear')]
     public function clearCart(): void
     {
         $this->reset('items', 'payments', 'coupon_code', 'discount', 'note');
@@ -226,7 +235,7 @@ class SaleFormPage extends Component
         $this->prefillPayment($quote['total']);
     }
 
-    /** Enter the payment step with one line ready (cash if there is any) so Complete works right away. */
+    /** Enter the payment step with one line ready (default method) so Complete works right away. */
     private function prefillPayment(float $total): void
     {
         if ($this->payments) {
@@ -401,9 +410,9 @@ class SaleFormPage extends Component
             ->with(['variants' => $active])
             ->when($this->categoryId, fn($q) => $q->where('category_id', $this->categoryId))
             ->when(trim($this->productSearch) !== '', fn($q) => $q->where(fn($w) => $w
-                ->where('name_en', 'like', $term)
-                ->orWhere('name_kh', 'like', $term)
-                ->orWhereHas('variants', fn($v) => $v->where('sku', 'like', $term)->orWhere('barcode', 'like', $term))))
+                ->where('name_en', 'ilike', $term)
+                ->orWhere('name_kh', 'ilike', $term)
+                ->orWhereHas('variants', fn($v) => $v->where('sku', 'ilike', $term)->orWhere('barcode', 'ilike', $term))))
             ->orderBy('name_en')
             ->limit($this->limit + 1)
             ->get();
@@ -454,6 +463,8 @@ class SaleFormPage extends Component
             default => null,
         };
 
+        $customerLike = "%{$this->customerSearch}%";
+
         return view('livewire.admin.sale.sale-form-page', [
             'blocker' => $blocker,
             'canSubmit' => $blocker === null,
@@ -469,9 +480,9 @@ class SaleFormPage extends Component
             'customerResults' => mb_strlen($this->customerSearch) >= 2
                 ? $this->customerQuery()
                 ->where(fn($q) => $q
-                    ->where('name_en', 'like', "%{$this->customerSearch}%")
-                    ->orWhere('phone', 'like', "%{$this->customerSearch}%")
-                    ->orWhere('code', 'like', "%{$this->customerSearch}%"))
+                    ->where('name_en', 'ilike', $customerLike)
+                    ->orWhere('phone', 'ilike', $customerLike)
+                    ->orWhere('code', 'ilike', $customerLike))
                 ->limit(6)->get()
                 : collect(),
         ]);

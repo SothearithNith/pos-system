@@ -13,6 +13,7 @@ use Livewire\Attributes\Computed;
 /** Shared by the list, sell and detail pages */
 trait InteractsWithSales
 {
+    use WithAlerts;
     public string $symbol = '$';
 
     public array $payments = [];
@@ -90,10 +91,9 @@ trait InteractsWithSales
         $this->dispatch('notify', type: $type, message: $message);
     }
 
-    /** for a message that must survive a page change */
     protected function flashToast(string $message, string $type = 'success'): void
     {
-        session()->flash('toast', ['type' => $type, 'message' => $message]);
+        session()->flash($type, $message);
     }
 
     protected function attempt(callable $action): mixed
@@ -101,7 +101,7 @@ trait InteractsWithSales
         try {
             return $action();
         } catch (StockException $e) {
-            $this->toast($e->getMessage(), 'error');
+            $this->toast('error', $e->getMessage());
 
             return null;
         }

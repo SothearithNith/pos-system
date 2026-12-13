@@ -482,5 +482,17 @@
     "Clear order": "បោះបង់ការទិញ",
     "No order discount": "គ្មានការបញ្ចុះតម្លៃ",
     "Fixed": "ជាក់លាក់",
-    "Add customer:name, phone, or code": "បន្ថែមអតិថិជន៖ ឈ្មោះ ទូរស័ព្ទ ឬលេខកូដ"
+    "Add customer:name, phone, or code": "បន្ថែមអតិថិជន៖ ឈ្មោះ ទូរស័ព្ទ ឬលេខកូដ",
+    "Take payment": "ទទួលការទូទាត់",
+    "Pay with": "បង់ប្រាក់ដោយ",
+    "Walk-in": "ដើរចូល",
+    "Paid in full": "បង់ប្រាក់ពេញចំនួន",
+    "Complete sale": "បញ្ចប់ការលក់",
+    "Amount received": "ចំនួនទឹកប្រាក់ដែលទទួល",
+    "Other currency": "រូបិយប័ណ្ណផ្សេងទៀត",
+    "Completing now records a partial payment; the rest stays unpaid.": "ការបញ្ចប់នៅពេលនេះនឹងកត់ត្រាការទូទាត់មួយផ្នែក ចំណែកចំនួនដែលនៅសល់គឺនៅមិនទាន់បានទូទាត់នៅឡើយ។",
+    "Exact": "ពិតប្រាកដ",
+    "Still to pay": "នៅសល់ត្រូវបង់",
+    "Void this sale": "លុបចោលការលក់នេះ",
+    "Confirm void": "បញ្ជាក់ការលុបចោល"
 }

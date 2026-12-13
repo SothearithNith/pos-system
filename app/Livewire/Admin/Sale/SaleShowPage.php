@@ -9,6 +9,7 @@ use App\Support\Rules;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -16,7 +17,7 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class SaleShowPage extends Component
 {
-    use InteractsWithSales;
+    use InteractsWithSales; // includes WithAlerts: toast(), alert(), confirm()
 
     #[Locked] public $saleId;
 
@@ -27,7 +28,7 @@ class SaleShowPage extends Component
         $sale = $this->findSale($sale);
         $this->saleId = $sale->getKey();
 
-        // a held sale opens with one payment line ready (cash if available) so Complete sale is clickable
+        // a held sale opens with one payment line ready (default method) so Complete sale is clickable
         if ($this->scopedClientId && $sale->status === 'hold' && (float) $sale->total > 0) {
             $default = $this->defaultMethod();
 
@@ -49,10 +50,25 @@ class SaleShowPage extends Component
 
         if ($this->attempt(fn() => $service->checkout($sale, auth()->user(), $data['payments'] ?? []))) {
             $this->reset('payments');
-            $this->toast(__('Sale :no completed.', ['no' => $sale->invoice_no]));
+            $this->toast('success', __('Sale :no completed.', ['no' => $sale->invoice_no]));
         }
     }
 
+    /* ---------------------------------------------------------------
+     | Void: ask first, then do it
+     * ------------------------------------------------------------- */
+
+    /** Step 1: check the reason, then ask */
+    public function askVoid(): void
+    {
+        $this->guardOperator();
+        $this->validate(['reason' => ['required', 'string', 'max:255']]);
+
+        $this->confirm('sale-show-void', __('Void this sale?'), __('Stock will be returned.'));
+    }
+
+    /** Step 2: runs only after the user confirms */
+    #[On('sale-show-void')]
     public function voidSale(SaleService $service): void
     {
         $this->guardOperator();
@@ -62,17 +78,38 @@ class SaleShowPage extends Component
 
         if ($this->attempt(fn() => $service->void($sale, auth()->user(), $this->reason))) {
             $this->reset('reason');
-            $this->toast(__('Sale :no voided.', ['no' => $sale->invoice_no]));
+            $this->toast('success', __('Sale :no voided.', ['no' => $sale->invoice_no]));
         }
     }
 
+    /* ---------------------------------------------------------------
+     | Delete a held sale: ask first, then do it
+     * ------------------------------------------------------------- */
+
+    /** Step 1: ask */
+    public function askDelete(): void
+    {
+        $this->guardOperator();
+        $sale = $this->findSale($this->saleId);
+
+        if ($sale->status !== 'hold') {
+            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
+
+            return;
+        }
+
+        $this->confirm('sale-show-delete', __('Delete this held sale?'), $sale->invoice_no, [], true);
+    }
+
+    /** Step 2: runs only after the user confirms */
+    #[On('sale-show-delete')]
     public function delete(): void
     {
         $this->guardOperator();
         $sale = $this->findSale($this->saleId);
 
         if ($sale->status !== 'hold') {
-            $this->toast(__('Only held sales can be deleted. Void completed sales instead.'), 'error');
+            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
 
             return;
         }
