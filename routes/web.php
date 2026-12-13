@@ -23,6 +23,8 @@ use App\Livewire\Admin\Purchase\PurchaseForm;
 use App\Livewire\Admin\Purchase\PurchaseList;
 use App\Livewire\Admin\Purchase\SupplierList;
 use App\Livewire\Admin\Sale\CashList;
+use App\Livewire\Admin\Sale\SaleFormPage;
+use App\Livewire\Admin\Sale\SaleShowPage;
 use App\Livewire\Admin\Sale\SalesPage;
 use App\Livewire\Admin\Sale\ShiftList;
 use App\Livewire\Admin\Setting\Branch\BranchList;
@@ -63,10 +65,12 @@ Route::middleware(['auth'])
             ->middleware('permission:dashboard.view')
             ->name('dashboard');
 
-        // ---------- Sales & Cash ----------
-        Route::get('/sales', SalesPage::class)
-            ->middleware('permission:sales.view')
-            ->name('sales');
+        Route::middleware('permission:sales.view')->group(function () {
+            Route::get('/sales', SalesPage::class)->name('sales.index');
+            Route::get('/sales/create', SaleFormPage::class)->name('sales.create');
+            Route::get('/sales/{sale}', SaleShowPage::class)->name('sales.show');
+            Route::get('/sales/{sale}/edit', SaleFormPage::class)->name('sales.edit');
+        });
 
         Route::get('/shifts', ShiftList::class)
             ->middleware('permission:shifts.view')
