@@ -25,7 +25,7 @@
     {{-- Top bar --}}
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-            <a href="{{ route('admin.sales.index') }}" wire:navigate aria-label="{{ __('Back to sales') }}"
+            <a href="{{ route('admin.sales') }}" wire:navigate aria-label="{{ __('Back to sales') }}"
                 class="flex h-10 w-10 items-center justify-center {{ $card }} text-slate-500 hover:text-indigo-600"><i
                     class="bi bi-arrow-left"></i></a>
             <div>
@@ -62,7 +62,7 @@
                                 {{ $money($total, $code) }}</p>
                         </div>
                     </div>
-                    @include('livewire.admin.sale.partials.payment')
+                    @include('livewire.admin.sale.partials.payment-rows')
                 </div>
             @elseif ($catalog['product'])
                 @php $product = $catalog['product']; @endphp
