@@ -461,5 +461,7 @@
     "Register is active": "ការចុះឈ្មោះកំពុងដំណើរការ",
     "Create register": "បង្កើតបញ្ជីឈ្មោះ",
     "Search by code, name or location…": "ស្វែងរកតាមលេខកូដ ឈ្មោះ ឬទីតាំង…",
-    "Locations": "ទីតាំង"
+    "Locations": "ទីតាំង",
+    "Short": "ខ្វះ",
+    "No active cash register is available for you.": "មិនមានម៉ាស៊ីនគិតលុយដែលកំពុងដំណើរការសម្រាប់អ្នកទេ។"
 }
