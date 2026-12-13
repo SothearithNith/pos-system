@@ -34,7 +34,7 @@
 <div class="mx-auto max-w-6xl space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-            <a href="{{ route('admin.sales.index') }}" wire:navigate aria-label="{{ __('Back to sales') }}"
+            <a href="{{ route('admin.sales') }}" wire:navigate aria-label="{{ __('Back to sales') }}"
                 class="flex h-10 w-10 items-center justify-center {{ $card }} text-slate-500 hover:text-indigo-600"><i
                     class="bi bi-arrow-left"></i></a>
             <div>
@@ -199,7 +199,7 @@
             @if ($canOperate && $sale->status === 'hold')
                 <div class="{{ $card }} space-y-4 p-5">
                     <h2 class="text-sm font-bold text-slate-900 dark:text-white">{{ __('Take payment') }}</h2>
-                    @include('livewire.admin.sale.partials.payment')
+                    @include('livewire.admin.sale.partials.payment-rows')
                     <button type="button" wire:click="checkout" wire:loading.attr="disabled"
                         @disabled(!$payments && $sale->total > 0)
                         class="{{ $primary }} w-full">{{ __('Complete sale') }}</button>
