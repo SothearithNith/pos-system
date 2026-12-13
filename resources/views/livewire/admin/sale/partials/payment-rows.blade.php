@@ -1,5 +1,4 @@
 @php
-    // $compact = narrow column (Take payment card): one method per row
     $compact = $compact ?? false;
     $field =
         'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 transition placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10';
@@ -37,7 +36,6 @@
             </p>
         </div>
     @else
-        {{-- 1. Choose ONE method --}}
         <div role="radiogroup" aria-label="{{ __('Payment method') }}">
             <p class="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Pay with') }}</p>
             <div class="grid gap-2 {{ $compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-3' }}">
@@ -69,8 +67,7 @@
             </div>
         </div>
     @endif
-
-    {{-- 2. Amount for the chosen method --}}
+ 
     @if ($payment)
         <div wire:key="payment-0" x-data="{ more: @js(($payment['currency'] ?? '') !== '') }"
             class="space-y-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
@@ -128,7 +125,6 @@
         </ul>
     @endif
 
-    {{-- 3. Result --}}
     @if ($payment)
         @php $short = $balance > 0; @endphp
         <div

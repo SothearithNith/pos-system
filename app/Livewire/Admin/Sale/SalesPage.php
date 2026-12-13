@@ -64,19 +64,21 @@ class SalesPage extends Component
         $this->today();
     }
 
+    /** Step 2: runs only after the user confirms */
+    #[On('sales-delete')]
     public function delete($id): void
     {
         $this->guardOperator();
         $sale = $this->findSale($id);
 
         if ($sale->status !== 'hold') {
-            $this->toast(__('Only held sales can be deleted. Void completed sales instead.'), 'error');
+            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
 
             return;
         }
 
         $sale->delete();
-        $this->toast(__('Held sale deleted.'));
+        $this->toast('success', __('Held sale deleted.'));
     }
 
     #[Computed]
@@ -135,5 +137,18 @@ class SalesPage extends Component
             'cashierNames' => User::query()->whereIn('id', $sales->getCollection()->pluck('created_by')->filter()->unique())->pluck('name_en', 'id'),
             'myShift' => $this->scopedClientId ? $this->myShift() : null,
         ]);
+    }
+    public function confirmDelete($id): void
+    {
+        $this->guardOperator();
+        $sale = $this->findSale($id);
+
+        if ($sale->status !== 'hold') {
+            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
+
+            return;
+        }
+
+        $this->confirm('sales-delete', __('Delete this held sale?'), $sale->invoice_no, ['id' => $sale->getKey()], true);
     }
 }

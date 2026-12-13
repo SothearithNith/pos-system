@@ -21,16 +21,11 @@ trait WithAlerts
             confirmText: __('OK'),
         );
     }
-
-    /**
-     * Ask before doing something. If the user confirms, Livewire fires $event
-     * with $params, and a method marked #[On($event)] runs.
-     */
     protected function confirm(string $event, string $title, string $text = '', array $params = [], bool $danger = false): void
     {
         $this->dispatch(
             'swal:confirm',
-            event: $event,
+            callback: $event,          // was "event:", which clashes with dispatch($event, ...)
             params: $params,
             title: $title,
             text: $text,

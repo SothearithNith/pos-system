@@ -221,10 +221,8 @@
                         @error('reason')
                             <p class="text-xs text-rose-500">{{ $message }}</p>
                         @enderror
-                        <button type="button" wire:click="voidSale"
-                            wire:confirm="{{ __('Void this sale? Stock will be returned.') }}"
-                            wire:loading.attr="disabled"
-                            class="w-full rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-rose-700">{{ __('Confirm void') }}</button>
+                        <button type="button" wire:click="askVoid" wire:loading.attr="disabled"
+                            class="w-full rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700">{{ __('Confirm void') }}</button>
                     </div>
                 </div>
             @endif
