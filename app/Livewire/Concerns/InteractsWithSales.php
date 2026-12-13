@@ -47,9 +47,25 @@ trait InteractsWithSales
 
     protected function paymentMethods()
     {
-        return $this->scopedClientId
-            ? PaymentMethod::query()->where('client_id', $this->scopedClientId)->get()
+        // same list as Settings > Payment methods: the client's own methods plus the shared ones (no owner),
+        // active only, default first
+        $client = $this->scopedClientId;
+
+        return $client
+            ? PaymentMethod::withoutGlobalScopes()
+            ->where('is_active', true)
+            ->where(fn($q) => $q->where('client_id', $client)->orWhereNull('client_id'))
+            ->orderByDesc('is_default')->orderBy('sort_order')->orderBy('id')
+            ->get()
             : collect();
+    }
+
+    /** The method a new payment line starts with: the default one, else cash, else the first. */
+    protected function defaultMethod()
+    {
+        $methods = $this->paymentMethods();
+
+        return $methods->firstWhere('is_default', true) ?? $methods->firstWhere('is_cash', true) ?? $methods->first();
     }
 
     /* ---------- images ---------- */
@@ -91,18 +107,16 @@ trait InteractsWithSales
         }
     }
 
-    /* ---------- payments ---------- */
-
     public function pay($methodId, $amount = 0): void
     {
         $this->resetValidation('payments');
-        $this->payments[] = [
+        $this->payments = [[
             'payment_method_id' => $methodId,
             'amount' => $amount > 0 ? round((float) $amount, 2) : '',
             'currency' => '',
             'exchange_rate' => '',
             'reference_no' => '',
-        ];
+        ]];
     }
 
     public function setAmount(int $index, $amount): void

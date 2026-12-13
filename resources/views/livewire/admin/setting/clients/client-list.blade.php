@@ -114,7 +114,7 @@
 
         @if ($clients->isEmpty())
             @include('livewire.admin.setting.clients.partials.empty')
-        @else 
+        @else
             <div class="hidden overflow-x-auto md:block">
                 <table class="w-full text-left text-sm">
                     <thead>
@@ -476,6 +476,83 @@
                         <textarea id="address" rows="2" wire:model="address" class="{{ $input }}"></textarea>
                         @error('address')
                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    {{-- Payment methods (saved in payment_methods, same list as Settings > Payment methods) --}}
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div>
+                                <span class="{{ $label }} !mb-0">{{ __('Payment methods') }}</span>
+                                <p class="text-xs text-slate-500 dark:text-slate-400">
+                                    {{ __('What this client accepts at the till. The starred method is pre-selected at checkout.') }}
+                                </p>
+                            </div>
+                            <button type="button" wire:click="addMethod"
+                                class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15">
+                                <i class="bi bi-plus-lg"></i> {{ __('Add method') }}
+                            </button>
+                        </div>
+
+                        @if ($this->sharedMethods)
+                            <p
+                                class="rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-200">
+                                <i class="bi bi-collection"></i>
+                                {{ __('Shared methods from Settings are already available to this client. Add your own only for extras.') }}
+                            </p>
+                        @endif
+
+                        <div class="space-y-2">
+                            @foreach ($methods as $i => $method)
+                                <div wire:key="method-{{ $i }}-{{ $method['id'] ?? 'new' }}"
+                                    class="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50/70 p-2.5 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10 sm:flex-nowrap">
+                                    <button type="button" wire:click="setDefaultMethod({{ $i }})"
+                                        title="{{ __('Make default') }}" aria-label="{{ __('Make default') }}"
+                                        aria-pressed="{{ !empty($method['is_default']) ? 'true' : 'false' }}"
+                                        class="rounded-lg p-2 text-lg transition {{ !empty($method['is_default']) ? 'text-amber-500' : 'text-slate-300 hover:text-amber-500 dark:text-slate-600' }}">
+                                        <i
+                                            class="bi {{ !empty($method['is_default']) ? 'bi-star-fill' : 'bi-star' }}"></i>
+                                    </button>
+                                    <input type="text" wire:model="methods.{{ $i }}.name_en"
+                                        placeholder="{{ __('e.g. Cash, ABA, Wing') }}"
+                                        aria-label="{{ __('Payment method name') }}" maxlength="255"
+                                        class="{{ $input }} min-w-0 flex-1 basis-40">
+                                    <select wire:model.live="methods.{{ $i }}.type"
+                                        aria-label="{{ __('Type') }}" class="{{ $input }} !w-auto">
+                                        @foreach (\App\Livewire\Admin\Setting\PaymentMethod\PayMethodList::TYPES as $t)
+                                            <option value="{{ $t }}">{{ __(ucfirst($t)) }}</option>
+                                        @endforeach
+                                    </select>
+                                    <label
+                                        class="flex shrink-0 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                                        title="{{ __('Counts in the cash drawer when a shift is closed.') }}">
+                                        <input type="checkbox" wire:model="methods.{{ $i }}.is_cash"
+                                            class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                        {{ __('Cash') }}
+                                    </label>
+                                    @if (isset($method['is_active']) && !$method['is_active'])
+                                        <span
+                                            class="rounded-md bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-white/10">{{ __('Inactive') }}</span>
+                                    @endif
+                                    <button type="button" wire:click="removeMethod({{ $i }})"
+                                        aria-label="{{ __('Remove payment method') }}"
+                                        class="rounded-lg p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                </div>
+                                @error("methods.$i.name_en")
+                                    <p class="-mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                @enderror
+                            @endforeach
+                        </div>
+
+                        @if (!$methods && !$this->sharedMethods)
+                            <p
+                                class="rounded-xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+                                {{ __('No payment methods yet. Add one so sales can be completed.') }}</p>
+                        @endif
+                        @error('methods')
+                            <p class="text-xs text-rose-500">{{ $message }}</p>
                         @enderror
                     </div>
 

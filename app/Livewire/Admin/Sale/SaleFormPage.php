@@ -223,6 +223,21 @@ class SaleFormPage extends Component
         }
 
         $this->step = 'pay';
+        $this->prefillPayment($quote['total']);
+    }
+
+    /** Enter the payment step with one line ready (cash if there is any) so Complete works right away. */
+    private function prefillPayment(float $total): void
+    {
+        if ($this->payments) {
+            return;
+        }
+
+        $default = $this->defaultMethod();
+
+        if ($default) {
+            $this->pay($default->id, $total);
+        }
     }
 
     public function backToShop(): void
@@ -300,7 +315,8 @@ class SaleFormPage extends Component
 
     private function customerQuery()
     {
-        return Customer::query()->where('client_id', $this->scopedClientId);
+        return Customer::query()->with('group:id,name_en,discount_type,discount_value,is_active')
+            ->where('client_id', $this->scopedClientId);
     }
 
     private function payload(bool $hold): array
@@ -423,14 +439,32 @@ class SaleFormPage extends Component
             }
         }
 
+        $summary = $this->paymentSummary($quote['total'] ?? 0, strtoupper($this->currency ?: 'USD'), (float) $this->exchange_rate);
+        $methods = $this->paymentMethods();
+        $myShift = $this->myShift();
+
+        // why the main button is (not) clickable, so the screen can say it
+        $blocker = match (true) {
+            ! $myShift => __('Open a cash shift before selling.'),
+            ! $this->items => __('Add a product to start.'),
+            ! $quote => $quoteError ?: __('The order could not be calculated.'),
+            $this->step === 'pay' && $methods->isEmpty() => __('No payment method is set up for this client.'),
+            $this->step === 'pay' && ! $this->payments => __('Choose a payment method.'),
+            $this->step === 'pay' && $summary['paid'] <= 0 => __('Enter the amount received.'),
+            default => null,
+        };
+
         return view('livewire.admin.sale.sale-form-page', [
+            'blocker' => $blocker,
+            'canSubmit' => $blocker === null,
+            'customerDiscount' => $this->customer_id && $quote ? ($quote['customer_discount'] ?? null) : null,
             'catalog' => $catalog,
             'images' => $images,
             'quote' => $quote,
             'quoteError' => $quoteError,
-            'summary' => $this->paymentSummary($quote['total'] ?? 0, strtoupper($this->currency ?: 'USD'), (float) $this->exchange_rate),
-            'methods' => $this->paymentMethods(),
-            'myShift' => $this->myShift(),
+            'summary' => $summary,
+            'methods' => $methods,
+            'myShift' => $myShift,
             'selectedCustomer' => $this->customer_id ? $this->customerQuery()->find($this->customer_id) : null,
             'customerResults' => mb_strlen($this->customerSearch) >= 2
                 ? $this->customerQuery()
