@@ -70,6 +70,26 @@ class SaleService
         });
     }
 
+    /** Totals for the POS screen: same maths as create(), nothing is saved */
+    public function quote(User $user, array $data, ?int $locationId = null): array
+    {
+        $locationId ??= $this->openShift($user)->register->location_id;
+        $customer = isset($data['customer_id']) ? Customer::with('group')->find($data['customer_id']) : null;
+
+        $lines = $this->buildLines($locationId, $data['items']);
+        $subtotal = round(collect($lines)->sum('line_total'), 2);
+
+        [, $source,,, $amount] = $this->orderDiscount($data, $customer, $subtotal);
+
+        return [
+            'lines' => collect($lines)->keyBy('variant_id')->all(),
+            'subtotal' => $subtotal,
+            'source' => $source,
+            'discount' => $amount,
+            'total' => round($subtotal - $amount, 2),
+        ];
+    }
+
     /** hold -> hold: replace items and recalculate. Stock and payments are untouched until checkout. */
     public function update(Sale $sale, User $user, array $data): Sale
     {
@@ -205,7 +225,10 @@ class SaleService
         if ($sale->discount_id && $sale->discount_source === 'promotion') {
             $d = Discount::withoutGlobalScopes()->whereKey($sale->discount_id)->lockForUpdate()->first();
 
-            if (! $d || ! $d->is_active || ($d->usage_limit !== null && $d->used_count >= $d->usage_limit)) {
+            // a sale can be held for days, so check the coupon dates again at checkout
+            $valid = $d && Discount::withoutGlobalScopes()->currentlyValid()->whereKey($d->id)->exists();
+
+            if (! $valid || ! $d->is_active || ($d->usage_limit !== null && $d->used_count >= $d->usage_limit)) {
                 throw new StockException('Coupon is no longer available.');
             }
             $d->increment('used_count');
