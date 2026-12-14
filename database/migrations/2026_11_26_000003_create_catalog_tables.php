@@ -85,7 +85,7 @@ return new class extends Migration
             $t->boolean('is_active')->default(true);
             $t->timestamps();
 
-            $t->unique(['product_id', 'color_id', 'size_id']);
+            $t->unique(['product_id', 'name_en', 'color_id', 'size_id'], 'variants_product_name_color_size_unique');
         });
     }
 

@@ -813,10 +813,14 @@
                                 </div>
                                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                     <div>
-                                        <label class="{{ $label }}">{{ __('SKU') }} <span
-                                                class="text-rose-500">*</span></label>
-                                        <input type="text" wire:model="v_sku"
-                                            class="{{ $input }} font-mono uppercase" placeholder="TSH-BLK-M">
+                                        <label class="{{ $label }}">
+                                            {{ !$variantId && $v_size_ids ? __('SKU prefix (optional)') : __('SKU') }}
+                                            @if ($variantId || !$v_size_ids)
+                                                <span class="text-rose-500">*</span>
+                                            @endif
+                                        </label>
+                                        <input type="text" wire:model.live.debounce.300ms="v_sku"
+                                            class="{{ $input }} font-mono" placeholder="isi-tri-26">
                                         @error('v_sku')
                                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                                         @enderror
@@ -826,7 +830,7 @@
                                         <div class="relative">
                                             <i
                                                 class="bi bi-upc-scan pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                                            <input type="text" wire:model="v_barcode"
+                                            <input type="text" wire:model="v_barcode" @disabled(!$variantId && count($v_size_ids) > 1)
                                                 class="{{ $input }} pl-10 font-mono">
                                         </div>
                                         @error('v_barcode')
@@ -836,7 +840,8 @@
                                     <div>
                                         <label class="{{ $label }}">{{ __('Name (English)') }} <span
                                                 class="text-rose-500">*</span></label>
-                                        <input type="text" wire:model="v_name_en" class="{{ $input }}">
+                                        <input type="text" wire:model.live.debounce.300ms="v_name_en"
+                                            class="{{ $input }}">
                                         @error('v_name_en')
                                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                                         @enderror
@@ -857,18 +862,6 @@
                                             @endforeach
                                         </select>
                                         @error('v_color_id')
-                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                        @enderror
-                                    </div>
-                                    <div>
-                                        <label class="{{ $label }}">{{ __('Size') }}</label>
-                                        <select wire:model="v_size_id" class="{{ $input }}">
-                                            <option value="">{{ __('None') }}</option>
-                                            @foreach ($this->sizes as $s)
-                                                <option value="{{ $s->id }}">{{ $s->name_en }}</option>
-                                            @endforeach
-                                        </select>
-                                        @error('v_size_id')
                                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                                         @enderror
                                     </div>
@@ -900,6 +893,31 @@
                                         @enderror
                                     </div>
                                 </div>
+                            </div>
+
+                            <div>
+                                <span class="{{ $label }}">{{ __('Sizes (tick one or more)') }}</span>
+                                <div class="flex flex-wrap gap-2">
+                                    @foreach ($this->sizes as $s)
+                                        <label wire:key="size-chip-{{ $s->id }}" class="cursor-pointer">
+                                            <input type="checkbox" value="{{ $s->id }}"
+                                                wire:model.live="v_size_ids" class="peer sr-only">
+                                            <span
+                                                class="block min-w-11 rounded-xl bg-slate-50 px-3.5 py-2 text-center text-sm font-semibold text-slate-600 ring-1 ring-slate-200 transition peer-checked:bg-indigo-600 peer-checked:text-white peer-checked:ring-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10">{{ $s->name_en }}</span>
+                                        </label>
+                                    @endforeach
+                                </div>
+
+                                @if ($this->skuPreview)
+                                    <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                                        <span
+                                            class="text-xs text-slate-500 dark:text-slate-400">{{ $variantId ? __('Will save:') : __('Will create:') }}</span>
+                                        @foreach ($this->skuPreview as $sku)
+                                            <span
+                                                class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ $sku }}</span>
+                                        @endforeach
+                                    </div>
+                                @endif
                             </div>
 
                             @php
@@ -960,114 +978,170 @@
                             </div>
                         @endunless
                     @else
-                        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                            @foreach ($variants as $v)
+                        @php
+                            $variantGroups = $variants
+                                ->groupBy(fn($v) => mb_strtolower(trim($v->name_en)))
+                                ->sortKeys(SORT_NATURAL);
+                        @endphp
+                        <div class="space-y-3" x-data="{ open: {} }">
+                            @foreach ($variantGroups as $name => $items)
                                 @php
-                                    $hex = $isHex($v->color?->code) ? $v->color->code : null;
-                                    $vImg = $imgUrl($v->image_url);
-                                    $margin =
-                                        $v->cost_price !== null && (float) $v->price > 0
-                                            ? (((float) $v->price - (float) $v->cost_price) / (float) $v->price) * 100
-                                            : null;
+                                    $key = md5($name);
+                                    // A single group starts open, many groups start closed.
+                                    $openByDefault = $variantGroups->count() === 1 ? 'true' : 'false';
+                                    $items = $items->sortBy([['color_id', 'asc'], ['size_id', 'asc']]);
+                                    $gMin = $items->min('price');
+                                    $gMax = $items->max('price');
                                 @endphp
-                                <div wire:key="variant-{{ $v->id }}"
-                                    class="group flex flex-col rounded-2xl bg-white p-4 ring-1 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5 dark:bg-slate-900
-                                           {{ $variantId === $v->id ? 'ring-2 ring-indigo-500' : 'ring-slate-200/70 hover:ring-indigo-300 dark:ring-white/10' }}
-                                           {{ $v->is_active ? '' : 'opacity-70' }}">
-                                    <div class="flex items-start gap-3">
-                                        @if ($vImg)
-                                            <span class="relative mt-0.5 shrink-0">
-                                                <button type="button" title="{{ __('Preview image') }}"
-                                                    aria-label="{{ __('Preview image') }}"
-                                                    @click="preview = { src: @js($vImg), name: @js($v->name_en) }"
-                                                    class="group relative block h-14 w-14 overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:ring-white/10">
-                                                    <img src="{{ $vImg }}" alt="" loading="lazy"
-                                                        class="h-full w-full object-cover">
-                                                    <span
-                                                        class="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100"><i
-                                                            class="bi bi-arrows-fullscreen text-xs"></i></span>
-                                                </button>
-                                                @if ($hex)
-                                                    <span title="{{ $v->color?->name_en }}"
-                                                        class="absolute -bottom-1 -right-1 h-4 w-4 rounded-full ring-2 ring-white dark:ring-slate-900"
-                                                        style="background-color: {{ $hex }}"></span>
-                                                @endif
-                                            </span>
-                                        @else
-                                            <span
-                                                class="mt-0.5 flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ring-1 ring-black/10 dark:ring-white/20 {{ $hex ? '' : 'bg-slate-100 text-slate-400 dark:bg-white/10' }}"
-                                                @if ($hex) style="background-color: {{ $hex }}" @endif
-                                                title="{{ $v->color?->name_en }}">
-                                                @unless ($hex)
-                                                    <i class="bi bi-palette"></i>
-                                                @endunless
-                                            </span>
-                                        @endif
-                                        <div class="min-w-0 flex-1">
-                                            <p class="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                                                {{ $v->name_en }}</p>
-                                            <p class="truncate text-xs text-slate-500 dark:text-slate-400">
-                                                {{ $v->name_kh ?: $v->color?->name_en ?? '—' }}</p>
-                                        </div>
-                                        <div
-                                            class="flex shrink-0 gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
-                                            <button type="button" wire:click="editVariant('{{ $v->id }}')"
-                                                aria-label="{{ __('Edit') }}"
-                                                class="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"><i
-                                                    class="bi bi-pencil-square"></i></button>
-                                            <button type="button" wire:click="deleteVariant('{{ $v->id }}')"
-                                                wire:confirm="{{ __('Delete this variant?') }}"
-                                                aria-label="{{ __('Delete') }}"
-                                                class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"><i
-                                                    class="bi bi-trash3"></i></button>
-                                        </div>
-                                    </div>
-
-                                    <div class="mt-3 flex flex-wrap gap-1.5">
+                                <section wire:key="vgroup-{{ $key }}" class="space-y-3">
+                                    <button type="button"
+                                        @click="open['{{ $key }}'] = ! (open['{{ $key }}'] ?? {{ $openByDefault }})"
+                                        :aria-expanded="open['{{ $key }}'] ?? {{ $openByDefault }}"
+                                        class="flex w-full flex-wrap items-center gap-2.5 rounded-xl bg-white px-4 py-3 text-left ring-1 ring-slate-200/70 transition hover:ring-indigo-300 dark:bg-slate-900 dark:ring-white/10">
+                                        <i class="bi bi-chevron-down text-xs text-slate-400 transition-transform duration-200"
+                                            :class="(open['{{ $key }}'] ?? {{ $openByDefault }}) ? '' :
+                                            '-rotate-90'"></i>
                                         <span
-                                            class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ $v->sku }}</span>
-                                        @if ($v->size)
-                                            <span
-                                                class="rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{{ $v->size->name_en }}</span>
-                                        @endif
-                                        @if ($v->color)
-                                            <span
-                                                class="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">{{ $v->color->name_en }}</span>
-                                        @endif
-                                        @if ($v->barcode)
-                                            <span
-                                                class="inline-flex items-center gap-1 rounded-md bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-transparent dark:text-slate-400 dark:ring-white/10"><i
-                                                    class="bi bi-upc"></i>{{ $v->barcode }}</span>
-                                        @endif
-                                    </div>
-
-                                    <div
-                                        class="mt-4 flex items-end justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
-                                        <div>
-                                            <p
-                                                class="text-lg font-bold leading-none tabular-nums text-slate-900 dark:text-white">
-                                                {{ $money($v->price) }}</p>
-                                            <p
-                                                class="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                                                {{ __('Cost') }}
-                                                {{ $v->cost_price !== null ? $money($v->cost_price) : '—' }}
-                                                @if ($margin !== null)
-                                                    <span
-                                                        class="rounded px-1 font-semibold {{ $margin >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' }}">{{ number_format($margin, 0) }}%</span>
-                                                @endif
-                                            </p>
-                                        </div>
-                                        <button type="button" wire:click="toggleVariant('{{ $v->id }}')"
-                                            role="switch" aria-checked="{{ $v->is_active ? 'true' : 'false' }}"
-                                            title="{{ __('Toggle status') }}" class="flex items-center gap-2">
-                                            <span
-                                                class="relative h-5 w-9 shrink-0 rounded-full transition {{ $v->is_active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600' }}">
+                                            class="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">
+                                            {{ $items->first()->name_en }}
+                                        </span>
+                                        <span class="flex flex-wrap gap-1">
+                                            @foreach ($items->pluck('size')->filter()->unique('id')->sortBy('id') as $size)
                                                 <span
-                                                    class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all {{ $v->is_active ? 'left-[1.125rem]' : 'left-0.5' }}"></span>
-                                            </span>
-                                        </button>
+                                                    class="rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{{ $size->name_en }}</span>
+                                            @endforeach
+                                        </span>
+                                        <span
+                                            class="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                                            {{ $gMin == $gMax ? $money($gMin) : $money($gMin) . ' – ' . $money($gMax) }}
+                                        </span>
+                                        <span
+                                            class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+                                            {{ $items->where('is_active', true)->count() }}/{{ $items->count() }}
+                                            {{ __('active') }}
+                                        </span>
+                                    </button>
+
+                                    <div x-show="open['{{ $key }}'] ?? {{ $openByDefault }}"
+                                        class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        @foreach ($items as $v)
+                                            @php
+                                                $hex = $isHex($v->color?->code) ? $v->color->code : null;
+                                                $vImg = $imgUrl($v->image_url);
+                                                $margin =
+                                                    $v->cost_price !== null && (float) $v->price > 0
+                                                        ? (((float) $v->price - (float) $v->cost_price) /
+                                                                (float) $v->price) *
+                                                            100
+                                                        : null;
+                                            @endphp
+                                            <div wire:key="variant-{{ $v->id }}"
+                                                class="group flex flex-col rounded-2xl bg-white p-4 ring-1 transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-900/5 dark:bg-slate-900
+                                               {{ $variantId === $v->id ? 'ring-2 ring-indigo-500' : 'ring-slate-200/70 hover:ring-indigo-300 dark:ring-white/10' }}
+                                               {{ $v->is_active ? '' : 'opacity-70' }}">
+                                                <div class="flex items-start gap-3">
+                                                    @if ($vImg)
+                                                        <span class="relative mt-0.5 shrink-0">
+                                                            <button type="button" title="{{ __('Preview image') }}"
+                                                                aria-label="{{ __('Preview image') }}"
+                                                                @click="preview = { src: @js($vImg), name: @js($v->name_en) }"
+                                                                class="group relative block h-14 w-14 overflow-hidden rounded-xl ring-1 ring-slate-200 transition hover:ring-2 hover:ring-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:ring-white/10">
+                                                                <img src="{{ $vImg }}" alt=""
+                                                                    loading="lazy" class="h-full w-full object-cover">
+                                                                <span
+                                                                    class="absolute inset-0 flex items-center justify-center bg-slate-900/50 text-white opacity-0 transition group-hover:opacity-100"><i
+                                                                        class="bi bi-arrows-fullscreen text-xs"></i></span>
+                                                            </button>
+                                                            @if ($hex)
+                                                                <span title="{{ $v->color?->name_en }}"
+                                                                    class="absolute -bottom-1 -right-1 h-4 w-4 rounded-full ring-2 ring-white dark:ring-slate-900"
+                                                                    style="background-color: {{ $hex }}"></span>
+                                                            @endif
+                                                        </span>
+                                                    @else
+                                                        <span
+                                                            class="mt-0.5 flex h-14 w-14 shrink-0 items-center justify-center rounded-xl ring-1 ring-black/10 dark:ring-white/20 {{ $hex ? '' : 'bg-slate-100 text-slate-400 dark:bg-white/10' }}"
+                                                            @if ($hex) style="background-color: {{ $hex }}" @endif
+                                                            title="{{ $v->color?->name_en }}">
+                                                            @unless ($hex)
+                                                                <i class="bi bi-palette"></i>
+                                                            @endunless
+                                                        </span>
+                                                    @endif
+                                                    <div class="min-w-0 flex-1">
+                                                        <p
+                                                            class="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                                                            {{ $v->name_en }}</p>
+                                                        <p class="truncate text-xs text-slate-500 dark:text-slate-400">
+                                                            {{ $v->name_kh ?: $v->color?->name_en ?? '—' }}</p>
+                                                    </div>
+                                                    <div
+                                                        class="flex shrink-0 gap-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
+                                                        <button type="button"
+                                                            wire:click="editVariant('{{ $v->id }}')"
+                                                            aria-label="{{ __('Edit') }}"
+                                                            class="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"><i
+                                                                class="bi bi-pencil-square"></i></button>
+                                                        <button type="button"
+                                                            wire:click="deleteVariant('{{ $v->id }}')"
+                                                            wire:confirm="{{ __('Delete this variant?') }}"
+                                                            aria-label="{{ __('Delete') }}"
+                                                            class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"><i
+                                                                class="bi bi-trash3"></i></button>
+                                                    </div>
+                                                </div>
+
+                                                <div class="mt-3 flex flex-wrap gap-1.5">
+                                                    <span
+                                                        class="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ $v->sku }}</span>
+                                                    @if ($v->size)
+                                                        <span
+                                                            class="rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">{{ $v->size->name_en }}</span>
+                                                    @endif
+                                                    @if ($v->color)
+                                                        <span
+                                                            class="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">{{ $v->color->name_en }}</span>
+                                                    @endif
+                                                    @if ($v->barcode)
+                                                        <span
+                                                            class="inline-flex items-center gap-1 rounded-md bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-500 ring-1 ring-slate-200 dark:bg-transparent dark:text-slate-400 dark:ring-white/10"><i
+                                                                class="bi bi-upc"></i>{{ $v->barcode }}</span>
+                                                    @endif
+                                                </div>
+
+                                                <div
+                                                    class="mt-4 flex items-end justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
+                                                    <div>
+                                                        <p
+                                                            class="text-lg font-bold leading-none tabular-nums text-slate-900 dark:text-white">
+                                                            {{ $money($v->price) }}</p>
+                                                        <p
+                                                            class="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                                            {{ __('Cost') }}
+                                                            {{ $v->cost_price !== null ? $money($v->cost_price) : '—' }}
+                                                            @if ($margin !== null)
+                                                                <span
+                                                                    class="rounded px-1 font-semibold {{ $margin >= 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300' }}">{{ number_format($margin, 0) }}%</span>
+                                                            @endif
+                                                        </p>
+                                                    </div>
+                                                    <button type="button"
+                                                        wire:click="toggleVariant('{{ $v->id }}')"
+                                                        role="switch"
+                                                        aria-checked="{{ $v->is_active ? 'true' : 'false' }}"
+                                                        title="{{ __('Toggle status') }}"
+                                                        class="flex items-center gap-2">
+                                                        <span
+                                                            class="relative h-5 w-9 shrink-0 rounded-full transition {{ $v->is_active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600' }}">
+                                                            <span
+                                                                class="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all {{ $v->is_active ? 'left-[1.125rem]' : 'left-0.5' }}"></span>
+                                                        </span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        @endforeach
                                     </div>
-                                </div>
+                                </section>
                             @endforeach
                         </div>
                     @endif
