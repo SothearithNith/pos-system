@@ -114,7 +114,8 @@ class ProdcutController extends Controller
             $data['image_url'] = $newImage;
         }
 
-        unset($data['image']);
+        // The client cannot change after creation.
+        unset($data['image'], $data['client_id']);
 
         $product->update($data);
 
@@ -134,9 +135,15 @@ class ProdcutController extends Controller
 
     public function destroy(Product $product, ImageUploadService $imageService)
     {
-        $imageService->delete($product->image_url);
+        // Read the paths first: deleting the product also removes its variants.
+        $paths = $product->variants()->pluck('image_url')
+            ->push($product->image_url)
+            ->filter()
+            ->unique();
 
         $product->delete();
+
+        $paths->each(fn($path) => $imageService->delete($path));
 
         return response()->json([
             'message' => 'Product deleted successfully.',

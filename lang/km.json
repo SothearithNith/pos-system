@@ -543,5 +543,11 @@
     "No variants": "គ្មានទម្រង់ផ្សេងៗ",
     "Add colors, sizes and SKUs so this product can be sold.": "បន្ថែមពណ៌ ទំហំ និងលេខកូដផលិតផល (SKU) ដើម្បីឱ្យផលិតផលនេះអាចដាក់លក់បាន។",
     "Add first variant": "បន្ថែមជម្រើសទីមួយ",
-    "The English name field is required.": "ឈ្មោះជាភាសាអង់គ្លេសគឺចាំបាច់ត្រូវបំពេញ។"
+    "The English name field is required.": "ឈ្មោះជាភាសាអង់គ្លេសគឺចាំបាច់ត្រូវបំពេញ។",
+    "New branch": "សាខាថ្មី",
+    "Manage your company branches.": "គ្រប់គ្រងសាខាក្រុមហ៊ុនរបស់អ្នក។",
+    "Used for the default stock code, e.g. HO-MAIN.": "ប្រើសម្រាប់កូដស្តុកលំនាំដើម ឧទាហរណ៍ HO-MAIN។",
+    "Branch is active": "សាខាកំពុងដំណើរការ",
+    "A default “Main Stock” location is created automatically for every new branch.": "ទីតាំង «ស្តុកសំខាន់» (Main Stock) លំនាំដើមមួយ ត្រូវបានបង្កើតឡើងដោយស្វ័យប្រវត្តិសម្រាប់សាខាថ្មីនីមួយៗ។",
+    "Create branch": "បង្កើតសាខា"
 }
