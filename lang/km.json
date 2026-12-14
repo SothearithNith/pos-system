@@ -539,5 +539,9 @@
     "Inactive groups cannot be picked for new discounts.": "ក្រុមដែលមិនសកម្មមិនអាចត្រូវបានជ្រើសរើសសម្រាប់ការបញ្ចុះតម្លៃថ្មីៗបានទេ។",
     "Create group": "បង្កើតក្រុម",
     "Gold": "មាស",
-    "No variants yet": "មិនទាន់មានទម្រង់ផ្សេងៗទៀតទេ"
+    "No variants yet": "មិនទាន់មានទម្រង់ផ្សេងៗទៀតទេ",
+    "No variants": "គ្មានទម្រង់ផ្សេងៗ",
+    "Add colors, sizes and SKUs so this product can be sold.": "បន្ថែមពណ៌ ទំហំ និងលេខកូដផលិតផល (SKU) ដើម្បីឱ្យផលិតផលនេះអាចដាក់លក់បាន។",
+    "Add first variant": "បន្ថែមជម្រើសទីមួយ",
+    "The English name field is required.": "ឈ្មោះជាភាសាអង់គ្លេសគឺចាំបាច់ត្រូវបំពេញ។"
 }
