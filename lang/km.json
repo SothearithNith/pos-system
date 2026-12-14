@@ -549,5 +549,13 @@
     "Used for the default stock code, e.g. HO-MAIN.": "ប្រើសម្រាប់កូដស្តុកលំនាំដើម ឧទាហរណ៍ HO-MAIN។",
     "Branch is active": "សាខាកំពុងដំណើរការ",
     "A default “Main Stock” location is created automatically for every new branch.": "ទីតាំង «ស្តុកសំខាន់» (Main Stock) លំនាំដើមមួយ ត្រូវបានបង្កើតឡើងដោយស្វ័យប្រវត្តិសម្រាប់សាខាថ្មីនីមួយៗ។",
-    "Create branch": "បង្កើតសាខា"
+    "Create branch": "បង្កើតសាខា",
+    "No cash registers found": "រកមិនឃើញម៉ាស៊ីនគិតលុយទេ",
+    "Create your first cash register to start selling.": "បង្កើតបញ្ជរសាច់ប្រាក់ដំបូងរបស់អ្នក ដើម្បីចាប់ផ្តើមលក់។",
+    "No shifts found": "រកមិនឃើញវេនការងារទេ",
+    "Shifts will appear here once a cashier opens one.": "វេនការងារនឹងបង្ហាញនៅទីនេះ នៅពេលដែលបុគ្គលិកគិតលុយបើកវេនណាមួយ។",
+    "No sales found": "រកមិនឃើញការលក់ទេ",
+    "Sales you make today will show up here.": "ការលក់ដែលអ្នកបានធ្វើនៅថ្ងៃនេះនឹងបង្ហាញនៅទីនេះ។",
+    "Make the first sale": "ធ្វើការលក់លើកដំបូង",
+    "Purchase ordered.": "បានបញ្ជាទិញ។"
 }

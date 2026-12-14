@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Variant;
 use App\Services\SaleService;
 use Illuminate\Support\Facades\Validator;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
@@ -109,7 +110,7 @@ class SaleFormPage extends Component
     /** Step 1: pick a product. A product with one variant goes straight to the cart. */
     public function selectProduct($id): void
     {
-        $variants = $this->variantQuery()->where('product_id', $id)->limit(2)->get();
+        $variants = $this->sellableQuery()->where('product_id', $id)->limit(2)->get();
 
         if ($variants->count() === 1) {
             $this->addItem($variants->first()->id);
@@ -134,13 +135,14 @@ class SaleFormPage extends Component
             return;
         }
 
-        $variant = $this->variantQuery()
-            ->where(fn($q) => $q->where('barcode', $code)->orWhere('sku', $code))
-            ->first();
+        $match = fn($q) => $q->where('barcode', $code)->orWhere('sku', $code);
+        $variant = $this->sellableQuery()->where($match)->first();
 
         if ($variant) {
             $this->addItem($variant->id);
             $this->productSearch = '';
+        } elseif ($this->variantQuery()->where($match)->exists()) {
+            $this->toast('warning', __('This item is out of stock.'));
         }
     }
 
@@ -150,7 +152,13 @@ class SaleFormPage extends Component
     /** Step 2: pick a variant. Picking it again adds one more. */
     public function addItem($variantId): void
     {
-        $v = $this->variantQuery()->findOrFail($variantId);
+        $v = $this->sellableQuery()->find($variantId);
+
+        if (! $v) {
+            $this->toast('warning', __('This item is out of stock.'));
+
+            return;
+        }
 
         foreach ($this->items as $k => $item) {
             if ($item['variant_id'] === $v->id) {
@@ -314,12 +322,35 @@ class SaleFormPage extends Component
             ->whereHas('product', fn($q) => $q->where('client_id', $this->scopedClientId)->where('is_active', true));
     }
 
+    /** Only for picking products. quote() keeps using variantQuery(). */
+    private function sellableQuery()
+    {
+        return $this->inStock($this->variantQuery());
+    }
+
+    /** Where this sale sells from: the held sale's location, or the open shift's. */
+    #[Computed]
+    public function stockLocationId()
+    {
+        return $this->saleId
+            ? $this->findSale($this->saleId)->location_id
+            : $this->myShift()?->location_id;
+    }
+
+    private function inStock($query)
+    {
+        return $query->whereHas('stocks', fn($s) => $s
+            ->where('quantity', '>', 0)
+            // without a known location, stock anywhere counts
+            ->when($this->stockLocationId, fn($q, $id) => $q->where('location_id', $id)));
+    }
+
     private function productQuery()
     {
         return Product::query()
             ->where('client_id', $this->scopedClientId)
             ->where('is_active', true)
-            ->whereHas('variants', fn($q) => $q->where('is_active', true));
+            ->whereHas('variants', fn($q) => $this->inStock($q->where('is_active', true)));
     }
 
     private function customerQuery()
@@ -394,7 +425,7 @@ class SaleFormPage extends Component
 
     private function catalog(): array
     {
-        $active = fn($q) => $q->where('is_active', true);
+        $active = fn($q) => $this->inStock($q->where('is_active', true));
 
         if ($this->productId) {
             $product = $this->productQuery()
