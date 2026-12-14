@@ -7,7 +7,9 @@
         ($c === 'USD' ? '' : ' ' . $c);
     $hex = fn($c) => preg_match('/^#?([0-9a-f]{3}|[0-9a-f]{6})$/i', (string) $c) ? '#' . ltrim($c, '#') : null;
     // "10%" or "$5.00"
-    $off = fn($type, $value) => $type === 'percent' ? rtrim(rtrim(number_format((float) $value, 2), '0'), '.') . '%' : $money($value, $code);
+    $off = fn($type, $value) => $type === 'percent'
+        ? rtrim(rtrim(number_format((float) $value, 2), '0'), '.') . '%'
+        : $money($value, $code);
     $sourceName = fn($src) => match ($src) {
         'group' => __('Group discount'),
         'customer' => __('Customer discount'),
@@ -89,7 +91,8 @@
             @if ($step === 'pay')
                 {{-- Amount due: the one bold moment of the page --}}
                 <div class="relative overflow-hidden rounded-3xl bg-slate-900 p-6 text-white sm:p-8">
-                    <div class="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-indigo-500/25 blur-3xl">
+                    <div
+                        class="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-indigo-500/25 blur-3xl">
                     </div>
                     <div class="relative flex flex-wrap items-end justify-between gap-4">
                         <div>
@@ -97,7 +100,8 @@
                             <p class="mt-1 text-5xl font-bold tabular-nums tracking-tight sm:text-6xl">
                                 {{ $money($total, $code) }}</p>
                             @if ($quote && $quote['discount'] > 0)
-                                <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
+                                <p
+                                    class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
                                     <i class="bi bi-tag-fill"></i>
                                     {{ $sourceName($quote['source']) }} · {{ __('saved') }}
                                     {{ $money($quote['discount'], $code) }}
@@ -136,7 +140,8 @@
                                 {{ __('Tap a variant to add it to the order.') }}</p>
                         </div>
                         <button type="button" wire:click="backToProducts" class="{{ $soft }} !px-3 !py-2">
-                            <i class="bi bi-x-lg"></i><span class="hidden sm:inline">{{ __('Back') }}</span></button>
+                            <i class="bi bi-x-lg"></i><span
+                                class="hidden sm:inline">{{ __('Back') }}</span></button>
                     </div>
 
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -201,7 +206,9 @@
                     @forelse ($catalog['products'] as $p)
                         @php
                             $min = $p->variants->min('price');
-                            $inCartQty = collect($items)->whereIn('variant_id', $p->variants->pluck('id'))->sum('quantity');
+                            $inCartQty = collect($items)
+                                ->whereIn('variant_id', $p->variants->pluck('id'))
+                                ->sum('quantity');
                         @endphp
                         <button type="button" wire:key="product-{{ $p->id }}"
                             wire:click="selectProduct('{{ $p->id }}')"
@@ -270,10 +277,10 @@
             </div>
 
             <div class="min-h-0 flex-1 overflow-y-auto">
-                {{-- Customer --}}
                 <div class="px-3 pb-3">
                     @if ($selectedCustomer)
-                        <div class="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/70 dark:bg-white/[0.04] dark:ring-white/10">
+                        <div
+                            class="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/70 dark:bg-white/[0.04] dark:ring-white/10">
                             <div class="flex items-center gap-3 text-sm">
                                 <span
                                     class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-sm font-bold text-white">{{ mb_strtoupper(mb_substr($selectedCustomer->name_en ?: '?', 0, 1)) }}</span>
@@ -307,7 +314,7 @@
                             @endif
                         </div>
                     @elseif ($step === 'shop')
-                        <div class="relative">
+                        <div class="relative mt-2">
                             <i
                                 class="bi bi-person-plus pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
                             <input type="search" wire:model.live.debounce.300ms="customerSearch"
@@ -319,9 +326,15 @@
                                 @foreach ($customerResults as $c)
                                     @php
                                         $g = $c->group;
-                                        $cd = $c->discount_type && (float) $c->discount_value > 0
-                                            ? [$c->discount_type, $c->discount_value]
-                                            : ($g && $g->is_active && $g->discount_type && (float) $g->discount_value > 0 ? [$g->discount_type, $g->discount_value] : null);
+                                        $cd =
+                                            $c->discount_type && (float) $c->discount_value > 0
+                                                ? [$c->discount_type, $c->discount_value]
+                                                : ($g &&
+                                                $g->is_active &&
+                                                $g->discount_type &&
+                                                (float) $g->discount_value > 0
+                                                    ? [$g->discount_type, $g->discount_value]
+                                                    : null);
                                     @endphp
                                     <button type="button" wire:key="customer-{{ $c->id }}"
                                         wire:click="selectCustomer('{{ $c->id }}')"
@@ -347,8 +360,8 @@
                     @endif
                 </div>
 
-                {{-- Lines --}}
-                <div class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/10">
+                <div
+                    class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/10">
                     @forelse ($items as $k => $item)
                         <div wire:key="line-{{ $item['variant_id'] }}" x-data="{ disc: @js($item['discount_type'] !== '') }" class="p-3">
                             <div class="flex gap-3">
@@ -374,12 +387,14 @@
                                         <div class="mt-1.5 flex items-center gap-1">
                                             <div
                                                 class="inline-flex items-center rounded-lg bg-slate-100 dark:bg-white/10">
-                                                <button type="button" wire:click="changeQty({{ $k }}, -1)"
+                                                <button type="button"
+                                                    wire:click="changeQty({{ $k }}, -1)"
                                                     aria-label="{{ __('Less') }}"
                                                     class="h-7 w-7 rounded-l-lg text-slate-600 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-white/10">−</button>
                                                 <input type="number" min="1"
                                                     wire:model.live.debounce.400ms="items.{{ $k }}.quantity"
-                                                    value="{{ $item['quantity'] }}" aria-label="{{ __('Quantity') }}"
+                                                    value="{{ $item['quantity'] }}"
+                                                    aria-label="{{ __('Quantity') }}"
                                                     class="h-7 w-10 border-0 bg-transparent p-0 text-center text-sm font-bold text-slate-900 [appearance:textfield] dark:text-white">
                                                 <button type="button" wire:click="changeQty({{ $k }}, 1)"
                                                     aria-label="{{ __('More') }}"
@@ -422,7 +437,8 @@
                                     class="bi bi-bag"></i></span>
                             <p class="mt-3 text-sm font-semibold text-slate-800 dark:text-slate-100">
                                 {{ __('The order is empty') }}</p>
-                            <p class="mt-1 text-xs text-slate-400">{{ __('Tap a product or scan a barcode to add it.') }}
+                            <p class="mt-1 text-xs text-slate-400">
+                                {{ __('Tap a product or scan a barcode to add it.') }}
                             </p>
                         </div>
                     @endforelse
@@ -432,7 +448,8 @@
                     <div x-data="{ open: @js($coupon_code !== '' || $discount['type'] !== '' || $note !== '') }" class="border-t border-slate-100 p-3 dark:border-white/10">
                         <button type="button" @click="open = !open" :aria-expanded="open"
                             class="flex w-full items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
-                            <span><i class="bi bi-ticket-perforated mr-1"></i>{{ __('Coupon, discount, note') }}</span>
+                            <span><i
+                                    class="bi bi-ticket-perforated mr-1"></i>{{ __('Coupon, discount, note') }}</span>
                             <i class="bi bi-chevron-down transition" :class="open && 'rotate-180'"></i>
                         </button>
                         <div x-show="open" x-cloak class="mt-3 grid grid-cols-2 gap-2">
@@ -460,13 +477,16 @@
             </div>
 
             {{-- Totals --}}
-            <div class="space-y-3 border-t-2 border-dashed border-slate-200 bg-slate-50/80 p-4 dark:border-white/15 dark:bg-white/[0.03]">
+            <div
+                class="space-y-3 border-t-2 border-dashed border-slate-200 bg-slate-50/80 p-4 dark:border-white/15 dark:bg-white/[0.03]">
                 @if ($quoteError)
-                    <p class="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
+                    <p
+                        class="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
                         {{ $quoteError }}</p>
                 @endif
                 @if ($step === 'shop' && $errors->any())
-                    <ul class="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
+                    <ul
+                        class="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
                         @foreach ($errors->all() as $error)
                             <li>{{ $error }}</li>
                         @endforeach
@@ -482,7 +502,8 @@
                         <div class="flex justify-between gap-3 font-medium text-emerald-600 dark:text-emerald-400">
                             <dt class="min-w-0 truncate">{{ $sourceName($quote['source']) }}
                                 @if ($quote['discount_type'])
-                                    <span class="opacity-70">({{ $off($quote['discount_type'], $quote['discount_value']) }})</span>
+                                    <span
+                                        class="opacity-70">({{ $off($quote['discount_type'], $quote['discount_value']) }})</span>
                                 @endif
                             </dt>
                             <dd class="shrink-0 tabular-nums">−{{ $money($quote['discount'], $code) }}</dd>
@@ -498,7 +519,8 @@
                 <div class="hidden lg:block">
                     @if ($step === 'pay')
                         <button type="button" wire:click="complete" wire:loading.attr="disabled"
-                            wire:target="complete" @disabled(!$canSubmit) class="{{ $primary }} w-full !py-3.5 text-base">
+                            wire:target="complete" @disabled(!$canSubmit)
+                            class="{{ $primary }} w-full !py-3.5 text-base">
                             <i class="bi bi-arrow-repeat animate-spin" wire:loading wire:target="complete"></i>
                             <i class="bi bi-check2-circle" wire:loading.remove wire:target="complete"></i>
                             {{ __('Complete sale') }}
@@ -515,14 +537,16 @@
                                 <i class="bi bi-pause-circle"></i> {{ __('Hold') }}
                             </button>
                             <button type="button" wire:click="goToPayment" wire:loading.attr="disabled"
-                                wire:target="goToPayment" @disabled(!$canSubmit) class="{{ $primary }} flex-1">
+                                wire:target="goToPayment" @disabled(!$canSubmit)
+                                class="{{ $primary }} flex-1">
                                 {{ __('Charge') }} {{ $money($total, $code) }} <i class="bi bi-arrow-right"></i>
                             </button>
                         </div>
                     @endif
                     @if ($blocker && $items)
                         <p class="mt-2 text-center text-xs font-medium text-amber-600 dark:text-amber-400">
-                            <i class="bi bi-info-circle"></i> {{ $blocker }}</p>
+                            <i class="bi bi-info-circle"></i> {{ $blocker }}
+                        </p>
                     @endif
                 </div>
             </div>
@@ -534,7 +558,8 @@
         <div
             class="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur dark:border-white/10 dark:bg-slate-900/95 lg:hidden">
             @if ($blocker)
-                <p class="mb-2 text-center text-xs font-medium text-amber-600 dark:text-amber-400">{{ $blocker }}</p>
+                <p class="mb-2 text-center text-xs font-medium text-amber-600 dark:text-amber-400">
+                    {{ $blocker }}</p>
             @endif
             <div class="flex items-center gap-3">
                 <a href="#cart" class="min-w-0 shrink-0">
@@ -550,12 +575,13 @@
                         {{ __('Complete sale') }}
                     </button>
                 @elseif ($saleId)
-                    <button type="button" wire:click="hold" wire:loading.attr="disabled" @disabled(!$canSubmit)
+                    <button type="button" wire:click="hold" wire:loading.attr="disabled"
+                        @disabled(!$canSubmit)
                         class="{{ $primary }} flex-1">{{ __('Save changes') }}</button>
                 @else
-                    <button type="button" wire:click="hold" wire:loading.attr="disabled" @disabled(!$canSubmit)
-                        aria-label="{{ __('Hold') }}" class="{{ $soft }} !px-3.5"><i
-                            class="bi bi-pause-circle"></i></button>
+                    <button type="button" wire:click="hold" wire:loading.attr="disabled"
+                        @disabled(!$canSubmit) aria-label="{{ __('Hold') }}"
+                        class="{{ $soft }} !px-3.5"><i class="bi bi-pause-circle"></i></button>
                     <button type="button" wire:click="goToPayment" wire:loading.attr="disabled"
                         @disabled(!$canSubmit) class="{{ $primary }} flex-1">{{ __('Charge') }} <i
                             class="bi bi-arrow-right"></i></button>

@@ -67,7 +67,7 @@
             </div>
         </div>
     @endif
- 
+
     @if ($payment)
         <div wire:key="payment-0" x-data="{ more: @js(($payment['currency'] ?? '') !== '') }"
             class="space-y-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
@@ -83,10 +83,13 @@
 
             <div class="relative">
                 <span
-                    class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400">{{ $cur === 'USD' ? $symbol : $cur }}</span>
+                    class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400">
+                    {{ $cur === 'USD' ? $symbol : $cur }}
+                </span>
+
                 <input id="pay-amount" type="number" step="0.01" min="0" inputmode="decimal"
                     wire:model.live.debounce.400ms="payments.0.amount" placeholder="0.00"
-                    class="{{ $field }} bg-white py-3.5 pl-12 pr-4 text-right text-3xl font-bold tabular-nums dark:bg-slate-900">
+                    class="{{ $field }} !bg-white dark:!bg-slate-900 focus:!bg-white dark:focus:!bg-slate-900 py-3.5 pl-12 pr-4 text-right text-3xl font-bold tabular-nums text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 selection:bg-violet-500 selection:text-white">
             </div>
 
             <div class="flex flex-wrap gap-1.5">
