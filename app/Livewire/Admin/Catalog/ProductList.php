@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Size;
 use App\Models\Variant;
 use App\Services\ImageUploadService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
@@ -53,7 +54,7 @@ class ProductList extends Component
     public bool $showVariantForm = false;
     public ?string $variantId = null;
     public $v_color_id = '';
-    public $v_size_id = '';
+    public array $v_size_ids = [];
     public $v_sku = '';
     public $v_barcode = '';
     public $v_name_en = '';
@@ -298,7 +299,7 @@ class ProductList extends Component
         }
 
         $p = $this->findManageable($this->confirmingDeleteId);
-        Variant::where('product_id', $p->id)->pluck('image_url')->filter()
+        Variant::where('product_id', $p->id)->pluck('image_url')->filter()->unique()
             ->each(fn($path) => $img->delete($path));
         $img->delete($p->image_url);
         $p->delete();
@@ -354,7 +355,7 @@ class ProductList extends Component
 
         $this->variantId = $v->id;
         $this->v_color_id = $v->color_id ?? '';
-        $this->v_size_id = $v->size_id ?? '';
+        $this->v_size_ids = $v->size_id ? [(string) $v->size_id] : [];
         $this->v_sku = $v->sku;
         $this->v_barcode = $v->barcode;
         $this->v_name_en = $v->name_en;
@@ -378,12 +379,86 @@ class ProductList extends Component
         $this->v_remove_image = $this->variantId !== null;
     }
 
+    /**
+     * size_id => SKU for every ticked size.
+     * When editing, the first entry is the variant being edited.
+     */
+    #[Computed]
+    public function skuPreview(): array
+    {
+        if (! $this->v_size_ids) {
+            return [];
+        }
+
+        $sizes = $this->sizes->whereIn('id', $this->v_size_ids);
+        $make = fn(string $prefix, $size) => ltrim($prefix . '-' . Str::slug($size->name_en), '-');
+
+        if (! $this->variantId) {
+            $prefix = $this->skuPrefix();
+
+            return $sizes->mapWithKeys(fn($s) => [$s->id => $make($prefix, $s)])->all();
+        }
+
+        $variant = Variant::with('size')
+            ->where('product_id', $this->variantProductId)
+            ->findOrFail($this->variantId);
+
+        // isi-tri-26-m (size M) gives the prefix isi-tri-26
+        $sku = trim((string) $this->v_sku);
+        $suffix = $variant->size ? '-' . Str::slug($variant->size->name_en) : null;
+        $hasSuffix = $suffix && Str::endsWith(Str::lower($sku), $suffix);
+        $prefix = $hasSuffix ? substr($sku, 0, -strlen($suffix)) : $sku;
+
+        // The edited variant keeps its size if still ticked, else takes the first one.
+        $current = $sizes->firstWhere('id', $variant->size_id) ?? $sizes->first();
+
+        if (! $current) {
+            return [];
+        }
+
+        $currentSku = $sku;
+
+        if ($current->id != $variant->size_id && ($hasSuffix || ! $variant->size)) {
+            $currentSku = $make($prefix, $current);
+        }
+
+        $preview = [$current->id => $currentSku];
+
+        foreach ($sizes->where('id', '!=', $current->id) as $s) {
+            $preview[$s->id] = $make($prefix, $s);
+        }
+
+        return $preview;
+    }
+
+    /** Typed prefix, or "product name + variant name" when left blank. */
+    protected function skuPrefix(): string
+    {
+        $typed = rtrim(trim((string) $this->v_sku), '-');
+
+        if ($typed !== '') {
+            return Str::lower($typed);
+        }
+
+        $product = $this->findManageable($this->variantProductId);
+
+        return Str::slug($product->name_en . ' ' . $this->v_name_en);
+    }
+
     public function saveVariant(ImageUploadService $img): void
     {
+        $this->findManageable($this->variantProductId);
+
+        $creating = ! $this->variantId;
+        $autoSku = $creating && count($this->v_size_ids) > 0;
+
         $this->validate([
             'v_color_id' => ['nullable', 'exists:colors,id'],
-            'v_size_id' => ['nullable', 'exists:sizes,id'],
-            'v_sku' => ['required', 'string', 'max:100', Rule::unique('variants', 'sku')->ignore($this->variantId)],
+            'v_size_ids.*' => ['exists:sizes,id'],
+            // New variant with sizes ticked: this field is only an optional prefix.
+            'v_sku' => $autoSku
+                ? ['nullable', 'string', 'max:80']
+                : ['required', 'string', 'max:100', Rule::unique('variants', 'sku')->ignore($this->variantId)],
             'v_barcode' => ['nullable', 'string', 'max:100', Rule::unique('variants', 'barcode')->ignore($this->variantId)],
             'v_name_en' => ['required', 'string', 'max:255'],
             'v_name_kh' => ['nullable', 'string', 'max:255'],
@@ -404,42 +479,107 @@ class ProductList extends Component
             'v_image' => 'image',
         ]);
 
+        // One row per ticked size. When editing, the first row is the edited variant.
+        $rows = $this->v_size_ids
+            ? collect($this->skuPreview)->map(fn($sku, $sizeId) => ['size_id' => $sizeId, 'sku' => $sku])->values()
+            : collect([['size_id' => null, 'sku' => trim($this->v_sku)]]);
+
+        // Same name + color + size on one product is a real duplicate.
+        foreach ($rows as $index => $row) {
+            // Only the first row can be the variant being edited.
+            $ignoreId = $index === 0 ? $this->variantId : null;
+
+            $duplicate = Variant::where('product_id', $this->variantProductId)
+                ->whereRaw('lower(name_en) = ?', [Str::lower($this->v_name_en)])
+                ->where('color_id', $this->v_color_id ?: null)
+                ->where('size_id', $row['size_id'])
+                ->when($ignoreId, fn($q, $id) => $q->where('id', '!=', $id))
+                ->exists();
+
+            if ($duplicate) {
+                $size = $this->sizes->firstWhere('id', $row['size_id'])?->name_en ?? '—';
+                $this->addError('v_name_en', __('A variant with this name, color and size (:size) already exists.', ['size' => $size]));
+
+                return;
+            }
+        }
+
+        $skus = $rows->pluck('sku')->map(fn($s) => Str::lower($s));
+
+        $taken = Variant::whereIn(DB::raw('lower(sku)'), $skus->all())
+            ->when($this->variantId, fn($q, $id) => $q->where('id', '!=', $id))
+            ->pluck('sku')
+            ->merge($skus->duplicates())
+            ->unique();
+
+        if ($taken->isNotEmpty()) {
+            $this->addError('v_sku', __('SKU already used: :skus', ['skus' => $taken->implode(', ')]));
+
+            return;
+        }
+
         $data = [
             'product_id' => $this->variantProductId,
             'color_id' => $this->v_color_id ?: null,
-            'size_id' => $this->v_size_id ?: null,
-            'sku' => $this->v_sku,
-            'barcode' => $this->v_barcode ?: null,
             'name_en' => $this->v_name_en,
             'name_kh' => $this->v_name_kh ?: null,
             'price' => $this->v_price,
-            'cost_price' => $this->v_cost_price !== '' ? $this->v_cost_price : null,
+            'cost_price' => $this->v_cost_price ?: 0,
             'is_active' => $this->v_is_active,
         ];
 
-        if ($this->variantId) {
+        // A barcode identifies one item: the edited variant, or a single new one.
+        $barcode = $this->v_barcode ?: null;
+        $variant = null;
+        $oldImage = null;
+
+        if (! $creating) {
             $variant = Variant::where('product_id', $this->variantProductId)->findOrFail($this->variantId);
-
-            if ($this->v_image) {
-                $new = $img->upload($this->v_image, 'variants');
-                $img->delete($variant->image_url);
-                $data['image_url'] = $new;
-            } elseif ($this->v_remove_image) {
-                $img->delete($variant->image_url);
-                $data['image_url'] = null;
-            }
-
-            $variant->update($data);
-        } else {
-            if ($this->v_image) {
-                $data['image_url'] = $img->upload($this->v_image, 'variants');
-            }
-
-            Variant::create(['id' => (string) Str::uuid(), ...$data]);
+            $oldImage = $variant->image_url;
         }
 
+        // Uploaded once and shared by all sizes.
+        if ($this->v_image) {
+            $data['image_url'] = $img->upload($this->v_image, 'variants');
+        } elseif ($this->v_remove_image) {
+            $data['image_url'] = null;
+        }
+
+        // Sizes added while editing also get the current image.
+        $newData = $data + ['image_url' => $oldImage];
+
+        DB::transaction(function () use ($rows, $data, $newData, $barcode, $variant) {
+            foreach ($rows as $index => $row) {
+                if ($variant && $index === 0) {
+                    $variant->update([...$data, ...$row, 'barcode' => $barcode]);
+
+                    continue;
+                }
+
+                Variant::create([
+                    'id' => (string) Str::uuid(),
+                    ...$newData,
+                    ...$row,
+                    'barcode' => ! $variant && $rows->count() === 1 ? $barcode : null,
+                ]);
+            }
+        });
+
+        if (array_key_exists('image_url', $data)) {
+            $this->deleteVariantImage($img, $oldImage);
+        }
+
+        $count = $rows->count();
         $this->resetVariantForm();
-        $this->dispatch('notify', message: __('Variant saved successfully.'), type: 'success');
+        $this->dispatch('notify', message: trans_choice('{1} Variant saved successfully.|[2,*] :count variants saved successfully.', $count), type: 'success');
+    }
+
+    /** Sizes can share one file, so delete it only when nothing uses it. */
+    protected function deleteVariantImage(ImageUploadService $img, ?string $path): void
+    {
+        if ($path && ! Variant::where('image_url', $path)->exists()) {
+            $img->delete($path);
+        }
     }
 
     public function toggleVariant(string $id): void
@@ -451,8 +591,9 @@ class ProductList extends Component
     public function deleteVariant(string $id, ImageUploadService $img): void
     {
         $variant = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
-        $img->delete($variant->image_url);
+        $path = $variant->image_url;
         $variant->delete();
+        $this->deleteVariantImage($img, $path);
 
         if ($this->variantId === $id) {
             $this->resetVariantForm();
@@ -466,7 +607,7 @@ class ProductList extends Component
         $this->reset([
             'variantId',
             'v_color_id',
-            'v_size_id',
+            'v_size_ids',
             'v_sku',
             'v_barcode',
             'v_name_en',
