@@ -4,10 +4,12 @@ namespace App\Services;
 
 use App\Exceptions\StockException;
 use App\Models\CashShift;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
 use App\Models\Discount;
 use App\Models\PaymentMethod;
+use App\Models\Product;
 use App\Models\Sale;
 use App\Models\Stock;
 use App\Models\User;
@@ -32,7 +34,7 @@ class SaleService
             $lines = $this->buildLines($locationId, $data['items']);
             $subtotal = round(collect($lines)->sum('line_total'), 2);
 
-            [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal);
+            [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal, $lines);
 
             $total = round($subtotal - $amount, 2); // no payments sent (and something to pay) = just calculate and keep it pending
             $hold = (bool) ($data['hold'] ?? false) || (empty($data['payments']) && $total > 0);
@@ -79,7 +81,7 @@ class SaleService
         $lines = $this->buildLines($locationId, $data['items']);
         $subtotal = round(collect($lines)->sum('line_total'), 2);
 
-        [, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal);
+        [, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal, $lines);
 
         return [
             'lines' => collect($lines)->keyBy('variant_id')->all(),
@@ -113,7 +115,7 @@ class SaleService
             $lines = $this->buildLines($s->location_id, $data['items']);
             $subtotal = round(collect($lines)->sum('line_total'), 2);
 
-            [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal);
+            [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal, $lines);
 
             $total = round($subtotal - $amount, 2);
 
@@ -346,16 +348,13 @@ class SaleService
     }
 
     /** coupon > manual > customer personal > customer group */
-    private function orderDiscount(array $data, ?Customer $customer, float $subtotal): array
+    private function orderDiscount(array $data, ?Customer $customer, float $subtotal, array $lines): array
     {
         if (! empty($data['coupon_code'])) {
             $d = Discount::currentlyValid()->where('code', $data['coupon_code'])->first();
 
             if (! $d) {
                 throw new StockException('Coupon is invalid or expired.');
-            }
-            if ($d->scope !== 'order') {
-                throw new StockException('Only order-wide coupons can be used at checkout.');
             }
             if ($subtotal < (float) $d->min_order_amount) {
                 throw new StockException("Minimum order amount is {$d->min_order_amount}.");
@@ -364,7 +363,14 @@ class SaleService
                 throw new StockException('This coupon is not available for this customer.');
             }
 
-            return [$d->id, 'promotion', $d->type, (float) $d->value, $d->calculate($subtotal)];
+            // product / category coupons only count the matching items
+            $base = $this->couponBase($d, $lines, $subtotal);
+
+            if ($d->scope !== 'order' && $base <= 0) {
+                throw new StockException('This coupon does not apply to any item in the cart.');
+            }
+
+            return [$d->id, 'promotion', $d->type, (float) $d->value, $d->calculate($base)];
         }
 
         if (! empty($data['discount'])) {
@@ -378,6 +384,42 @@ class SaleService
         }
 
         return [null, null, null, 0, 0.0];
+    }
+
+    /** The part of the order a coupon is calculated on (after item discounts). */
+    private function couponBase(Discount $d, array $lines, float $subtotal): float
+    {
+        if ($d->scope === 'order') {
+            return $subtotal;
+        }
+
+        $lines = collect($lines);
+
+        $productIds = match ($d->scope) {
+            'product' => $d->products()->pluck('products.id')->all(),
+            'category' => Product::query()
+                ->whereIn('id', $lines->pluck('product_id'))
+                ->whereIn('category_id', $this->couponCategoryIds($d))
+                ->pluck('id')->all(),
+            default => [],
+        };
+
+        return round((float) $lines->whereIn('product_id', $productIds)->sum('line_total'), 2);
+    }
+
+    /** The coupon's categories plus all their subcategories. */
+    private function couponCategoryIds(Discount $d): array
+    {
+        $parents = Category::query()->pluck('parent_id', 'id');
+        $ids = $d->categories()->pluck('categories.id')->all();
+        $next = $ids;
+
+        while ($next) {
+            $next = $parents->filter(fn($parent) => in_array($parent, $next))->keys()->diff($ids)->all();
+            $ids = [...$ids, ...$next];
+        }
+
+        return $ids;
     }
 
     /**

@@ -334,7 +334,7 @@ class SaleFormPage extends Component
     {
         return $this->saleId
             ? $this->findSale($this->saleId)->location_id
-            : $this->myShift()?->location_id;
+            : $this->myShift()?->register?->location_id;
     }
 
     private function inStock($query)
