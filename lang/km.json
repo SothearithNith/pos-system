@@ -568,5 +568,10 @@
     "Low stock": "ស្តុកនៅសល់តិច",
     "units": "ឯកតា",
     "Only order-wide coupons can be used at checkout.": "មានតែប័ណ្ណបញ្ចុះតម្លៃដែលអនុវត្តចំពោះការបញ្ជាទិញទាំងមូលប៉ុណ្ណោះ ទើបអាចប្រើប្រាស់បាននៅពេលទូទាត់ប្រាក់។",
-    "Coupon": "ប័ណ្ណបញ្ចុះតម្លៃ"
+    "Coupon": "ប័ណ្ណបញ្ចុះតម្លៃ",
+    "Try a different search, or clear the filters.": "សាកល្បងស្វែងរកតាមវិធីផ្សេង ឬលុបការកំណត់តម្រងចេញ។",
+    "completed sales": "ការលក់ដែលបានបញ្ចប់",
+    "Change to give": "អាមជូនទៅវិញ",
+    "success": "ជោគជ័យ",
+    "Revenue (completed)": "ចំណូល (បានបញ្ចប់)"
 }
