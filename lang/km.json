@@ -559,5 +559,14 @@
     "Make the first sale": "ធ្វើការលក់លើកដំបូង",
     "Purchase ordered.": "បានបញ្ជាទិញ។",
     "Stock received.": "បានទទួលទំនិញ។",
-    "Receive": "ទទួល"
+    "Receive": "ទទួល",
+    "All variants of this product": "គ្រប់ប្រភេទនៃផលិតផលនេះ",
+    "Use this level for every size and color.": "ប្រើកម្រិតនេះសម្រាប់គ្រប់ទំហំ និងពណ៌។",
+    "All my locations": "ទីតាំងទាំងអស់របស់ខ្ញុំ",
+    "Not only Main Warehouse.": "មិនមែនគ្រាន់តែជាឃ្លាំងមេនោះទេ។",
+    "Search name, SKU or barcode…": "ស្វែងរកឈ្មោះ, SKU ឬបាកូដ…",
+    "Low stock": "ស្តុកនៅសល់តិច",
+    "units": "ឯកតា",
+    "Only order-wide coupons can be used at checkout.": "មានតែប័ណ្ណបញ្ចុះតម្លៃដែលអនុវត្តចំពោះការបញ្ជាទិញទាំងមូលប៉ុណ្ណោះ ទើបអាចប្រើប្រាស់បាននៅពេលទូទាត់ប្រាក់។",
+    "Coupon": "ប័ណ្ណបញ្ចុះតម្លៃ"
 }
