@@ -471,6 +471,7 @@
     "Void": "មោឃៈ",
     "New sale": "ការលក់ថ្មី",
     "Sell": "លក់",
+    "Sale": "លក់",
     "Hold": "រក្សារទុក",
     "Charge": "គិតថ្លៃ",
     "Coupon, discount, note": "ប័ណ្ណ, ការបញ្ចុះតម្លៃ, កំណត់ចំណាំ",
@@ -494,5 +495,8 @@
     "Exact": "ពិតប្រាកដ",
     "Still to pay": "នៅសល់ត្រូវបង់",
     "Void this sale": "លុបចោលការលក់នេះ",
-    "Confirm void": "បញ្ជាក់ការលុបចោល"
+    "Confirm void": "បញ្ជាក់ការលុបចោល",
+    "Stock movements": "ចលនាស្តុក",
+    "Void this sale?": "លុបចោលការលក់នេះឬ?",
+    "Stock will be returned.": "ទំនិញនឹងត្រូវបានបញ្ជូនត្រឡប់មកវិញ។"
 }
