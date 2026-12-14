@@ -52,4 +52,14 @@ class User extends Authenticatable
         return $this->belongsToMany(StockLocation::class, 'user_locations', 'user_id', 'location_id')
             ->withTimestamps();
     }
+    public function allowedLocationIds(): array
+    {
+        return $this->locations()
+            ->pluck($this->locations()->getRelated()->getQualifiedKeyName())
+            ->push($this->default_location_id)
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
 }

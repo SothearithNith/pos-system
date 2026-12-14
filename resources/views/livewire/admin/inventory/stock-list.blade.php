@@ -229,6 +229,14 @@
                                             {{ trans_choice('{1} :count variant|[2,*] :count variants', $groupRows->count()) }}
                                             <span class="mx-1 text-slate-300 dark:text-slate-600">·</span>
                                             {{ $qty($groupRows->sum('quantity')) }} {{ __('units') }}</span>
+                                        @if ($canWrite && $product)
+                                            <button type="button" @click.stop
+                                                wire:click="openProductMin({{ $first->id }})"
+                                                title="{{ __('Set low stock level for this product') }}"
+                                                aria-label="{{ __('Set low stock level for this product') }}"
+                                                class="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><i
+                                                    class="bi bi-bell"></i></button>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>
@@ -313,23 +321,32 @@
                         $pName = $product?->name_en ?? ($first->variant?->name_en ?? __('Unknown product'));
                         $pImg = $this->productImage($product);
                     @endphp
-                    <button type="button" wire:key="mgh-{{ $gid }}"
-                        @click="closed['{{ $gid }}'] = ! closed['{{ $gid }}']"
-                        class="flex w-full items-center gap-2.5 bg-slate-50/70 px-4 py-2.5 text-left dark:bg-white/[0.03]">
-                        <i class="bi bi-chevron-down text-[10px] text-slate-400 transition-transform"
-                            :class="closed['{{ $gid }}'] ? '-rotate-90' : ''"></i>
-                        @if ($pImg)
-                            <img src="{{ $pImg }}" alt="" loading="lazy"
-                                class="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-white/10">
-                        @else
+                    <div wire:key="mgh-{{ $gid }}"
+                        class="flex items-center bg-slate-50/70 dark:bg-white/[0.03]">
+                        <button type="button"
+                            @click="closed['{{ $gid }}'] = ! closed['{{ $gid }}']"
+                            class="flex min-w-0 flex-1 items-center gap-2.5 px-4 py-2.5 text-left">
+                            <i class="bi bi-chevron-down text-[10px] text-slate-400 transition-transform"
+                                :class="closed['{{ $gid }}'] ? '-rotate-90' : ''"></i>
+                            @if ($pImg)
+                                <img src="{{ $pImg }}" alt="" loading="lazy"
+                                    class="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-white/10">
+                            @else
+                                <span
+                                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-[10px] font-bold text-white">{{ mb_strtoupper(mb_substr($pName, 0, 2)) }}</span>
+                            @endif
                             <span
-                                class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-[10px] font-bold text-white">{{ mb_strtoupper(mb_substr($pName, 0, 2)) }}</span>
+                                class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $pName }}</span>
+                            <span
+                                class="text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ $groupRows->count() }}</span>
+                        </button>
+                        @if ($canWrite && $product)
+                            <button type="button" wire:click="openProductMin({{ $first->id }})"
+                                aria-label="{{ __('Set low stock level for this product') }}"
+                                class="mr-3 shrink-0 rounded-lg p-2 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10"><i
+                                    class="bi bi-bell"></i></button>
                         @endif
-                        <span
-                            class="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $pName }}</span>
-                        <span
-                            class="text-xs tabular-nums text-slate-500 dark:text-slate-400">{{ $groupRows->count() }}</span>
-                    </button>
+                    </div>
 
                     <div wire:key="mgb-{{ $gid }}" class="divide-y divide-slate-100 dark:divide-white/5"
                         x-show="! closed['{{ $gid }}']">
@@ -466,8 +483,9 @@
                             {{ $modal === 'min' ? __('Low stock level') : __('Opening stock') }}</h2>
                         <p class="truncate text-xs text-slate-500 dark:text-slate-400">
                             @if ($modal === 'min')
-                                {{ $this->variantLabel($this->current->variant) }} ·
-                                {{ $this->current->location?->name_en }}
+                                {{ $min_apply_all ? $this->current->variant?->product?->name_en : $this->variantLabel($this->current->variant) }}
+                                ·
+                                {{ $min_apply_all && $min_all_locations ? __('All locations') : $this->current->location?->name_en }}
                             @else
                                 {{ __('Add the first stock of products to a location.') }}
                             @endif
@@ -481,7 +499,9 @@
                 <div
                     class="relative min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5 text-sm text-slate-700 dark:text-slate-200">
                     @if ($modal === 'min')
-                        <p>{{ __('On hand') }}: <b>{{ $qty($this->current->quantity) }}</b></p>
+                        @unless ($min_apply_all)
+                            <p>{{ __('On hand') }}: <b>{{ $qty($this->current->quantity) }}</b></p>
+                        @endunless
                         <div>
                             <label for="min_quantity"
                                 class="{{ $label }}">{{ __('Alert when stock is at or below') }}</label>
@@ -491,6 +511,49 @@
                             @error('min_quantity')
                                 <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                             @enderror
+                        </div>
+
+                        @php
+                            $options = [
+                                [
+                                    'min_apply_all',
+                                    $min_apply_all,
+                                    'bi-layers',
+                                    __('All variants of this product'),
+                                    __('Use this level for every size and color.'),
+                                ],
+                            ];
+
+                            if ($min_apply_all && $this->locations->count() > 1) {
+                                $options[] = [
+                                    'min_all_locations',
+                                    $min_all_locations,
+                                    'bi-geo-alt',
+                                    __('All my locations'),
+                                    __('Not only :name.', ['name' => $this->current->location?->name_en]),
+                                ];
+                            }
+                        @endphp
+
+                        <div class="space-y-2.5">
+                            @foreach ($options as [$model, $on, $icon, $title, $hint])
+                                <label wire:key="opt-{{ $model }}"
+                                    class="flex cursor-pointer items-center gap-3 rounded-2xl p-3 ring-1 transition {{ $on ? 'bg-indigo-50/70 ring-indigo-300 dark:bg-indigo-500/10 dark:ring-indigo-500/40' : 'bg-slate-50 ring-slate-200 hover:ring-indigo-300 dark:bg-slate-800/60 dark:ring-white/10' }}">
+                                    <span
+                                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lg transition {{ $on ? 'bg-indigo-600 text-white' : 'bg-white text-slate-400 dark:bg-white/10' }}"><i
+                                            class="bi {{ $icon }}"></i></span>
+                                    <span class="min-w-0 flex-1">
+                                        <span
+                                            class="block text-sm font-semibold text-slate-900 dark:text-white">{{ $title }}</span>
+                                        <span
+                                            class="block text-xs text-slate-500 dark:text-slate-400">{{ $hint }}</span>
+                                    </span>
+                                    <input type="checkbox" wire:model.live="{{ $model }}"
+                                        class="peer sr-only">
+                                    <span
+                                        class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all after:content-[''] peer-checked:bg-indigo-600 peer-checked:after:left-[1.375rem] peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:bg-slate-600 dark:peer-checked:bg-indigo-500"></span>
+                                </label>
+                            @endforeach
                         </div>
                     @else
                         <div class="grid gap-4 sm:grid-cols-2">

@@ -45,6 +45,8 @@ class StockList extends Component
 
     // ---- Low stock level ----
     public $min_quantity = 0;
+    public bool $min_apply_all = false; // every variant of the product
+    public bool $min_all_locations = false;
 
     /* ---------------------------------------------------------------- */
     /*  Scope                                                            */
@@ -59,6 +61,18 @@ class StockList extends Component
         return $id ? (int) $id : null;
     }
 
+    /** The user's default and extra locations. Empty = not limited. */
+    #[Computed]
+    public function userLocationIds(): array
+    {
+        return auth()->user()?->allowedLocationIds() ?? [];
+    }
+
+    private function canUseLocation($id): bool
+    {
+        return $this->locations->contains(fn($l) => (string) $l->getKey() === (string) $id);
+    }
+
     private function scoped()
     {
         if (! $this->clientId) {
@@ -66,6 +80,8 @@ class StockList extends Component
         }
 
         $query = Stock::query();
+
+        $query->when($this->userLocationIds, fn($q, $ids) => $q->whereIn('location_id', $ids));
 
         // stock rows are limited through their location when they have no client column
         return Schema::hasColumn((new Stock)->getTable(), 'client_id')
@@ -89,6 +105,7 @@ class StockList extends Component
     {
         return (new Stock)->location()->getRelated()->newQuery()
             ->when($this->clientId, fn($q) => $q->where('client_id', $this->clientId))
+            ->when($this->userLocationIds, fn($q, $ids) => $q->whereKey($ids))
             ->orderBy('name_en')->get();
     }
 
@@ -112,7 +129,7 @@ class StockList extends Component
         }
 
         // opening stock is per location, so a location must be chosen first
-        if ($this->location_id === '' || $this->location_id === null) {
+        if (! $this->canUseLocation($this->location_id)) {
             return null;
         }
 
@@ -295,6 +312,10 @@ class StockList extends Component
 
         $this->closeModal();
         $this->modal = 'opening';
+
+        // preselect the user's default location
+        $default = auth()->user()->default_location_id;
+        $this->location_id = $this->canUseLocation($default) ? (string) $default : '';
     }
 
     public function addItem(string $variantId): void
@@ -335,6 +356,9 @@ class StockList extends Component
         $request = StockOpeningRequest::create('/', 'POST')->setUserResolver(fn() => auth()->user());
         $data = $this->validate($request->rules(), $request->messages());
 
+        // the browser can send any id, so check it again here
+        abort_unless($this->canUseLocation($data['location_id']), 403);
+
         $items = array_map(fn($i) => array_filter([
             'variant_id' => $i['variant_id'],
             'quantity' => (int) $i['quantity'],
@@ -364,19 +388,38 @@ class StockList extends Component
         $this->modal = 'min';
     }
 
+    /** From the product row: opens with "all variants" already ticked. */
+    public function openProductMin(int $id): void
+    {
+        $this->openMin($id);
+        $this->min_apply_all = true;
+        $this->min_all_locations = $this->locationFilter === '';
+    }
+
     public function saveMin(): void
     {
         $s = $this->findOwn($this->stockId);
         $data = $this->validate(['min_quantity' => ['required', 'integer', 'min:0']]);
+        $productId = $s->variant?->product_id;
 
-        $s->update($data);
+        if ($this->min_apply_all && $productId) {
+            // scoped() keeps this inside the user's client and locations
+            $count = $this->scoped()
+                ->when(! $this->min_all_locations, fn($q) => $q->where('location_id', $s->location_id))
+                ->whereHas('variant', fn($v) => $v->where('product_id', $productId))
+                ->update(['min_quantity' => (int) $data['min_quantity']]);
+        } else {
+            $s->update($data);
+            $count = 1;
+        }
+
         $this->closeModal();
-        $this->toast(__('Low stock level updated.'));
+        $this->toast(trans_choice('{1} Low stock level updated.|[2,*] Low stock level updated for :count variants.', $count));
     }
 
     public function closeModal(): void
     {
-        $this->reset(['modal', 'stockId', 'location_id', 'supplier_id', 'items', 'variantSearch', 'productSearch', 'productId', 'min_quantity']);
+        $this->reset(['modal', 'stockId', 'location_id', 'supplier_id', 'items', 'variantSearch', 'productSearch', 'productId', 'min_quantity', 'min_apply_all', 'min_all_locations']);
         $this->resetValidation();
         unset($this->current);
     }
@@ -457,7 +500,7 @@ class StockList extends Component
         ];
 
         return view('livewire.admin.inventory.stock-list', [
-            'stocks' => $stocks, 
+            'stocks' => $stocks,
             'groups' => $stocks->getCollection()->groupBy(fn($s) => (string) ($s->variant?->product_id ?? '')),
             'stats' => $stats,
         ]);
