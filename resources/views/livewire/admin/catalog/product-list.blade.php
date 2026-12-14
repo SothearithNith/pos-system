@@ -12,8 +12,7 @@
     $money = fn($v) => number_format((float) $v, 2);
 @endphp
 
-<div class="space-y-5" x-data="{ toast: null, t: null, preview: null }"
-    @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 3500)">
+<div class="space-y-5" x-data="{ preview: null }">
 
     {{-- Header --}}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1083,8 +1082,7 @@
                                                             class="rounded-lg p-1.5 text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 dark:hover:text-indigo-300"><i
                                                                 class="bi bi-pencil-square"></i></button>
                                                         <button type="button"
-                                                            wire:click="deleteVariant('{{ $v->id }}')"
-                                                            wire:confirm="{{ __('Delete this variant?') }}"
+                                                            wire:click="confirmDeleteVariant('{{ $v->id }}')"
                                                             aria-label="{{ __('Delete') }}"
                                                             class="rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"><i
                                                                 class="bi bi-trash3"></i></button>
@@ -1156,29 +1154,6 @@
         </div>
     @endif
 
-    {{-- Delete confirmation --}}
-    @if ($confirmingDeleteId)
-        <div class="fixed inset-0 z-[55] flex items-center justify-center p-4">
-            <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
-            <div
-                class="relative w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-                <span
-                    class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-xl text-rose-600 dark:bg-rose-500/15 dark:text-rose-300"><i
-                        class="bi bi-exclamation-triangle"></i></span>
-                <h3 class="mt-4 text-base font-bold text-slate-900 dark:text-white">{{ __('Delete this product?') }}
-                </h3>
-                <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ __('This action cannot be undone.') }}
-                </p>
-                <div class="mt-5 flex gap-2">
-                    <button type="button" wire:click="$set('confirmingDeleteId', null)"
-                        class="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-semibold text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ __('Cancel') }}</button>
-                    <button type="button" wire:click="delete" wire:loading.attr="disabled"
-                        class="flex-1 rounded-xl bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">{{ __('Delete') }}</button>
-                </div>
-            </div>
-        </div>
-    @endif
-
     {{-- Full image preview (lightbox) --}}
     <div x-show="preview" x-cloak x-transition.opacity @keydown.escape.window="preview = null"
         @click="preview = null"
@@ -1193,14 +1168,5 @@
                 <i class="bi bi-x-lg"></i>
             </button>
         </figure>
-    </div>
-
-    {{-- Toast --}}
-    <div x-show="toast" x-cloak x-transition
-        class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
-        <i class="bi"
-            :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
-                'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
-        <span x-text="toast?.message"></span>
     </div>
 </div>

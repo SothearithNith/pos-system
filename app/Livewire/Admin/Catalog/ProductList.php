@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Catalog;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Client;
@@ -15,6 +16,8 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -24,7 +27,7 @@ use Livewire\WithPagination;
 #[Title('Product')]
 class ProductList extends Component
 {
-    use WithPagination, WithFileUploads;
+    use WithPagination, WithFileUploads, WithAlerts;
 
     // ---- Filters ----
     public string $search = '';
@@ -35,8 +38,8 @@ class ProductList extends Component
 
     // ---- Product form ----
     public bool $showForm = false;
+    #[Locked]
     public ?string $editingId = null;
-    public ?string $confirmingDeleteId = null;
     public $client_id = '';
     public $category_id = '';
     public $brand_id = '';
@@ -50,8 +53,10 @@ class ProductList extends Component
     public bool $remove_image = false;
 
     // ---- Variants modal ----
+    #[Locked]
     public ?string $variantProductId = null;
     public bool $showVariantForm = false;
+    #[Locked]
     public ?string $variantId = null;
     public $v_color_id = '';
     public array $v_size_ids = [];
@@ -276,7 +281,7 @@ class ProductList extends Component
         }
 
         $this->closeForm();
-        $this->dispatch('notify', message: $message, type: 'success');
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(string $id): void
@@ -284,28 +289,35 @@ class ProductList extends Component
         $p = $this->findManageable($id);
         $p->update(['is_active' => ! $p->is_active]);
 
-        $this->dispatch('notify', message: __('Product status updated successfully.'), type: 'success');
+        $this->toast('success', __('Product status updated successfully.'));
     }
 
     public function confirmDelete(string $id): void
     {
-        $this->confirmingDeleteId = $this->findManageable($id)->id;
+        $p = $this->findManageable($id);
+
+        $this->confirm(
+            'delete-product',
+            __('Delete this product?'),
+            __(':name and all its variants will be deleted. This action cannot be undone.', ['name' => $p->name_en]),
+            ['id' => $p->id],
+            danger: true,
+        );
     }
 
-    public function delete(ImageUploadService $img): void
+    #[On('delete-product')]
+    public function delete(string $id, ImageUploadService $img): void
     {
-        if (! $this->confirmingDeleteId) {
-            return;
-        }
+        $p = $this->findManageable($id);
+        $paths = Variant::where('product_id', $p->id)->pluck('image_url')->filter()->unique();
+        $productImage = $p->image_url;
 
-        $p = $this->findManageable($this->confirmingDeleteId);
-        Variant::where('product_id', $p->id)->pluck('image_url')->filter()->unique()
-            ->each(fn($path) => $img->delete($path));
-        $img->delete($p->image_url);
         $p->delete();
 
-        $this->confirmingDeleteId = null;
-        $this->dispatch('notify', message: __('Product deleted successfully.'), type: 'success');
+        $paths->each(fn($path) => $img->delete($path));
+        $img->delete($productImage);
+
+        $this->toast('success', __('Product deleted successfully.'));
     }
 
     protected function resetForm(): void
@@ -570,8 +582,59 @@ class ProductList extends Component
         }
 
         $count = $rows->count();
+        $imageChanged = $variant && array_key_exists('image_url', $data);
+
         $this->resetVariantForm();
-        $this->dispatch('notify', message: trans_choice('{1} Variant saved successfully.|[2,*] :count variants saved successfully.', $count), type: 'success');
+
+        $others = $imageChanged ? $this->siblingsWithOtherImage($variant)->count() : 0;
+
+        // SweetAlert shows one popup at a time, so ask instead of showing a toast.
+        if ($others > 0) {
+            $this->confirm(
+                'apply-variant-image',
+                $variant->image_url ? __('Use this image for all sizes?') : __('Remove the image from all sizes?'),
+                __('Saved. Also change :count other variant(s) of ":name" with the same color?', [
+                    'count' => $others,
+                    'name' => $variant->name_en,
+                ]),
+                ['id' => $variant->id],
+            );
+
+            return;
+        }
+
+        $this->toast('success', trans_choice('{1} Variant saved successfully.|[2,*] :count variants saved successfully.', $count));
+    }
+
+    /** Same product, name and color, but showing a different image. */
+    protected function siblingsWithOtherImage(Variant $source)
+    {
+        return Variant::where('product_id', $source->product_id)
+            ->where('id', '!=', $source->id)
+            ->whereRaw('lower(name_en) = ?', [Str::lower($source->name_en)])
+            ->where('color_id', $source->color_id)
+            ->where(function ($q) use ($source) {
+                if ($source->image_url) {
+                    $q->whereNull('image_url')->orWhere('image_url', '!=', $source->image_url);
+                } else {
+                    $q->whereNotNull('image_url');
+                }
+            });
+    }
+
+    #[On('apply-variant-image')]
+    public function applyImageToSiblings(string $id, ImageUploadService $img): void
+    {
+        $this->findManageable($this->variantProductId);
+        $source = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
+
+        $siblings = $this->siblingsWithOtherImage($source)->get();
+        $oldPaths = $siblings->pluck('image_url')->filter()->unique();
+
+        Variant::whereIn('id', $siblings->pluck('id'))->update(['image_url' => $source->image_url]);
+        $oldPaths->each(fn($path) => $this->deleteVariantImage($img, $path));
+
+        $this->toast('success', __('Image updated on all sizes.'));
     }
 
     /** Sizes can share one file, so delete it only when nothing uses it. */
@@ -588,8 +651,24 @@ class ProductList extends Component
         $v->update(['is_active' => ! $v->is_active]);
     }
 
+    public function confirmDeleteVariant(string $id): void
+    {
+        $this->findManageable($this->variantProductId);
+        $v = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
+
+        $this->confirm(
+            'delete-variant',
+            __('Delete this variant?'),
+            $v->sku,
+            ['id' => $v->id],
+            danger: true,
+        );
+    }
+
+    #[On('delete-variant')]
     public function deleteVariant(string $id, ImageUploadService $img): void
     {
+        $this->findManageable($this->variantProductId);
         $variant = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
         $path = $variant->image_url;
         $variant->delete();
@@ -599,7 +678,7 @@ class ProductList extends Component
             $this->resetVariantForm();
         }
 
-        $this->dispatch('notify', message: __('Variant deleted successfully.'), type: 'success');
+        $this->toast('success', __('Variant deleted successfully.'));
     }
 
     public function resetVariantForm(): void

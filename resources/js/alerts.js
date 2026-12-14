@@ -55,12 +55,11 @@ export function alertBox({
         confirmButtonText: confirmText,
     });
 }
-
 /** Ask first, then dispatch a Livewire event if the user agrees. */
 export async function confirmAction({
     title = "",
     text = "",
-    event,
+    callback, // was "event"
     params = {},
     confirmText = "Yes",
     cancelText = "Cancel",
@@ -79,8 +78,8 @@ export async function confirmAction({
         confirmButtonColor: danger ? "#e11d48" : "#4f46e5",
     });
 
-    if (result.isConfirmed && event) {
-        window.Livewire.dispatch(event, params);
+    if (result.isConfirmed && callback) {
+        window.Livewire.dispatch(callback, params); // was "event"
     }
 }
 
