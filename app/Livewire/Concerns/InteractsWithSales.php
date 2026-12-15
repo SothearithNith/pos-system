@@ -86,14 +86,16 @@ trait InteractsWithSales
 
     /* ---------- messages ---------- */
 
+    /** Always: toast($message, $type). Types: success | error | warning | info */
     protected function toast(string $message, string $type = 'success'): void
     {
         $this->dispatch('notify', type: $type, message: $message);
     }
 
+    /** Shown after a redirect. The toast partial reads session('toast'). */
     protected function flashToast(string $message, string $type = 'success'): void
     {
-        session()->flash($type, $message);
+        session()->flash('toast', ['type' => $type, 'message' => $message]);
     }
 
     protected function attempt(callable $action): mixed
@@ -101,7 +103,7 @@ trait InteractsWithSales
         try {
             return $action();
         } catch (StockException $e) {
-            $this->toast('error', $e->getMessage());
+            $this->toast($e->getMessage(), 'error');
 
             return null;
         }

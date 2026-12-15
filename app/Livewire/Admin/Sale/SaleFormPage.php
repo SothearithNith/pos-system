@@ -44,6 +44,9 @@ class SaleFormPage extends Component
     public string $note = '';
     public array $items = [];
 
+    /** Inline stock message shown in the cart (works even if the toast is missed) */
+    public ?string $stockNotice = null;
+
     public function mount($sale = null): void
     {
         $this->guardOperator();
@@ -142,27 +145,28 @@ class SaleFormPage extends Component
             $this->addItem($variant->id);
             $this->productSearch = '';
         } elseif ($this->variantQuery()->where($match)->exists()) {
-            $this->toast('warning', __('This item is out of stock.'));
+            $this->toast(__('This item is out of stock.'), 'warning');
         }
     }
 
     /* ------------------------------------------------------------------ */
     /* cart                                                                */
 
-    /** Step 2: pick a variant. Picking it again adds one more. */
+    /** Step 2: pick a variant. Picking it again adds one more (never above the stock). */
     public function addItem($variantId): void
     {
+        $this->stockNotice = null;
         $v = $this->sellableQuery()->find($variantId);
 
         if (! $v) {
-            $this->toast('warning', __('This item is out of stock.'));
+            $this->toast(__('This item is out of stock.'), 'warning');
 
             return;
         }
 
         foreach ($this->items as $k => $item) {
             if ($item['variant_id'] === $v->id) {
-                $this->items[$k]['quantity'] = (int) $item['quantity'] + 1;
+                $this->items[$k]['quantity'] = $this->capQuantity($v->id, (int) $item['quantity'] + 1);
 
                 return;
             }
@@ -182,9 +186,33 @@ class SaleFormPage extends Component
 
     public function changeQty(int $index, int $by): void
     {
-        if (isset($this->items[$index])) {
-            $this->items[$index]['quantity'] = max(1, (int) $this->items[$index]['quantity'] + $by);
+        $this->stockNotice = null;
+        if (! isset($this->items[$index])) {
+            return;
         }
+
+        $item = $this->items[$index];
+
+        $this->items[$index]['quantity'] = $this->capQuantity(
+            $item['variant_id'],
+            (int) $item['quantity'] + $by
+        );
+    }
+
+    /** A typed quantity (wire:model on the input) is capped to the stock too. */
+    public function updatedItems($value, $key): void
+    {
+        $this->stockNotice = null;
+        [$index, $field] = array_pad(explode('.', (string) $key), 2, null);
+
+        if ($field !== 'quantity' || ! isset($this->items[$index])) {
+            return;
+        }
+
+        $this->items[$index]['quantity'] = $this->capQuantity(
+            $this->items[$index]['variant_id'],
+            (int) $value
+        );
     }
 
     public function removeItem(int $index): void
@@ -291,6 +319,7 @@ class SaleFormPage extends Component
 
             if ($quote['total'] > 0) {
                 $this->addError('payments', __('Choose a payment method first.'));
+                $this->toast(__('Choose a payment method first.'), 'error');
 
                 return;
             }
@@ -312,6 +341,81 @@ class SaleFormPage extends Component
     }
 
     /* ------------------------------------------------------------------ */
+    /* stock                                                               */
+
+    /** Where this sale sells from: the held sale's location, or the open shift's. */
+    #[Computed]
+    public function stockLocationId()
+    {
+        return $this->saleId
+            ? $this->findSale($this->saleId)->location_id
+            : $this->myShift()?->register?->location_id;
+    }
+
+    /** The stock of this sale's own location counts. Without a known location, stock anywhere counts. */
+    private function inStock($query)
+    {
+        $locationId = $this->stockLocationId;
+
+        return $query->whereHas('stocks', fn($s) => $s
+            ->where('quantity', '>', 0)
+            ->when($locationId, fn($q, $id) => $q->where('location_id', $id)));
+    }
+
+    /** Units of this variant available at this sale's location. */
+    private function availableStock($variantId): int
+    {
+        $variant = Variant::query()->find($variantId);
+
+        if (! $variant) {
+            return 0;
+        }
+
+        return (int) $variant->stocks()
+            ->when($this->stockLocationId, fn($q, $id) => $q->where('location_id', $id))
+            ->sum('quantity');
+    }
+
+    /** variant id => units at this location, for the cart rows (one query) */
+    private function stockMap(): array
+    {
+        $location = $this->stockLocationId;
+        $ids = array_column($this->items, 'variant_id');
+
+        if (! $ids) {
+            return [];
+        }
+
+        return Variant::query()
+            ->whereIn('id', $ids)
+            ->withSum(['stocks as available' => fn($s) => $s
+                ->when($location, fn($q, $id) => $q->where('location_id', $id))], 'quantity')
+            ->get()
+            ->mapWithKeys(fn($v) => [$v->id => (int) $v->available])
+            ->all();
+    }
+
+    /** Cap a quantity to the stock at this location. Shows "Stock has only N." when it is too high. */
+    private function capQuantity($variantId, int $qty): int
+    {
+        $qty = max(1, $qty);
+        $max = $this->availableStock($variantId);
+
+        if ($qty > $max) {
+            $message = $max > 0
+                ? __('Stock has only :n.', ['n' => $max])
+                : __('This item is out of stock.');
+
+            $this->stockNotice = $message;
+            $this->toast($message, 'warning');
+
+            return max(1, $max);
+        }
+
+        return $qty;
+    }
+
+    /* ------------------------------------------------------------------ */
     /* helpers                                                             */
 
     private function variantQuery()
@@ -326,23 +430,6 @@ class SaleFormPage extends Component
     private function sellableQuery()
     {
         return $this->inStock($this->variantQuery());
-    }
-
-    /** Where this sale sells from: the held sale's location, or the open shift's. */
-    #[Computed]
-    public function stockLocationId()
-    {
-        return $this->saleId
-            ? $this->findSale($this->saleId)->location_id
-            : $this->myShift()?->register?->location_id;
-    }
-
-    private function inStock($query)
-    {
-        return $query->whereHas('stocks', fn($s) => $s
-            ->where('quantity', '>', 0)
-            // without a known location, stock anywhere counts
-            ->when($this->stockLocationId, fn($q, $id) => $q->where('location_id', $id)));
     }
 
     private function productQuery()
@@ -502,6 +589,7 @@ class SaleFormPage extends Component
             'customerDiscount' => $this->customer_id && $quote ? ($quote['customer_discount'] ?? null) : null,
             'catalog' => $catalog,
             'images' => $images,
+            'stock' => $this->stockMap(),
             'quote' => $quote,
             'quoteError' => $quoteError,
             'summary' => $summary,
