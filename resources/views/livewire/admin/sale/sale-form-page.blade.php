@@ -393,7 +393,6 @@
                                                     class="h-7 w-7 rounded-l-lg text-slate-600 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-white/10">−</button>
                                                 <input type="number" min="1"
                                                     wire:model.live.debounce.400ms="items.{{ $k }}.quantity"
-                                                    value="{{ $item['quantity'] }}"
                                                     aria-label="{{ __('Quantity') }}"
                                                     class="h-7 w-10 border-0 bg-transparent p-0 text-center text-sm font-bold text-slate-900 [appearance:textfield] dark:text-white">
                                                 <button type="button" wire:click="changeQty({{ $k }}, 1)"
