@@ -589,5 +589,13 @@
     "Stock Movement": "ចលនាស្តុក",
     "Sale Void": "លុបចោលការលក់",
     "Stock will be added to the destination location.": "ទំនិញនឹងត្រូវបានបន្ថែមទៅកាន់ទីតាំងគោលដៅ។",
-    "Receive transfer": "ទទួលការផ្ទេរទំនិញ"
+    "Receive transfer": "ទទួលការផ្ទេរទំនិញ",
+    "Opening": "ការបើក",
+    "Transfer In": "ការផ្ទេរចូល",
+    "Transfer Out": "ផ្ទេរចេញ",
+    "Transfer updated.": "ការផ្ទេរត្រូវបានធ្វើបច្ចុប្បន្នភាព។",
+    "Transfer shipped. Stock has left the source location.": "ការផ្ទេរត្រូវបានដឹកជញ្ជូនចេញហើយ។ ទំនិញបានចាកចេញពីទីតាំងដើមរួចហើយ។",
+    "Transfer received. Stock added to the destination.": "បានទទួលការផ្ទេរ។ ទំនិញត្រូវបានបន្ថែមទៅកាន់គោលដៅ។",
+    "Transfer cancelled.": "ការផ្ទេរត្រូវបានលុបចោល។",
+    "Transfer deleted.": "ការផ្ទេរត្រូវបានលុប។"
 }

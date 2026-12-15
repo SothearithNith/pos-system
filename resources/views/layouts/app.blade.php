@@ -7,12 +7,12 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>{{ $title ?? config('app.name', 'POS') }}</title>
-
-    {{-- Runs BEFORE first paint: applies theme (light / dark / system) and the remembered sidebar state. --}}
     <script>
         (function() {
             var d = document.documentElement;
+            var LANGS = ['en', 'km'];
 
+            /* ---------- theme ---------- */
             function apply() {
                 var t = 'system';
                 try {
@@ -27,7 +27,44 @@
             if (!window.__themeBound) {
                 window.__themeBound = true;
                 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', apply);
+                // wire:navigate swaps the page: put the theme back every time
+                document.addEventListener('livewire:navigated', apply);
             }
+
+            /* ---------- language ----------
+               The server decides the text, so the choice is kept in localStorage AND in a cookie
+               (the SetLocale middleware reads the cookie). */
+            function saveCookie(l) {
+                document.cookie = 'locale=' + l + ';path=/;max-age=31536000;SameSite=Lax';
+            }
+            window.setLang = function(l) {
+                if (LANGS.indexOf(l) === -1) return;
+                try {
+                    localStorage.setItem('lang', l);
+                } catch (e) {}
+                saveCookie(l);
+                location.reload();
+            };
+
+            // First visit on this browser, or the cookie was cleared: bring the server in line once.
+            try {
+                var saved = localStorage.getItem('lang');
+                var shown = (d.getAttribute('lang') || 'en').split('-')[0];
+
+                if (saved && LANGS.indexOf(saved) !== -1 && saved !== shown) {
+                    saveCookie(saved);
+                    // sessionStorage flag = never reload twice in a row (no loop if the middleware is missing)
+                    if (!sessionStorage.getItem('lang-sync')) {
+                        sessionStorage.setItem('lang-sync', saved);
+                        location.reload();
+                    }
+                } else {
+                    sessionStorage.removeItem('lang-sync');
+                    if (!saved) localStorage.setItem('lang', shown);
+                }
+            } catch (e) {}
+
+            /* ---------- sidebar ---------- */
             try {
                 if (localStorage.getItem('sidebar-collapsed') === '1') d.dataset.collapsed = '1';
             } catch (e) {}
@@ -77,28 +114,27 @@
 </head>
 
 <body class="bg-[#EEF1F6] text-slate-800 dark:bg-[#0B0F17] dark:text-slate-200 antialiased transition-colors"
-    style="font-family: 'Plus Jakarta Sans', 'Noto Sans Khmer', sans-serif;">
-
-    {{--
-    Alpine state shared by sidebar + nav:
-      sidebarOpen = mobile drawer
-      collapsed   = desktop icon-only mode (remembered)
-      hover       = pointer is over the sidebar (desktop): temporarily expands the collapsed rail
-      expanded    = what the sidebar actually shows (not collapsed, or hovered)
-      theme       = 'light' | 'dark' | 'system' (remembered)
-      ready       = turns transitions on only after first paint
---}}
+    style="font-family: 'Plus Jakarta Sans', 'Noto Sans Khmer', sans-serif;"> 
     <div x-data="{
         sidebarOpen: false,
         collapsed: document.documentElement.dataset.collapsed === '1',
         hover: false,
         get expanded() { return !this.collapsed || this.hover },
         theme: (() => { try { return localStorage.getItem('theme') || 'system' } catch (e) { return 'system' } })(),
+        lang: (() => {
+            var shown = (document.documentElement.lang || 'en').split('-')[0];
+            try { return localStorage.getItem('lang') || shown } catch (e) { return shown }
+        })(),
         ready: false,
         setTheme(t) {
             this.theme = t;
             try { localStorage.setItem('theme', t) } catch (e) {}
             window.applyTheme();
+        },
+        setLang(l) {
+            if (l === this.lang) return;
+            this.lang = l;
+            window.setLang(l);
         },
     }" x-init="requestAnimationFrame(() => ready = true);
     $watch('collapsed', v => {
@@ -172,7 +208,6 @@
             </aside>
         </div>
 
-        {{-- Main --}}
         <div class="flex-1 flex flex-col min-w-0">
             <x-nav :title="$header ?? ($title ?? '')" />
 
