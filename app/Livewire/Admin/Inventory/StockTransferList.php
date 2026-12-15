@@ -14,6 +14,7 @@ use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
+use App\Services\ImageUploadService;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -73,10 +74,10 @@ class StockTransferList extends Component
         }
     }
 
-    /* ---------------------------------------------------------------
-     |  Computed
-     | --------------------------------------------------------------- */
-
+    private function imageUrl(?string $path): ?string
+    {
+        return $path ? app(ImageUploadService::class)->url($path) : null;
+    }
     #[Computed]
     public function locations()
     {
@@ -88,15 +89,27 @@ class StockTransferList extends Component
     {
         $id = $this->modal === 'confirm' ? $this->confirmId : $this->detailId;
 
-        return $id
+        $transfer = $id
             ? StockTransfer::with(['fromLocation', 'toLocation', 'items.variant.product'])->find($id)
             : null;
+
+        foreach ($transfer?->items ?? [] as $item) {
+            $item->image = $this->imageUrl($item->variant?->image_url ?: $item->variant?->product?->image_url);
+        }
+
+        return $transfer;
     }
 
     #[Computed]
     public function activeProduct(): ?Product
     {
-        return $this->activeProductId ? Product::find($this->activeProductId) : null;
+        $product = $this->activeProductId ? Product::find($this->activeProductId) : null;
+
+        if ($product) {
+            $product->image = $this->imageUrl($product->image_url);
+        }
+
+        return $product;
     }
 
     #[Computed]
@@ -104,21 +117,38 @@ class StockTransferList extends Component
     {
         $s = trim($this->productSearch);
 
-        return Product::query()
+        $products = Product::query()
+            ->with('variants:id,product_id,image_url')
             ->when($s !== '', fn($q) => $q->where(
                 fn($w) => $w->where('name_en', 'like', "%{$s}%")->orWhere('name_kh', 'like', "%{$s}%")
             ))
             ->orderBy('name_en')
             ->limit(20)
             ->get();
+
+        foreach ($products as $p) {
+            $p->image = $this->imageUrl($p->image_url ?: $p->variants->firstWhere('image_url', '!=', null)?->image_url);
+        }
+
+        return $products;
     }
 
     #[Computed]
     public function variantResults()
     {
-        return $this->activeProductId
-            ? Variant::where('product_id', $this->activeProductId)->orderBy('name_en')->get()
-            : collect();
+        if (! $this->activeProductId) {
+            return collect();
+        }
+
+        $fallback = Product::whereKey($this->activeProductId)->value('image_url');
+
+        $variants = Variant::where('product_id', $this->activeProductId)->orderBy('name_en')->get();
+
+        foreach ($variants as $v) {
+            $v->image = $this->imageUrl($v->image_url ?: $fallback);
+        }
+
+        return $variants;
     }
 
     /** variant_id => quantity on hand at the source location */
@@ -298,12 +328,14 @@ class StockTransferList extends Component
     private function lineFor(?Variant $variant, int $qty): array
     {
         return [
-            'variant_id'   => (string) $variant?->getKey(),
-            'quantity'     => $qty,
-            'product_id'   => (string) ($variant?->product_id ?? ''),
+            'variant_id' => (string) $variant?->getKey(),
+            'quantity' => $qty,
+            'product_id' => (string) ($variant?->product_id ?? ''),
             'product_name' => $variant?->product?->name_en ?? ($variant?->name_en ?? '—'),
+            'product_image' => $this->imageUrl($variant?->product?->image_url),
             'variant_name' => $variant?->name_en ?: ($variant?->product?->name_en ?? '—'),
-            'sku'          => $variant?->sku,
+            'sku' => $variant?->sku,
+            'image' => $this->imageUrl($variant?->image_url ?: $variant?->product?->image_url),
         ];
     }
 

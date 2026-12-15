@@ -582,5 +582,12 @@
     "customer discount not used: another discount is applied": "ការបញ្ចុះតម្លៃសម្រាប់អតិថិជនមិនត្រូវបានប្រើប្រាស់ទេ៖ មានការបញ្ចុះតម្លៃផ្សេងទៀតត្រូវបានអនុវត្តជំនួស។",
     "Add customer: name, phone or code": "បន្ថែមអតិថិជន៖ ឈ្មោះ ទូរស័ព្ទ ឬលេខកូដ",
     "Edit order": "កែប្រែការបញ្ជាទិញ",
-    "Walk-in customer": "អតិថិជនដែលចូលមកដោយផ្ទាល់"
+    "Walk-in customer": "អតិថិជនដែលចូលមកដោយផ្ទាល់",
+    "Collapse all": "បង្រួមទាំងអស់",
+    "Expand all": "ពង្រីកទាំងអស់",
+    "Every stock in and out, grouped by product and variant.": "រាល់ការនាំចូល និងនាំចេញស្តុក ដោយចាត់ថ្នាក់តាមផលិតផល និងប្រភេទរង។",
+    "Stock Movement": "ចលនាស្តុក",
+    "Sale Void": "លុបចោលការលក់",
+    "Stock will be added to the destination location.": "ទំនិញនឹងត្រូវបានបន្ថែមទៅកាន់ទីតាំងគោលដៅ។",
+    "Receive transfer": "ទទួលការផ្ទេរទំនិញ"
 }
