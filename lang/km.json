@@ -572,7 +572,7 @@
     "Try a different search, or clear the filters.": "សាកល្បងស្វែងរកតាមវិធីផ្សេង ឬលុបការកំណត់តម្រងចេញ។",
     "completed sales": "ការលក់ដែលបានបញ្ចប់",
     "Change to give": "អាមជូនទៅវិញ",
-    "success": "ជោគជ័យ", 
+    "success": "ជោគជ័យ",
     "Revenue (completed)": "ចំណូល (បានបញ្ចប់)",
     "Products in stock": "ផលិតផលដែលមានក្នុងស្តុក",
     "Invoice": "វិក្កយបត្រ",
@@ -582,6 +582,5 @@
     "customer discount not used: another discount is applied": "ការបញ្ចុះតម្លៃសម្រាប់អតិថិជនមិនត្រូវបានប្រើប្រាស់ទេ៖ មានការបញ្ចុះតម្លៃផ្សេងទៀតត្រូវបានអនុវត្តជំនួស។",
     "Add customer: name, phone or code": "បន្ថែមអតិថិជន៖ ឈ្មោះ ទូរស័ព្ទ ឬលេខកូដ",
     "Edit order": "កែប្រែការបញ្ជាទិញ",
-    "Walk-in customer": "អតិថិជនដែលចូលមកដោយផ្ទាល់" 
-    "Revenue (completed)": "ចំណូល (បានបញ្ចប់)" 
+    "Walk-in customer": "អតិថិជនដែលចូលមកដោយផ្ទាល់"
 }
