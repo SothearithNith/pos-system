@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StockOpeningRequest;
 use App\Http\Resources\Api\V1\StockResource;
 use App\Http\Resources\Api\V1\VariantResource;
+use App\Models\Category;
 use App\Models\Stock;
 use App\Services\ImageUploadService;
 use App\Services\StockLookup;
@@ -20,25 +21,46 @@ use Illuminate\Validation\Rule;
 
 class StockController extends Controller
 {
+    private const GROUPS = ['location', 'product', 'category', 'variant', 'none'];
+
     /**
-     * GET /stocks?location_id=&variant_id=&level=low|out&low_stock=1&search=&group_by=product|none
+     * GET /stocks?location_id=&variant_id=&category_id=&level=low|out&low_stock=1&search=
+     *            &group_by=location|product|category|variant|none
      *
-     * Same as the web page: rows are sorted by product name, then variant, and the page comes back
-     * grouped by product (product -> its variants' stock rows). Use group_by=none for the flat list.
+     * Rows are sorted by the group first, then product name, then variant.
+     * The page comes back grouped (default: product). Use group_by=none for the flat list.
+     * category_id includes the category's subcategories.
      */
     public function index(Request $request, StockLookup $lookup)
     {
-        $query = $this->filtered($request)->with(['location', 'variant.product']);
+        $groupBy = $request->query('group_by', 'product');
+        abort_unless(in_array($groupBy, self::GROUPS, true), 422, 'Invalid group_by.');
 
+        $query = $this->filtered($request)->with(['location', 'variant.product.category.parent']);
+
+        // sort by the group first so a group's rows stay together (and on the same page where possible)
+        match ($groupBy) {
+            'location' => $query->orderBy(
+                DB::table('stock_locations')->select('name_en')->whereColumn('stock_locations.id', 'stocks.location_id')
+            ),
+            'category' => $query->orderBy(
+                DB::table('variants')
+                    ->join('products', 'products.id', '=', 'variants.product_id')
+                    ->leftJoin('categories', 'categories.id', '=', 'products.category_id')
+                    ->select('categories.name_en')
+                    ->whereColumn('variants.id', 'stocks.variant_id')
+            ),
+            default => null,
+        };
+
+        // then product name -> variant (what the web page does)
         $lookup->orderByProduct($query)->latest('updated_at');
 
         $stocks = $query->paginate($request->integer('per_page', 15));
 
-        if ($request->query('group_by', 'product') !== 'none') {
-            return $this->grouped($stocks, $request);
-        }
-
-        return StockResource::collection($stocks);
+        return $groupBy === 'none'
+            ? StockResource::collection($stocks)
+            : $this->grouped($stocks, $request, $groupBy);
     }
 
     /** GET /stocks/summary?location_id=: the numbers of the web tiles */
@@ -60,7 +82,7 @@ class StockController extends Controller
     {
         $this->own($request, $stock);
 
-        return new StockResource($stock->load(['location', 'variant.product']));
+        return new StockResource($stock->load(['location', 'variant.product.category.parent']));
     }
 
     /** PATCH /stocks/{stock}: only the low-stock alert level can be edited */
@@ -71,7 +93,7 @@ class StockController extends Controller
 
         $stock->update($data);
 
-        return new StockResource($stock->load(['location', 'variant.product']));
+        return new StockResource($stock->load(['location', 'variant.product.category.parent']));
     }
 
     /**
@@ -130,7 +152,7 @@ class StockController extends Controller
             return response()->json(['status' => 422, 'message' => $e->getMessage(), 'errors' => (object) []], 422);
         }
 
-        $stocks = Stock::with(['location', 'variant.product'])
+        $stocks = Stock::with(['location', 'variant.product.category.parent'])
             ->where('location_id', $data['location_id'])
             ->whereIn('variant_id', collect($data['items'])->pluck('variant_id'))
             ->get();
@@ -166,6 +188,10 @@ class StockController extends Controller
         return $this->scoped($request)
             ->when($request->filled('location_id'), fn($q) => $q->where('location_id', $request->location_id))
             ->when($request->filled('variant_id'), fn($q) => $q->where('variant_id', $request->variant_id))
+            ->when($request->filled('category_id'), function ($q) use ($request) {
+                $ids = $this->categoryTreeIds((int) $request->category_id);
+                $q->whereHas('variant.product', fn($p) => $p->whereIn('category_id', $ids));
+            })
             ->when($request->boolean('low_stock') || $request->query('level') === 'low', fn($q) => $q
                 ->whereColumn('quantity', '<=', 'min_quantity')->where('quantity', '>', 0))
             ->when($request->query('level') === 'out', fn($q) => $q->where('quantity', '<=', 0))
@@ -180,19 +206,48 @@ class StockController extends Controller
             });
     }
 
-    /** The page as product groups; links / meta stay the standard paginated ones. */
-    private function grouped($stocks, Request $request): JsonResponse
+    /** the category and all of its descendants */
+    private function categoryTreeIds(int $id): array
+    {
+        $ids = [$id];
+        $level = [$id];
+
+        while ($level) {
+            $level = array_diff(
+                Category::whereIn('parent_id', $level)->pluck('id')->all(),
+                $ids, // guards against a bad parent_id loop
+            );
+            $ids = array_merge($ids, $level);
+        }
+
+        return $ids;
+    }
+
+    /** The page as groups; links / meta stay the standard paginated ones. */
+    private function grouped($stocks, Request $request, string $by): JsonResponse
     {
         $payload = StockResource::collection($stocks)->response($request)->getData(true);
 
+        // [group key, group info] for one stock row
+        $describe = fn(array $r) => match ($by) {
+            'location' => [$r['location_id'], $r['location']],
+            'category' => [
+                $r['product']['category']['id'] ?? '',
+                $r['product']['category'] ?? ['id' => null, 'name_en' => 'Uncategorized', 'name_kh' => null],
+            ],
+            'variant'  => [$r['variant_id'], $r['variant']],
+            default    => [$r['product_id'] ?? '', $r['product']],
+        };
+
         $payload['data'] = collect($payload['data'])
-            ->groupBy(fn($row) => (string) ($row['product_id'] ?? ''))
+            ->groupBy(fn($row) => (string) $describe($row)[0])
             ->map(fn($rows) => [
-                'product' => $rows->first()['product'],
-                'variants_count' => $rows->count(),
-                'units' => $rows->sum('quantity'),
-                'alerts' => $rows->filter(fn($r) => $r['quantity'] <= $r['min_quantity'])->count(),
-                'items' => $rows->values(),
+                $by              => $describe($rows->first())[1],
+                'variants_count' => $rows->pluck('variant_id')->unique()->count(),
+                'units'          => $rows->sum('quantity'),
+                'value'          => round($rows->sum('stock_value'), 2),
+                'alerts'         => $rows->filter(fn($r) => $r['quantity'] <= $r['min_quantity'])->count(),
+                'items'          => $rows->values(),
             ])->values();
 
         return response()->json($payload);

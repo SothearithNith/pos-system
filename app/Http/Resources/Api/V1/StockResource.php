@@ -12,6 +12,7 @@ class StockResource extends JsonResource
     {
         $variant = $this->relationLoaded('variant') ? $this->variant : null;
         $product = $variant?->relationLoaded('product') ? $variant->product : null;
+        $category = $product?->relationLoaded('category') ? $product->category : null;
         $quantity = $this->quantity;
 
         return [
@@ -31,6 +32,14 @@ class StockResource extends JsonResource
                 'name_en' => $product->name_en,
                 'name_kh' => $product->name_kh,
                 'image_url' => $this->url($product->image_url),
+                'category' => $category ? [
+                    'id' => $category->id,
+                    'name_en' => $category->name_en,
+                    'name_kh' => $category->name_kh,
+                    'parent_id' => $category->parent_id,
+                    'path_en' => $this->path($category, 'name_en'),
+                    'path_kh' => $this->path($category, 'name_kh'),
+                ] : null,
             ] : null,
             'image_url' => $this->url($variant?->image_url ?: $product?->image_url),
 
@@ -42,6 +51,14 @@ class StockResource extends JsonResource
             'stock_value' => round($quantity * (float) $this->avg_cost, 2),
             'updated_at' => $this->updated_at,
         ];
+    }
+
+    /** "Parent > Child" (two levels; uses the loaded parent relation) */
+    private function path($category, string $column): string
+    {
+        $parent = $category->relationLoaded('parent') ? $category->parent : null;
+
+        return collect([$parent?->{$column}, $category->{$column}])->filter()->implode(' > ');
     }
 
     private function url(?string $path): ?string
