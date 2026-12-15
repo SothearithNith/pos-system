@@ -482,13 +482,13 @@
                 @if ($quoteError)
                     <p
                         class="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
-                        {{ $quoteError }}</p>
+                        {{ __($quoteError) }}</p>
                 @endif
                 @if ($step === 'shop' && $errors->any())
                     <ul
                         class="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
                         @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
+                            <li>{{ __($error) }}</li>
                         @endforeach
                     </ul>
                 @endif
@@ -545,7 +545,7 @@
                     @endif
                     @if ($blocker && $items)
                         <p class="mt-2 text-center text-xs font-medium text-amber-600 dark:text-amber-400">
-                            <i class="bi bi-info-circle"></i> {{ $blocker }}
+                            <i class="bi bi-info-circle"></i> {{ __($blocker) }}
                         </p>
                     @endif
                 </div>
