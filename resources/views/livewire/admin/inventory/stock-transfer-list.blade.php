@@ -14,7 +14,23 @@
     $qty = fn($v) => rtrim(rtrim(number_format((float) $v, 3), '0'), '.');
     $initials = fn($name) => mb_strtoupper(mb_substr($name ?: '?', 0, 2));
 
-    // key => [label, icon, badge tone, dot, tile tone]
+    // image when there is one, otherwise the initials tile
+    $thumb = function ($url, $name, $size = 'h-11 w-11') use ($initials) {
+        return new \Illuminate\Support\HtmlString(
+            $url
+                ? '<img src="' .
+                    e($url) .
+                    '" alt="" loading="lazy" class="' .
+                    $size .
+                    ' shrink-0 rounded-xl object-cover ring-1 ring-black/5 dark:ring-white/10">'
+                : '<span class="flex ' .
+                    $size .
+                    ' shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">' .
+                    e($initials($name)) .
+                    '</span>',
+        );
+    };
+ 
     $statuses = [
         'pending' => [
             __('Pending'),
@@ -483,8 +499,7 @@
                                     @php $pName = $item->variant?->product?->name_en ?? ($item->variant?->name_en ?? '?'); @endphp
                                     <div wire:key="ti-{{ $item->id }}"
                                         class="flex items-center gap-3 px-4 py-2.5">
-                                        <span
-                                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($pName) }}</span>
+                                        {{ $thumb($item->image ?? null, $pName, 'h-10 w-10') }}
                                         <div class="min-w-0 flex-1">
                                             <p class="truncate font-medium text-slate-900 dark:text-white">
                                                 {{ $item->variant?->name_en ?: $pName }}</p>
@@ -627,8 +642,7 @@
                             @if ($ap)
                                 <div
                                     class="flex items-center gap-3 rounded-2xl bg-indigo-50/60 p-2.5 ring-1 ring-indigo-200 dark:bg-indigo-500/10 dark:ring-indigo-500/30">
-                                    <span
-                                        class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($ap->name_en) }}</span>
+                                    {{ $thumb($ap->image ?? null, $ap->name_en, 'h-12 w-12') }}
                                     <div class="min-w-0 flex-1">
                                         <p class="truncate font-semibold text-slate-900 dark:text-white">
                                             {{ $ap->name_en }}</p>
@@ -662,8 +676,7 @@
                                                 wire:click="selectProduct('{{ $pr->getKey() }}')"
                                                 @click="open = false"
                                                 class="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-white/5">
-                                                <span
-                                                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($pr->name_en) }}</span>
+                                                {{ $thumb($pr->image ?? null, $pr->name_en) }}
                                                 <span class="min-w-0 flex-1">
                                                     <span
                                                         class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $pr->name_en }}</span>
@@ -703,8 +716,7 @@
                                         <button type="button" wire:key="v-{{ $vid }}"
                                             wire:click="addItem('{{ $vid }}')" @disabled($av < 1)
                                             class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition {{ $av < 1 ? 'cursor-not-allowed opacity-50' : 'hover:bg-indigo-50/60 dark:hover:bg-white/5' }}">
-                                            <span
-                                                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($v->name_en ?: $ap->name_en) }}</span>
+                                            {{ $thumb($v->image ?? null, $v->name_en ?: $ap->name_en) }}
                                             <span class="min-w-0 flex-1">
                                                 <span
                                                     class="block truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $v->name_en ?: '—' }}</span>
@@ -758,8 +770,7 @@
                                         class="overflow-hidden rounded-2xl ring-1 ring-slate-200/80 dark:ring-white/10">
                                         <div
                                             class="flex items-center gap-3 bg-slate-50 px-4 py-3 dark:bg-white/[0.04]">
-                                            <span
-                                                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white">{{ $initials($firstRow['product_name']) }}</span>
+                                            {{ $thumb($firstRow['product_image'] ?? null, $firstRow['product_name'], 'h-10 w-10') }}
                                             <div class="min-w-0 flex-1">
                                                 <p class="truncate font-semibold text-slate-900 dark:text-white">
                                                     {{ $firstRow['product_name'] }}</p>
@@ -782,6 +793,7 @@
                                                 @endphp
                                                 <div wire:key="item-{{ $item['variant_id'] }}" class="p-3">
                                                     <div class="flex items-center gap-3">
+                                                        {{ $thumb($item['image'] ?? null, $item['variant_name'], 'h-10 w-10') }}
                                                         <div class="min-w-0 flex-1">
                                                             <p
                                                                 class="truncate text-sm font-semibold text-slate-900 dark:text-white">
