@@ -88,7 +88,7 @@
 
             <div
                 class="flex flex-col border-t border-slate-100 bg-slate-50/60 dark:border-white/10 dark:bg-white/[0.02] lg:min-h-0 lg:border-l lg:border-t-0">
-                <div class="space-y-4 p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto"> 
+                <div class="space-y-4 p-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                     <div>
                         <span class="{{ $label }}">{{ __('Customer') }}</span>
                         @if ($selectedCustomer)

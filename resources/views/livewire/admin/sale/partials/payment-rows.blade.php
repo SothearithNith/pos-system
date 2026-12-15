@@ -18,8 +18,6 @@
         'credit' => 'bi-receipt',
     ];
     $iconOf = fn($m) => $typeIcon[$m?->type] ?? ($m?->is_cash ? 'bi-cash-stack' : 'bi-three-dots');
-
-    // only one payment line is allowed: the selected method is payments[0]
     $payment = $payments[0] ?? null;
     $selected = $payment ? $methods->firstWhere('id', $payment['payment_method_id']) : null;
     $amount = $payment && $payment['amount'] !== '' ? (float) $payment['amount'] : 0;
