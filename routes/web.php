@@ -138,9 +138,7 @@ Route::middleware(['auth'])
 
         Route::get('/sizes', SizeList::class)
             ->middleware('permission:sizes.view')
-            ->name('sizes');
-
-        // ---------- Customers & Discounts ----------
+            ->name('sizes'); 
         Route::get('/customers', CustomerList::class)
             ->middleware('permission:customers.view')
             ->name('customers');
