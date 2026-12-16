@@ -177,11 +177,17 @@
     next(el) {
         const all = [...document.querySelectorAll('[data-count-input]')];
         const n = all[all.indexOf(el) + 1];
-        if (n) { n.focus();
-            n.select(); }
+        if (n) {
+            n.focus();
+            n.select();
+        }
     },
-}" x-init="window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault();
-        e.returnValue = ''; } })"
+}" x-init="window.addEventListener('beforeunload', e => {
+    if (dirty) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+})"
     @input="if ($event.target.closest('[data-entry]')) dirty = true" @counts-saved.window="dirty = false"
     @counts-dirty.window="dirty = true" @if ($counting)
     @keydown.window.ctrl.s.prevent="$wire.save()" @keydown.window.meta.s.prevent="$wire.save()"
@@ -538,7 +544,7 @@
                                                 <input x-show="noteOpen" x-cloak x-ref="note" type="text"
                                                     maxlength="255" wire:model="entries.{{ $id }}.note"
                                                     placeholder="{{ __('Note, e.g. 2 damaged, found in back room') }}"
-                                                    class="mt-2 w-full rounded-lg border-0 bg-amber-50/60 px-2.5 py-1.5 text-xs text-slate-700 ring-1 ring-amber-200/70 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-amber-500/5 dark:text-slate-200 dark:ring-amber-500/20">
+                                                    class="mt-2 w-full rounded-lg border-0 bg-amber-50/60 px-2.5 py-1.5 text-xs text-slate-700 ring-1 ring-amber-200/70 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400 dark:bg-amber-500/5 dark:text-slate-200 dark:ring-amber-500/20">
                                                 <div class="mt-1.5 lg:hidden">{!! $diffChip !!}</div>
                                             </div>
 
@@ -594,7 +600,8 @@
                                                     <p
                                                         class="mt-1 truncate text-xs text-slate-500 dark:text-slate-400">
                                                         <i class="bi bi-sticky text-amber-500"></i>
-                                                        {{ $line['note'] }}</p>
+                                                        {{ $line['note'] }}
+                                                    </p>
                                                 @endif
                                             </div>
                                             <p
