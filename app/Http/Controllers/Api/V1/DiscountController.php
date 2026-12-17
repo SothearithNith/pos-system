@@ -36,6 +36,14 @@ class DiscountController extends Controller
     {
         return new DiscountResource($discount->load(['group', 'products', 'categories']));
     }
+    public function showByCode(string $code): DiscountResource
+    {
+        $discount = Discount::where('code', $code)
+            ->with(['group', 'products', 'categories'])
+            ->firstOrFail();
+
+        return new DiscountResource($discount);
+    }
 
     public function store(DiscountRequest $request): JsonResponse
     {
@@ -83,9 +91,9 @@ class DiscountController extends Controller
     public function validateCoupon(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'code'         => ['required', 'string'],
+            'code' => ['required', 'string'],
             'order_amount' => ['required', 'numeric', 'min:0'],
-            'customer_id'  => ['nullable', 'integer'],
+            'customer_id' => ['nullable', 'integer'],
         ]);
 
         $discount = Discount::currentlyValid()->where('code', $data['code'])->first();
