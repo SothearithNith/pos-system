@@ -2,10 +2,11 @@
 
 namespace App\Livewire\Admin\Catalog;
 
-use App\Models\Client;
 use App\Models\Brand;
+use App\Models\Client;
 use App\Services\ImageUploadService;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -27,35 +28,35 @@ class BrandList extends Component
     public string $search = '';
 
     #[Url(except: '')]
-    public string $status = ''; // '', '1', '0'
+    public string $status = '';
 
-    /** '' = all, 'default' = default brands, 'mine' = own brands (client users), '<id>' = one client (platform) */
     #[Url(except: '')]
     public string $scopeFilter = '';
 
     public int $perPage = 10;
 
-    // Form state (field names match BrandRequest)
+    // Form state
     public bool $showForm = false;
     public ?int $editingId = null;
 
-    public string $client_id = ''; // '' = default brand (shared by every client)
+    public string $client_id = '';
     public string $name_en = '';
     public string $name_kh = '';
     public bool $is_active = true;
+
+    // Logo (File or URL)
+    public string $logoMode = 'upload'; // 'upload' | 'url'
     public $logo = null;
+    public string $logo_link = '';
     public bool $remove_logo = false;
     public ?string $existingLogo = null;
 
     public ?int $confirmingDeleteId = null;
 
-    /* ---------------------------------------------------------------
-     | Scope
-     | - Platform users (no client) manage default brands (client_id NULL)
-     |   and can see/manage every client's brands.
-     | - Client users see the default brands (read-only) plus their own
-     |   brands, and can only create/edit/delete their own.
-     * ------------------------------------------------------------- */
+    private function isExternalUrl(?string $path): bool
+    {
+        return is_string($path) && Str::startsWith($path, ['http://', 'https://']);
+    }
 
     #[Computed]
     public function scopedClientId(): ?int
@@ -63,7 +64,6 @@ class BrandList extends Component
         return auth()->user()->client_id ?: null;
     }
 
-    /** Brands the current user can see. */
     private function visibleQuery()
     {
         return Brand::query()->when(
@@ -72,7 +72,6 @@ class BrandList extends Component
         );
     }
 
-    /** A brand the current user may change (never a default brand for client users). */
     private function findManageable(int $id): Brand
     {
         $brand = Brand::findOrFail($id);
@@ -107,10 +106,6 @@ class BrandList extends Component
             ->orderBy('name_en')->get(['id', 'name_en']);
     }
 
-    /* ---------------------------------------------------------------
-     | Validation (mirrors BrandRequest)
-     * ------------------------------------------------------------- */
-
     private function ownerId(): ?int
     {
         return $this->client_id !== '' ? (int) $this->client_id : null;
@@ -126,11 +121,9 @@ class BrandList extends Component
                 'required',
                 'string',
                 'max:255',
-                // unique inside the same owner (default brands, or one client)
                 Rule::unique('brands', 'name_en')
                     ->where(fn($q) => $ownerId ? $q->where('client_id', $ownerId) : $q->whereNull('client_id'))
                     ->ignore($this->editingId),
-                // a client brand cannot repeat a default brand
                 function (string $attribute, mixed $value, \Closure $fail) use ($ownerId) {
                     if ($ownerId && Brand::whereNull('client_id')->where('name_en', $value)->exists()) {
                         $fail(__('This brand is already available as a default brand.'));
@@ -138,7 +131,9 @@ class BrandList extends Component
                 },
             ],
             'name_kh' => ['nullable', 'string', 'max:255'],
+            'logoMode' => ['required', Rule::in(['upload', 'url'])],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'logo_link' => ['nullable', 'url', 'max:2048'],
             'is_active' => ['required', 'boolean'],
         ];
     }
@@ -148,12 +143,9 @@ class BrandList extends Component
         return [
             'name_en.required' => __('The English name is required.'),
             'name_en.unique' => __('This brand name already exists.'),
+            'logo_link.url' => __('Please enter a valid image URL.'),
         ];
     }
-
-    /* ---------------------------------------------------------------
-     | Filters
-     * ------------------------------------------------------------- */
 
     public function updatedSearch(): void
     {
@@ -171,10 +163,6 @@ class BrandList extends Component
     {
         $this->resetPage();
     }
-
-    /* ---------------------------------------------------------------
-     | Form actions
-     * ------------------------------------------------------------- */
 
     public function create(): void
     {
@@ -197,7 +185,15 @@ class BrandList extends Component
         $this->name_en = (string) $brand->name_en;
         $this->name_kh = (string) $brand->name_kh;
         $this->is_active = (bool) $brand->is_active;
-        $this->existingLogo = $brand->logo ? app(ImageUploadService::class)->url($brand->logo) : null;
+
+        if ($this->isExternalUrl($brand->logo)) {
+            $this->logoMode = 'url';
+            $this->logo_link = $brand->logo;
+        } else {
+            $this->logoMode = 'upload';
+            $this->existingLogo = $brand->logo ? app(ImageUploadService::class)->url($brand->logo) : null;
+        }
+
         $this->showForm = true;
     }
 
@@ -207,11 +203,11 @@ class BrandList extends Component
         $this->resetForm();
     }
 
-    /** Same intent as the API's `remove_logo` flag. */
     public function clearLogo(): void
     {
         $this->logo = null;
         $this->existingLogo = null;
+        $this->logo_link = '';
         $this->remove_logo = true;
     }
 
@@ -219,7 +215,6 @@ class BrandList extends Component
     {
         $existing = $this->editingId ? $this->findManageable($this->editingId) : null;
 
-        // The owner never changes after creation; client users always own what they create.
         if ($existing) {
             $this->client_id = (string) ($existing->client_id ?? '');
         } elseif ($this->scopedClientId) {
@@ -231,30 +226,39 @@ class BrandList extends Component
 
         $validated = $this->validate();
 
-        // Livewire does not run ConvertEmptyStringsToNull, so do it here.
         $data = collect($validated)
-            ->except('logo')
+            ->except(['logo', 'logoMode', 'logo_link'])
             ->map(fn($v) => $v === '' ? null : $v)
             ->all();
         $data['client_id'] = $data['client_id'] !== null ? (int) $data['client_id'] : null;
 
-        $oldLogo = null;
+        $oldFileToDelete = null;
 
-        if ($this->logo) {
-            $oldLogo = $existing?->logo;
-            $data['logo'] = $imageService->upload($this->logo, self::LOGO_DIR);
-        } elseif ($existing && $this->remove_logo) {
-            $oldLogo = $existing->logo;
-            $data['logo'] = null;
+        if ($this->logoMode === 'url') {
+            $data['logo'] = trim($this->logo_link) ?: null;
+            if ($existing && $existing->logo && ! $this->isExternalUrl($existing->logo)) {
+                $oldFileToDelete = $existing->logo;
+            }
+        } else {
+            if ($this->logo) {
+                if ($existing && $existing->logo && ! $this->isExternalUrl($existing->logo)) {
+                    $oldFileToDelete = $existing->logo;
+                }
+                $data['logo'] = $imageService->upload($this->logo, self::LOGO_DIR);
+            } elseif ($existing && $this->remove_logo) {
+                if ($existing->logo && ! $this->isExternalUrl($existing->logo)) {
+                    $oldFileToDelete = $existing->logo;
+                }
+                $data['logo'] = null;
+            }
         }
 
         if ($existing) {
             unset($data['client_id']);
             $existing->update($data);
 
-            // Delete the old file only after the DB update succeeded
-            if ($oldLogo) {
-                $imageService->delete($oldLogo);
+            if ($oldFileToDelete) {
+                $imageService->delete($oldFileToDelete);
             }
 
             $message = __('Brand updated successfully.');
@@ -296,7 +300,7 @@ class BrandList extends Component
             return;
         }
 
-        if ($logo) {
+        if ($logo && ! $this->isExternalUrl($logo)) {
             $imageService->delete($logo);
         }
 
@@ -306,7 +310,9 @@ class BrandList extends Component
 
     private function resetForm(): void
     {
-        $this->reset(['editingId', 'client_id', 'name_en', 'name_kh', 'is_active', 'logo', 'remove_logo', 'existingLogo']);
+        $this->reset(['editingId', 'client_id', 'name_en', 'name_kh', 'is_active', 'logo', 'logo_link', 'remove_logo', 'existingLogo']);
+        $this->logoMode = 'upload';
+        $this->is_active = true;
         $this->resetValidation();
     }
 
@@ -321,7 +327,6 @@ class BrandList extends Component
             'default' => (clone $base)->whereNull('client_id')->count(),
         ];
 
-        // Platform users see brands grouped: default brands first, then each client.
         $isGrouped = ! $this->scopedClientId;
 
         $brands = (clone $base)
@@ -336,7 +341,7 @@ class BrandList extends Component
                     ->where('name_en', 'ilike', $term)
                     ->orWhere('name_kh', 'ilike', $term));
             })
-            ->orderByRaw('client_id is not null') // default brands first
+            ->orderByRaw('client_id is not null')
             ->when(
                 $isGrouped,
                 fn($q) => $q
@@ -346,7 +351,6 @@ class BrandList extends Component
             )
             ->paginate($this->perPage);
 
-        // Group the current page (0 = default brands), keeping the DB ordering
         $groups = $isGrouped
             ? $brands->getCollection()->groupBy(fn($s) => $s->client_id ?? 0)
             : collect([0 => $brands->getCollection()]);

@@ -649,5 +649,7 @@
     "Previous": "មុន",
     "page": "ទំព័រ",
     "Change to return": "ប្រាក់ត្រឡប់",
-    "Remaining": "នៅសល់"
+    "Remaining": "នៅសល់",
+    "Stock has only :n.": "មានស្តុកតែ :n ប៉ុណ្ណោះ។",
+    "Combo items": "ទំនិញជាឈុត"
 }
