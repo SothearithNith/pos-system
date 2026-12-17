@@ -1,6 +1,9 @@
 @php
     $code = strtoupper($currency ?: 'USD');
-    $total = $quote['total'] ?? 0;
+    $total = (float) ($quote['total'] ?? 0);
+    $paid = (float) ($summary['paid'] ?? 0);
+    $change = (float) ($summary['change'] ?? max(round($paid - $total, 2), 0));
+    $remaining = max(round($total - $paid, 2), 0);
     $count = collect($items)->sum(fn($i) => (int) $i['quantity']);
     $money = fn($v, $c = 'USD') => ($c === 'USD' ? $symbol : '') .
         number_format((float) $v, 2) .
@@ -13,9 +16,32 @@
     $sourceName = fn($src) => match ($src) {
         'group' => __('Group discount'),
         'customer' => __('Customer discount'),
-        'promotion' => __('Coupon'),
+        'promotion' => trim($coupon_code) !== '' ? __('Coupon') : __('Auto discount'),
         'manual' => __('Order discount'),
         default => __('Discount'),
+    };
+    $discountFor = function (?array $q) use ($sourceName): string {
+        if (!$q) {
+            return __('Discount');
+        }
+
+        $label = $q['discount_name'] ?: $sourceName($q['source'] ?? null);
+
+        $scope = match ($q['discount_scope'] ?? null) {
+            'product' => __('Product'),
+            'category' => __('Category'),
+            default => null,
+        };
+
+        if ($scope && !empty($q['discount_target'])) {
+            return "{$label} ({$scope}: {$q['discount_target']})";
+        }
+
+        if ($scope) {
+            return "{$label} ({$scope})";
+        }
+
+        return $label;
     };
 
     $input = 'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 transition
@@ -89,7 +115,7 @@
         {{-- LEFT --}}
         <div class="min-w-0 space-y-4">
             @if ($step === 'pay')
-                {{-- Amount due: the one bold moment of the page --}}
+                {{-- Amount due & Change return --}}
                 <div class="relative overflow-hidden rounded-3xl bg-slate-900 p-6 text-white sm:p-8">
                     <div
                         class="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-indigo-500/25 blur-3xl">
@@ -103,7 +129,7 @@
                                 <p
                                     class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-400/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
                                     <i class="bi bi-tag-fill"></i>
-                                    {{ $sourceName($quote['source']) }} · {{ __('saved') }}
+                                    {{ $discountFor($quote) }} · {{ __('saved') }}
                                     {{ $money($quote['discount'], $code) }}
                                 </p>
                             @endif
@@ -112,6 +138,28 @@
                             class="inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/20">
                             <i class="bi bi-arrow-left"></i> {{ __('Edit order') }}
                         </button>
+                    </div>
+
+                    {{-- Live Received / Change / Remaining bar --}}
+                    <div class="relative mt-6 grid grid-cols-2 gap-3 border-t border-white/10 pt-5 sm:grid-cols-3">
+                        <div class="rounded-2xl bg-white/5 px-4 py-3">
+                            <p class="text-xs text-slate-400">{{ __('Received') }}</p>
+                            <p class="mt-0.5 text-xl font-bold tabular-nums text-white">{{ $money($paid, $code) }}</p>
+                        </div>
+                        @if ($change > 0)
+                            <div class="rounded-2xl bg-emerald-500/20 px-4 py-3 ring-1 ring-emerald-400/30">
+                                <p class="text-xs font-medium text-emerald-300">{{ __('Change to return') }}</p>
+                                <p class="mt-0.5 text-xl font-bold tabular-nums text-emerald-300">
+                                    {{ $money($change, $code) }}</p>
+                            </div>
+                        @else
+                            <div class="rounded-2xl bg-white/5 px-4 py-3">
+                                <p class="text-xs text-slate-400">{{ __('Remaining') }}</p>
+                                <p
+                                    class="mt-0.5 text-xl font-bold tabular-nums {{ $remaining > 0 ? 'text-amber-300' : 'text-emerald-300' }}">
+                                    {{ $money($remaining, $code) }}</p>
+                            </div>
+                        @endif
                     </div>
                 </div>
 
@@ -395,7 +443,8 @@
                                                     wire:model.live.debounce.400ms="items.{{ $k }}.quantity"
                                                     aria-label="{{ __('Quantity') }}"
                                                     class="h-7 w-10 border-0 bg-transparent p-0 text-center text-sm font-bold text-slate-900 [appearance:textfield] dark:text-white">
-                                                <button type="button" wire:click="changeQty({{ $k }}, 1)"
+                                                <button type="button"
+                                                    wire:click="changeQty({{ $k }}, 1)"
                                                     aria-label="{{ __('More') }}"
                                                     class="h-7 w-7 rounded-r-lg text-slate-600 transition hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-white/10">+</button>
                                             </div>
@@ -409,7 +458,8 @@
                                                     class="bi bi-trash"></i></button>
                                         </div>
                                     @else
-                                        <p class="mt-1 text-xs font-semibold text-slate-500">× {{ $item['quantity'] }}
+                                        <p class="mt-1 text-xs font-semibold text-slate-500">×
+                                            {{ $item['quantity'] }}
                                         </p>
                                     @endif
                                 </div>
@@ -499,10 +549,13 @@
                     </div>
                     @if ($quote && $quote['discount'] > 0)
                         <div class="flex justify-between gap-3 font-medium text-emerald-600 dark:text-emerald-400">
-                            <dt class="min-w-0 truncate">{{ $sourceName($quote['source']) }}
+                            <dt class="min-w-0">
+                                <span class="block truncate">{{ $discountFor($quote) }}</span>
                                 @if ($quote['discount_type'])
-                                    <span
-                                        class="opacity-70">({{ $off($quote['discount_type'], $quote['discount_value']) }})</span>
+                                    <span class="text-xs opacity-75">
+                                        {{ $sourceName($quote['source']) }} ·
+                                        {{ $off($quote['discount_type'], $quote['discount_value']) }}
+                                    </span>
                                 @endif
                             </dt>
                             <dd class="shrink-0 tabular-nums">−{{ $money($quote['discount'], $code) }}</dd>
@@ -512,6 +565,26 @@
                         <dt class="font-semibold">{{ __('Total') }}</dt>
                         <dd class="text-3xl font-bold tabular-nums tracking-tight">{{ $money($total, $code) }}</dd>
                     </div>
+
+                    @if ($step === 'pay')
+                        <div class="flex justify-between border-t border-slate-200 pt-2 dark:border-white/10">
+                            <dt>{{ __('Received') }}</dt>
+                            <dd class="font-semibold tabular-nums text-slate-900 dark:text-white">
+                                {{ $money($paid, $code) }}</dd>
+                        </div>
+                        @if ($change > 0)
+                            <div
+                                class="flex justify-between rounded-lg bg-emerald-50 px-2.5 py-1.5 font-semibold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                                <dt>{{ __('Change to return') }}</dt>
+                                <dd class="tabular-nums">{{ $money($change, $code) }}</dd>
+                            </div>
+                        @elseif ($remaining > 0)
+                            <div class="flex justify-between font-medium text-amber-600 dark:text-amber-400">
+                                <dt>{{ __('Remaining') }}</dt>
+                                <dd class="tabular-nums">{{ $money($remaining, $code) }}</dd>
+                            </div>
+                        @endif
+                    @endif
                 </dl>
 
                 {{-- Desktop actions (mobile has the bar at the bottom) --}}
@@ -562,10 +635,13 @@
             @endif
             <div class="flex items-center gap-3">
                 <a href="#cart" class="min-w-0 shrink-0">
-                    <span class="block text-[11px] text-slate-500 dark:text-slate-400">{{ $count }}
-                        {{ __('items') }}</span>
+                    <span class="block text-[11px] text-slate-500 dark:text-slate-400">
+                        {{ $step === 'pay' && $change > 0 ? __('Change') : $count . ' ' . __('items') }}
+                    </span>
                     <span
-                        class="block text-lg font-bold tabular-nums text-slate-900 dark:text-white">{{ $money($total, $code) }}</span>
+                        class="block text-lg font-bold tabular-nums {{ $step === 'pay' && $change > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white' }}">
+                        {{ $money($step === 'pay' && $change > 0 ? $change : $total, $code) }}
+                    </span>
                 </a>
                 @if ($step === 'pay')
                     <button type="button" wire:click="complete" wire:loading.attr="disabled" wire:target="complete"
