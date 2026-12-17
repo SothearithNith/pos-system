@@ -220,6 +220,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/', 'index')->middleware('permission:discounts.view');
             Route::post('/', 'store')->middleware('permission:discounts.create');
             Route::get('/{discount}', 'show')->middleware('permission:discounts.view');
+            Route::get('/code/{code}', [DiscountController::class, 'showByCode'])->middleware('permission:discounts.view');
             Route::match(['put', 'patch'], '/{discount}', 'update')->middleware('permission:discounts.update');
             Route::delete('/{discount}', 'destroy')->middleware('permission:discounts.delete');
         });
