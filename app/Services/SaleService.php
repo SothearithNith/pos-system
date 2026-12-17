@@ -80,12 +80,15 @@ class SaleService
         $lines = $this->buildLines($locationId, $data['items']);
         $subtotal = round(collect($lines)->sum('line_total'), 2);
 
-        [, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal, $lines);
+        [, $source, $type, $value, $amount, $discountName, $discountScope, $discountTarget] = $this->orderDiscount($data, $customer, $subtotal, $lines);
 
         return [
             'lines' => collect($lines)->keyBy('variant_id')->all(),
             'subtotal' => $subtotal,
             'source' => $source,
+            'discount_name' => $discountName,
+            'discount_scope' => $discountScope,
+            'discount_target' => $discountTarget,
             'discount_type' => $type,
             'discount_value' => $value,
             'discount' => $amount,
@@ -93,6 +96,7 @@ class SaleService
             'customer_discount' => $this->customerDiscount($customer),
         ];
     }
+
 
     /** hold -> hold: replace items and recalculate. Stock and payments are untouched until checkout. */
     public function update(Sale $sale, User $user, array $data): Sale
@@ -364,13 +368,23 @@ class SaleService
                 throw new StockException('This coupon does not apply to any item in the cart.');
             }
 
-            return [$d->id, 'promotion', $d->type, (float) $d->value, $d->calculate($base)];
+            return [
+                $d->id,
+                'promotion',
+                $d->type,
+                (float) $d->value,
+                $d->calculate($base),
+                $d->name_en ?: $d->code,
+                $d->scope,
+                $this->discountTarget($d),
+            ];
         }
 
         if (! empty($data['discount'])) {
             $t = $data['discount']['type'];
             $v = (float) $data['discount']['value'];
-            return [null, 'manual', $t, $v, $this->off($t, $v, $subtotal)];
+
+            return [null, 'manual', $t, $v, $this->off($t, $v, $subtotal), null, 'order', null];
         }
 
         if ($auto = $this->bestAutoDiscount($customer, $subtotal, $lines)) {
@@ -378,10 +392,19 @@ class SaleService
         }
 
         if ($cd = $this->customerDiscount($customer)) {
-            return [null, $cd['source'], $cd['type'], $cd['value'], $this->off($cd['type'], $cd['value'], $subtotal)];
+            return [
+                null,
+                $cd['source'],
+                $cd['type'],
+                $cd['value'],
+                $this->off($cd['type'], $cd['value'], $subtotal),
+                $cd['name'],
+                'order',
+                null,
+            ];
         }
 
-        return [null, null, null, 0, 0.0];
+        return [null, null, null, 0, 0.0, null, null, null];
     }
 
     /** Find the active automatic discount (code IS NULL) that gives the highest discount amount. */
@@ -410,11 +433,30 @@ class SaleService
             $amount = $d->calculate($base);
             if ($amount > $bestAmount) {
                 $bestAmount = $amount;
-                $best = [$d->id, 'promotion', $d->type, (float) $d->value, $amount];
+                $best = [
+                    $d->id,
+                    'promotion',
+                    $d->type,
+                    (float) $d->value,
+                    $amount,
+                    $d->name_en,
+                    $d->scope,
+                    $this->discountTarget($d),
+                ];
             }
         }
 
         return $best;
+    }
+
+    /** Short description of what the promotion applies to (e.g. "Drinks, Snacks" or "Whole order"). */
+    private function discountTarget(Discount $d): ?string
+    {
+        return match ($d->scope) {
+            'product' => $d->products()->pluck('name_en')->take(3)->join(', ') ?: null,
+            'category' => $d->categories()->pluck('name_en')->take(3)->join(', ') ?: null,
+            default => null,
+        };
     }
 
     /** The part of the order a coupon is calculated on (after item discounts). */
