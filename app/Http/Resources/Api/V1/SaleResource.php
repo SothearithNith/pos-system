@@ -63,11 +63,16 @@ class SaleResource extends JsonResource
             'payments' => $this->whenLoaded('payments', fn() => $this->payments->map(fn($p) => [
                 'id' => $p->id,
                 'payment_method_id' => $p->payment_method_id,
-                'payment_method' => $p->paymentMethod ? ['code' => $p->paymentMethod->code, 'name_en' => $p->paymentMethod->name_en, 'is_cash' => $p->paymentMethod->is_cash] : null,
+                'payment_method' => $p->paymentMethod ? [
+                    'code' => $p->paymentMethod->code,
+                    'name_en' => $p->paymentMethod->name_en,
+                    'is_cash' => $p->paymentMethod->is_cash,
+                ] : null,
                 'amount' => $p->amount,
                 'currency' => $p->currency,
                 'exchange_rate' => $p->exchange_rate,
                 'amount_base' => $p->amount_base,
+                'change_amount' => $p->paymentMethod?->is_cash ? $this->change_amount : '0.00',
                 'reference_no' => $p->reference_no,
                 'paid_at' => $p->paid_at,
             ])),

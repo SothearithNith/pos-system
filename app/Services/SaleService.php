@@ -24,7 +24,6 @@ class SaleService
     public function create(User $user, array $data): Sale
     {
         return DB::transaction(function () use ($user, $data) {
-            // $hold = (bool) ($data['hold'] ?? false);
             $shift = $this->openShift($user);
             $locationId = $shift->register->location_id;
             $rate = (float) ($data['exchange_rate'] ?? 1);
@@ -36,7 +35,7 @@ class SaleService
 
             [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal, $lines);
 
-            $total = round($subtotal - $amount, 2); // no payments sent (and something to pay) = just calculate and keep it pending
+            $total = round($subtotal - $amount, 2);
             $hold = (bool) ($data['hold'] ?? false) || (empty($data['payments']) && $total > 0);
 
             $sale = Sale::create([
@@ -68,7 +67,7 @@ class SaleService
                 $this->finalize($sale, $user, $data['payments'] ?? []);
             }
 
-            return $sale;
+            return $sale->refresh();
         });
     }
 
@@ -91,7 +90,6 @@ class SaleService
             'discount_value' => $value,
             'discount' => $amount,
             'total' => round($subtotal - $amount, 2),
-            // what the customer's own record / group would give (shown even when a coupon or manual discount wins)
             'customer_discount' => $this->customerDiscount($customer),
         ];
     }
@@ -106,12 +104,10 @@ class SaleService
                 throw new StockException('Only held sales can be edited.');
             }
 
-            // keep the current value when the field isn't sent
             $customerId = array_key_exists('customer_id', $data) ? $data['customer_id'] : $s->customer_id;
             $customer = $customerId ? Customer::with('group')->find($customerId) : null;
             $rate = (float) ($data['exchange_rate'] ?? $s->exchange_rate);
 
-            // price at the sale's own location, not the cashier's current shift
             $lines = $this->buildLines($s->location_id, $data['items']);
             $subtotal = round(collect($lines)->sum('line_total'), 2);
 
@@ -137,9 +133,10 @@ class SaleService
                 'note' => array_key_exists('note', $data) ? $data['note'] : $s->note,
             ]);
 
-            return $s;
+            return $s->refresh();
         });
     }
+
     public function checkout(Sale $sale, User $user, array $payments): Sale
     {
         return DB::transaction(function () use ($sale, $user, $payments) {
@@ -157,7 +154,7 @@ class SaleService
             $s->update(['cash_shift_id' => $shift->id]);
             $this->finalize($s, $user, $payments);
 
-            return $s;
+            return $s->refresh();
         });
     }
 
@@ -171,7 +168,6 @@ class SaleService
                 throw new StockException('Only completed sales can be voided.');
             }
 
-            // the cash report of a closed shift must not change afterwards
             if ($s->cash_shift_id && CashShift::withoutGlobalScopes()->whereKey($s->cash_shift_id)->value('status') === 'closed') {
                 throw new StockException('The shift of this sale is already closed.');
             }
@@ -204,7 +200,7 @@ class SaleService
                 'voided_at' => now(),
             ]);
 
-            return $s;
+            return $s->refresh();
         });
     }
 
@@ -231,7 +227,6 @@ class SaleService
         if ($sale->discount_id && $sale->discount_source === 'promotion') {
             $d = Discount::withoutGlobalScopes()->whereKey($sale->discount_id)->lockForUpdate()->first();
 
-            // a sale can be held for days, so check the coupon dates again at checkout
             $valid = $d && Discount::withoutGlobalScopes()->currentlyValid()->whereKey($d->id)->exists();
 
             if (! $valid || ! $d->is_active || ($d->usage_limit !== null && $d->used_count >= $d->usage_limit)) {
@@ -254,7 +249,7 @@ class SaleService
             throw new StockException('Payment is required.');
         }
 
-        $rate    = (float) $sale->exchange_rate;
+        $rate = (float) $sale->exchange_rate;
         $methods = PaymentMethod::withoutGlobalScopes()
             ->whereIn('id', collect($payments)->pluck('payment_method_id'))->get()->keyBy('id');
 
@@ -263,7 +258,7 @@ class SaleService
 
         foreach ($payments as $p) {
             $currency = $p['currency'] ?? $sale->currency;
-            $payRate  = $currency === $sale->currency ? $rate : (float) ($p['exchange_rate'] ?? 0);
+            $payRate = $currency === $sale->currency ? $rate : (float) ($p['exchange_rate'] ?? 0);
 
             if ($payRate <= 0) {
                 throw new StockException("Exchange rate is required for {$currency} payments.");
@@ -289,25 +284,25 @@ class SaleService
             }
         }
 
-        $paid   = round($paid, 2);
+        $paid = round($paid, 2);
         $change = max(round($paid - $total, 2), 0);
 
         if ($change > round($cash, 2)) {
             throw new StockException('Overpayment can only be given back as cash change.');
         }
 
-        $sale->update([
+        $sale->forceFill([
             'paid_amount' => $paid,
             'change_amount' => $change,
             'payment_status' => $paid >= $total ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),
-        ]);
+        ])->save();
     }
 
     /** Prices and costs come from the server, never from the client. */
     private function buildLines(int $locationId, array $items): array
     {
         $variants = Variant::with('product')->whereIn('id', collect($items)->pluck('variant_id'))->get()->keyBy('id');
-        $costs    = Stock::withoutGlobalScopes()->where('location_id', $locationId)
+        $costs = Stock::withoutGlobalScopes()->where('location_id', $locationId)
             ->whereIn('variant_id', $variants->keys())->pluck('avg_cost', 'variant_id');
 
         $lines = [];
@@ -319,11 +314,11 @@ class SaleService
                 throw new StockException("{$v->sku} is not active.");
             }
 
-            $gross    = round($i['quantity'] * (float) $v->price, 2);
-            $type     = $i['discount_type'] ?? null;
-            $value    = (float) ($i['discount_value'] ?? 0);
+            $gross = round($i['quantity'] * (float) $v->price, 2);
+            $type = $i['discount_type'] ?? null;
+            $value = (float) ($i['discount_value'] ?? 0);
             $discount = $this->off($type, $value, $gross);
-            $cost     = (float) ($costs[$v->id] ?? 0) ?: (float) $v->cost_price;
+            $cost = (float) ($costs[$v->id] ?? 0) ?: (float) $v->cost_price;
 
             $lines[] = [
                 'product_id' => $v->product_id,
@@ -347,7 +342,7 @@ class SaleService
         return $lines;
     }
 
-    /** coupon > manual > customer personal > customer group */
+    /** coupon > manual > auto promotion > customer personal > customer group */
     private function orderDiscount(array $data, ?Customer $customer, float $subtotal, array $lines): array
     {
         if (! empty($data['coupon_code'])) {
@@ -363,7 +358,6 @@ class SaleService
                 throw new StockException('This coupon is not available for this customer.');
             }
 
-            // product / category coupons only count the matching items
             $base = $this->couponBase($d, $lines, $subtotal);
 
             if ($d->scope !== 'order' && $base <= 0) {
@@ -379,11 +373,48 @@ class SaleService
             return [null, 'manual', $t, $v, $this->off($t, $v, $subtotal)];
         }
 
+        if ($auto = $this->bestAutoDiscount($customer, $subtotal, $lines)) {
+            return $auto;
+        }
+
         if ($cd = $this->customerDiscount($customer)) {
             return [null, $cd['source'], $cd['type'], $cd['value'], $this->off($cd['type'], $cd['value'], $subtotal)];
         }
 
         return [null, null, null, 0, 0.0];
+    }
+
+    /** Find the active automatic discount (code IS NULL) that gives the highest discount amount. */
+    private function bestAutoDiscount(?Customer $customer, float $subtotal, array $lines): ?array
+    {
+        $discounts = Discount::currentlyValid()
+            ->whereNull('code')
+            ->where('min_order_amount', '<=', $subtotal)
+            ->where(function ($q) use ($customer) {
+                $q->whereNull('customer_group_id');
+                if ($customer?->customer_group_id) {
+                    $q->orWhere('customer_group_id', $customer->customer_group_id);
+                }
+            })
+            ->get();
+
+        $best = null;
+        $bestAmount = 0.0;
+
+        foreach ($discounts as $d) {
+            $base = $this->couponBase($d, $lines, $subtotal);
+            if ($base <= 0) {
+                continue;
+            }
+
+            $amount = $d->calculate($base);
+            if ($amount > $bestAmount) {
+                $bestAmount = $amount;
+                $best = [$d->id, 'promotion', $d->type, (float) $d->value, $amount];
+            }
+        }
+
+        return $best;
     }
 
     /** The part of the order a coupon is calculated on (after item discounts). */
@@ -483,8 +514,8 @@ class SaleService
         $discount = round(((float) $sale->discount_amount + (float) $sale->items()->sum('discount_amount')) * (float) $sale->exchange_rate, 2);
 
         $c->forceFill([
-            'total_spent'    => max(round((float) $c->total_spent + $sign * (float) $sale->total_base, 2), 0),
-            'total_orders'   => max($c->total_orders + $sign, 0),
+            'total_spent' => max(round((float) $c->total_spent + $sign * (float) $sale->total_base, 2), 0),
+            'total_orders' => max($c->total_orders + $sign, 0),
             'total_discount' => max(round((float) $c->total_discount + $sign * $discount, 2), 0),
         ]);
 
@@ -499,7 +530,6 @@ class SaleService
 
             $current = $c->customer_group_id ? CustomerGroup::withoutGlobalScopes()->find($c->customer_group_id) : null;
 
-            // upgrade only, never downgrade
             if ($best && (! $current || (float) $best->min_total_spent > (float) $current->min_total_spent)) {
                 $c->customer_group_id = $best->id;
             }
