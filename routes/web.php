@@ -3,6 +3,7 @@
 use App\Livewire\Admin\Catalog\BrandList;
 use App\Livewire\Admin\Catalog\CategoryList;
 use App\Livewire\Admin\Catalog\ColorList;
+use App\Livewire\Admin\Catalog\ProductFormPage;
 use App\Livewire\Admin\Catalog\ProductList;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Route;
@@ -120,9 +121,20 @@ Route::middleware(['auth'])
             ->name('stock-transfers');
 
         // ---------- Catalog ----------
-        Route::get('/products', ProductList::class)
-            ->middleware('permission:products.view')
-            ->name('products');
+        Route::prefix('products')->group(function () {
+            Route::get('/', ProductList::class)
+                ->middleware('permission:products.view')
+                ->name('products');
+
+            Route::get('/create', ProductFormPage::class)
+                ->middleware('permission:products.create')
+                ->name('products.create');
+
+            Route::get('/{product}/edit', ProductFormPage::class)
+                ->middleware('permission:products.update')
+                ->name('products.edit');
+        });
+
 
         Route::get('/brands', BrandList::class)
             ->middleware('permission:brands.view')
@@ -138,7 +150,7 @@ Route::middleware(['auth'])
 
         Route::get('/sizes', SizeList::class)
             ->middleware('permission:sizes.view')
-            ->name('sizes'); 
+            ->name('sizes');
         Route::get('/customers', CustomerList::class)
             ->middleware('permission:customers.view')
             ->name('customers');

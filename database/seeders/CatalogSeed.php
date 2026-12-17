@@ -10,7 +10,7 @@ class CatalogSeed extends Seeder
 {
     public function run(): void
     {
-        DB::transaction(function () { 
+        DB::transaction(function () {
             $colors = [
                 ['name_en' => 'Black', 'name_kh' => 'ខ្មៅ', 'code' => '#000000'],
                 ['name_en' => 'White', 'name_kh' => 'ស', 'code' => '#FFFFFF'],
@@ -46,12 +46,6 @@ class CatalogSeed extends Seeder
                     ]
                 );
             }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Sizes (Global)
-            |--------------------------------------------------------------------------
-            */
 
             $sizes = [
                 ['name_en' => 'XS', 'name_kh' => 'តូចបំផុត'],
@@ -96,12 +90,6 @@ class CatalogSeed extends Seeder
                     ]
                 );
             }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Categories (Per Client)
-            |--------------------------------------------------------------------------
-            */
 
             $categories = [
                 [
@@ -177,25 +165,28 @@ class CatalogSeed extends Seeder
                     ],
                 ],
                 [
+                    'name_en' => 'Combo Sets',
+                    'name_kh' => 'ឈុតកំបូ',
+                    'children' => [],
+                ],
+                [
+                    'name_en' => 'Services',
+                    'name_kh' => 'សេវាកម្ម',
+                    'children' => [],
+                ],
+                [
                     'name_en' => 'Other',
                     'name_kh' => 'ផ្សេងៗ',
                     'children' => [],
                 ],
             ];
 
-            /*
-            |--------------------------------------------------------------------------
-            | Seed Data For Each Client
-            |--------------------------------------------------------------------------
-            */
-
+            $colorIds = DB::table('colors')->pluck('id', 'name_en')->toArray();
+            $sizeIds = DB::table('sizes')->pluck('id', 'name_en')->toArray();
             $clients = DB::table('clients')->get();
 
             foreach ($clients as $client) {
-
-                // Create Categories
                 $categoryIds = [];
-
                 foreach ($categories as $category) {
                     DB::table('categories')->updateOrInsert(
                         [
@@ -244,19 +235,13 @@ class CatalogSeed extends Seeder
                     }
                 }
 
-                /*
-                |--------------------------------------------------------------------------
-                | Brands (Per Client)
-                |--------------------------------------------------------------------------
-                */
-
+                // 2. Seed Brands (Minimal)
                 $brands = [
                     ['name_en' => 'Generic', 'name_kh' => 'ទូទៅ'],
                     ['name_en' => 'Sample Brand', 'name_kh' => 'ម៉ាកគំរូ'],
                 ];
 
                 $brandIds = [];
-
                 foreach ($brands as $brand) {
                     DB::table('brands')->updateOrInsert(
                         [
@@ -276,30 +261,12 @@ class CatalogSeed extends Seeder
                         ->where('name_en', $brand['name_en'])
                         ->value('id');
                 }
+ 
+                $variantIdBySku = [];
 
-                /*
-                |--------------------------------------------------------------------------
-                | Get Color & Size IDs
-                |--------------------------------------------------------------------------
-                */
-
-                $colorIds = DB::table('colors')
-                    ->pluck('id', 'name_en')
-                    ->toArray();
-
-                $sizeIds = DB::table('sizes')
-                    ->pluck('id', 'name_en')
-                    ->toArray();
-
-                /*
-                |--------------------------------------------------------------------------
-                | Sample Products
-                |--------------------------------------------------------------------------
-                */
-
-                $products = [
+                $standardProducts = [
                     [
-                        'code' => 'TSHIRT',
+                        'code' => 'SHIRT',
                         'name_en' => 'Classic T-Shirt',
                         'name_kh' => 'អាវយឺតបុរាណ',
                         'description' => 'Comfortable everyday cotton T-shirt.',
@@ -308,43 +275,27 @@ class CatalogSeed extends Seeder
                         'base_price' => 12.00,
                         'cost_price' => 7.00,
                         'variants' => [
-                            ['color' => 'Black', 'sizes' => ['S', 'M', 'L']],
-                            ['color' => 'White', 'sizes' => ['S', 'M', 'L']],
+                            ['color' => 'Black', 'size' => 'M'],
+                            ['color' => 'White', 'size' => 'L'],
                         ],
                     ],
                     [
-                        'code' => 'JEANS',
-                        'name_en' => 'Classic Jeans',
-                        'name_kh' => 'ខោខូវប៊យ',
-                        'description' => 'Classic casual denim jeans.',
-                        'category' => 'Jeans',
-                        'brand' => 'Sample Brand',
-                        'base_price' => 25.00,
-                        'cost_price' => 15.00,
-                        'variants' => [
-                            ['color' => 'Blue', 'sizes' => ['30', '32', '34']],
-                            ['color' => 'Black', 'sizes' => ['30', '32', '34']],
-                        ],
-                    ],
-                    [
-                        'code' => 'SNEAKER',
+                        'code' => 'SHOE',
                         'name_en' => 'Casual Sneakers',
                         'name_kh' => 'ស្បែកជើងកីឡា',
                         'description' => 'Comfortable everyday casual sneakers.',
                         'category' => 'Sneakers',
-                        'brand' => 'Generic',
+                        'brand' => 'Sample Brand',
                         'base_price' => 35.00,
                         'cost_price' => 22.00,
                         'variants' => [
-                            ['color' => 'Black', 'sizes' => ['40', '41', '42']],
-                            ['color' => 'White', 'sizes' => ['40', '41', '42']],
+                            ['color' => 'Black', 'size' => '42'],
+                            ['color' => 'White', 'size' => '41'],
                         ],
                     ],
                 ];
 
-                foreach ($products as $product) {
-
-                    // Find existing product or generate UUID
+                foreach ($standardProducts as $product) {
                     $productId = DB::table('products')
                         ->where('client_id', $client->id)
                         ->where('name_en', $product['name_en'])
@@ -356,6 +307,7 @@ class CatalogSeed extends Seeder
                             'client_id' => $client->id,
                             'category_id' => $categoryIds[$product['category']] ?? null,
                             'brand_id' => $brandIds[$product['brand']] ?? null,
+                            'type' => 0,
                             'name_en' => $product['name_en'],
                             'name_kh' => $product['name_kh'],
                             'description' => $product['description'],
@@ -366,49 +318,137 @@ class CatalogSeed extends Seeder
                         ]
                     );
 
-                    /*
-                    |--------------------------------------------------------------------------
-                    | Product Variants
-                    |--------------------------------------------------------------------------
-                    */
+                    foreach ($product['variants'] as $v) {
+                        $sku = "C{$client->id}-{$product['code']}-" . strtoupper(substr($v['color'], 0, 3)) . "-{$v['size']}";
+                        $variantId = DB::table('variants')->where('sku', $sku)->value('id') ?? (string) Str::uuid();
 
-                    foreach ($product['variants'] as $variantGroup) {
+                        DB::table('variants')->updateOrInsert(
+                            ['id' => $variantId],
+                            [
+                                'product_id' => $productId,
+                                'color_id' => $colorIds[$v['color']] ?? null,
+                                'size_id' => $sizeIds[$v['size']] ?? null,
+                                'sku' => $sku,
+                                'barcode' => null,
+                                'name_en' => "{$v['color']} / {$v['size']}",
+                                'name_kh' => null,
+                                'price' => $product['base_price'],
+                                'cost_price' => $product['cost_price'],
+                                'is_active' => true,
+                                'updated_at' => now(),
+                                'created_at' => now(),
+                            ]
+                        );
 
-                        $colorId = $colorIds[$variantGroup['color']];
+                        $variantIdBySku[$sku] = $variantId;
+                    }
+                }
 
-                        foreach ($variantGroup['sizes'] as $sizeName) {
+                $serviceId = DB::table('products')
+                    ->where('client_id', $client->id)
+                    ->where('name_en', 'Gift Wrapping')
+                    ->value('id') ?? (string) Str::uuid();
 
-                            $sizeId = $sizeIds[$sizeName];
+                DB::table('products')->updateOrInsert(
+                    ['id' => $serviceId],
+                    [
+                        'client_id' => $client->id,
+                        'category_id' => $categoryIds['Services'] ?? null,
+                        'brand_id' => null,
+                        'type' => 1,
+                        'name_en' => 'Gift Wrapping',
+                        'name_kh' => 'សេវាវេចខ្ចប់កាដូ',
+                        'description' => 'Standard gift wrapping service.',
+                        'base_price' => 2.00,
+                        'is_active' => true,
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
 
-                            $sku = 'C' . $client->id
-                                . '-' . $product['code']
-                                . '-' . strtoupper(substr($variantGroup['color'], 0, 3))
-                                . '-' . $sizeName;
+                $serviceSku = "C{$client->id}-SVC-WRAP";
+                $serviceVariantId = DB::table('variants')->where('sku', $serviceSku)->value('id') ?? (string) Str::uuid();
 
-                            $variantName = $variantGroup['color'] . ' / ' . $sizeName;
+                DB::table('variants')->updateOrInsert(
+                    ['id' => $serviceVariantId],
+                    [
+                        'product_id' => $serviceId,
+                        'color_id' => null,
+                        'size_id' => null,
+                        'sku' => $serviceSku,
+                        'barcode' => null,
+                        'name_en' => 'Standard',
+                        'name_kh' => 'ស្តង់ដារ',
+                        'price' => 2.00,
+                        'cost_price' => 0.00,
+                        'is_active' => true,
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
 
-                            $variantId = DB::table('variants')
-                                ->where('sku', $sku)
-                                ->value('id') ?? (string) Str::uuid();
+                // 5. Seed 1 Combo Product (type = 2: Shirt + Sneakers)
+                $comboId = DB::table('products')
+                    ->where('client_id', $client->id)
+                    ->where('name_en', "Men's Casual Combo")
+                    ->value('id') ?? (string) Str::uuid();
 
-                            DB::table('variants')->updateOrInsert(
-                                ['id' => $variantId],
-                                [
-                                    'product_id' => $productId,
-                                    'color_id' => $colorId,
-                                    'size_id' => $sizeId,
-                                    'sku' => $sku,
-                                    'barcode' => null,
-                                    'name_en' => $variantName,
-                                    'name_kh' => null,
-                                    'price' => $product['base_price'],
-                                    'cost_price' => $product['cost_price'],
-                                    'is_active' => true,
-                                    'updated_at' => now(),
-                                    'created_at' => now(),
-                                ]
-                            );
-                        }
+                DB::table('products')->updateOrInsert(
+                    ['id' => $comboId],
+                    [
+                        'client_id' => $client->id,
+                        'category_id' => $categoryIds['Combo Sets'] ?? null,
+                        'brand_id' => $brandIds['Generic'] ?? null,
+                        'type' => 2,
+                        'name_en' => "Men's Casual Combo",
+                        'name_kh' => 'ឈុតបុរសសាមញ្ញ',
+                        'description' => 'Classic T-Shirt (Black / M) + Casual Sneakers (Black / 42).',
+                        'base_price' => 42.00,
+                        'is_active' => true,
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
+
+                $comboSku = "C{$client->id}-COMBO-MEN01";
+                $comboVariantId = DB::table('variants')->where('sku', $comboSku)->value('id') ?? (string) Str::uuid();
+
+                DB::table('variants')->updateOrInsert(
+                    ['id' => $comboVariantId],
+                    [
+                        'product_id' => $comboId,
+                        'color_id' => null,
+                        'size_id' => null,
+                        'sku' => $comboSku,
+                        'barcode' => null,
+                        'name_en' => 'Default Set',
+                        'name_kh' => 'ឈុតស្តង់ដារ',
+                        'price' => 42.00,
+                        'cost_price' => 29.00,
+                        'is_active' => true,
+                        'updated_at' => now(),
+                        'created_at' => now(),
+                    ]
+                );
+
+                $comboComponents = [
+                    "C{$client->id}-SHIRT-BLA-M" => 1,
+                    "C{$client->id}-SHOE-BLA-42" => 1,
+                ];
+
+                foreach ($comboComponents as $sku => $qty) {
+                    if (isset($variantIdBySku[$sku])) {
+                        DB::table('product_combo_items')->updateOrInsert(
+                            [
+                                'combo_product_id' => $comboId,
+                                'variant_id' => $variantIdBySku[$sku],
+                            ],
+                            [
+                                'quantity' => $qty,
+                                'updated_at' => now(),
+                                'created_at' => now(),
+                            ]
+                        );
                     }
                 }
             }

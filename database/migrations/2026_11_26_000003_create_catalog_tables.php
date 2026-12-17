@@ -26,6 +26,8 @@ return new class extends Migration
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->string('logo')->nullable();
+            $t->text('logo_url')->nullable();
+            $t->text('logo_link')->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
 
@@ -37,11 +39,12 @@ return new class extends Migration
             $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
             $t->foreignId('category_id')->nullable()->constrained('categories')->nullOnDelete();
             $t->foreignId('brand_id')->nullable()->constrained('brands')->nullOnDelete();
-
+            $t->unsignedTinyInteger('type')->default(0); // 0 = standard, 1 = service, 2 = combo
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->text('description')->nullable();
             $t->string('image_url')->nullable();
+            $t->text('image_link')->nullable();
             $t->decimal('base_price', 12, 2)->default(0);
             $t->boolean('is_active')->default(true);
             $t->timestamps();
@@ -55,7 +58,7 @@ return new class extends Migration
             $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
             $t->string('name_en')->unique();
             $t->string('name_kh')->nullable();
-            $t->string('code', 20)->nullable();          // hex, e.g. #FF0000
+            $t->string('code', 20)->nullable(); // hex, e.g. #FF0000
             $t->boolean('is_active')->default(true);
             $t->timestamps();
         });
@@ -80,17 +83,29 @@ return new class extends Migration
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->decimal('price', 12, 2);
-            $t->decimal('cost_price', 12, 2)->default(0);   // default purchase cost
+            $t->decimal('cost_price', 12, 2)->default(0); // default purchase cost
             $t->string('image_url')->nullable();
+            $t->string('image_link')->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
 
             $t->unique(['product_id', 'name_en', 'color_id', 'size_id'], 'variants_product_name_color_size_unique');
         });
+
+        Schema::create('product_combo_items', function (Blueprint $t) {
+            $t->id();
+            $t->foreignUuid('combo_product_id')->constrained('products')->cascadeOnDelete();
+            $t->foreignUuid('variant_id')->constrained('variants')->cascadeOnDelete();
+            $t->unsignedInteger('quantity')->default(1);
+            $t->timestamps();
+
+            $t->unique(['combo_product_id', 'variant_id']);
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('product_combo_items');
         Schema::dropIfExists('variants');
         Schema::dropIfExists('sizes');
         Schema::dropIfExists('colors');

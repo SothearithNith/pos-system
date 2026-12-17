@@ -25,6 +25,8 @@ class Product extends Model
         'image_url',
         'base_price',
         'is_active',
+        'type',
+        'image_link',
     ];
 
     protected function casts(): array
@@ -53,5 +55,9 @@ class Product extends Model
     public function variants(): HasMany
     {
         return $this->hasMany(Variant::class);
+    }
+    public function comboItems(): HasMany
+    {
+        return $this->hasMany(ProductComboItem::class, 'combo_product_id');
     }
 }
