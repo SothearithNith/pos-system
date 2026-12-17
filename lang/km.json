@@ -642,5 +642,11 @@
     "Nothing found for": "រកមិនឃើញអ្វីសម្រាប់",
     "Show all dates": "បង្ហាញកាលបរិច្ឆេទទាំងអស់",
     "Reset filters": "កំណត់តម្រងឡើងវិញ",
-    "Estimated value change": "ការផ្លាស់ប្តូរតម្លៃប៉ាន់ស្មាន"
+    "Estimated value change": "ការផ្លាស់ប្តូរតម្លៃប៉ាន់ស្មាន",
+    "Search by invoice, customer or phone…": "ស្វែងរកតាមវិក្កយបត្រ អតិថិជន ឬទូរស័ព្ទ…",
+    "Open a cash shift to start selling.": "បើកវេនលក់ដើម្បីចាប់ផ្តើមលក់។",
+    "Next": "បន្ទាប់",
+    "Previous": "មុន",
+    "page": "ទំព័រ",
+    "": ""
 }
