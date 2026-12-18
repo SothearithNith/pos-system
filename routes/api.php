@@ -238,6 +238,8 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/stock-movements', [StockMovementController::class, 'index'])
             ->middleware('permission:stock-movements.view');
+        Route::get('stock-movements/summary', [StockMovementController::class, 'summary'])->middleware('permission:stock-movements.view');
+        Route::get('stock-movements/{stockMovement}', [StockMovementController::class, 'show'])->middleware('permission:stock-movements.view');
 
         Route::controller(StockCheckController::class)->prefix('stock-checks')->group(function () {
             Route::get('/', 'index')->middleware('permission:stock-checks.view');
