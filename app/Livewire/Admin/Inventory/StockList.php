@@ -10,6 +10,7 @@ use App\Services\ImageUploadService;
 use App\Services\StockService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -26,7 +27,7 @@ class StockList extends Component
     // ---- Filters ----
     public string $search = '';
     public string $locationFilter = '';
-    public string $level = '';          // '' | low | out
+    public string $level = ''; // '' | low | out
     public int $perPage = 10;
 
     // ---- Modals: opening | min ----
@@ -45,14 +46,13 @@ class StockList extends Component
 
     // ---- Low stock level ----
     public $min_quantity = 0;
-    public bool $min_apply_all = false; // every variant of the product
+    public bool $min_apply_all = false;
     public bool $min_all_locations = false;
 
     /* ---------------------------------------------------------------- */
     /*  Scope                                                            */
     /* ---------------------------------------------------------------- */
 
-    /** null = master admin (sees every client, view only) */
     #[Computed]
     public function clientId(): ?int
     {
@@ -61,7 +61,6 @@ class StockList extends Component
         return $id ? (int) $id : null;
     }
 
-    /** The user's default and extra locations. Empty = not limited. */
     #[Computed]
     public function userLocationIds(): array
     {
@@ -83,7 +82,6 @@ class StockList extends Component
 
         $query->when($this->userLocationIds, fn($q, $ids) => $q->whereIn('location_id', $ids));
 
-        // stock rows are limited through their location when they have no client column
         return Schema::hasColumn((new Stock)->getTable(), 'client_id')
             ? $query->where('client_id', $this->clientId)
             : $query->whereHas('location', fn($l) => $l->where('client_id', $this->clientId));
@@ -97,7 +95,7 @@ class StockList extends Component
     }
 
     /* ---------------------------------------------------------------- */
-    /*  Lookups                                                          */
+    /*  Lookups & Images                                                 */
     /* ---------------------------------------------------------------- */
 
     #[Computed]
@@ -106,14 +104,18 @@ class StockList extends Component
         return (new Stock)->location()->getRelated()->newQuery()
             ->when($this->clientId, fn($q) => $q->where('client_id', $this->clientId))
             ->when($this->userLocationIds, fn($q, $ids) => $q->whereKey($ids))
-            ->orderBy('name_en')->get();
+            ->orderBy('name_en')
+            ->get();
     }
 
     #[Computed]
     public function suppliers()
     {
-        return Supplier::query()->availableTo($this->clientId)
-            ->where('is_active', true)->orderBy('name_en')->get(['id', 'code', 'name_en']);
+        return Supplier::query()
+            ->availableTo($this->clientId)
+            ->where('is_active', true)
+            ->orderBy('name_en')
+            ->get(['id', 'code', 'name_en']);
     }
 
     private function variantModel()
@@ -121,14 +123,35 @@ class StockList extends Component
         return (new Stock)->variant()->getRelated();
     }
 
-    /** Variants of this client with no stock row yet at the chosen location. */
+    private function resolveImage(?string $filePath, ?string $externalLink = null): ?string
+    {
+        if ($filePath) {
+            return Str::startsWith($filePath, ['http://', 'https://'])
+                ? $filePath
+                : app(ImageUploadService::class)->url($filePath);
+        }
+
+        return $externalLink ?: null;
+    }
+
+    public function productImage($product): ?string
+    {
+        return $this->resolveImage($product?->image_url, $product?->image_link);
+    }
+
+    public function variantImage($variant): ?string
+    {
+        return $this->resolveImage($variant?->image_url, $variant?->image_link)
+            ?: $this->productImage($variant?->product);
+    }
+
+    /** Standard product variants of this client with no stock row yet at the chosen location. */
     private function variantQuery()
     {
         if (! $this->clientId || $this->modal !== 'opening') {
             return null;
         }
 
-        // opening stock is per location, so a location must be chosen first
         if (! $this->canUseLocation($this->location_id)) {
             return null;
         }
@@ -136,21 +159,19 @@ class StockList extends Component
         $model = $this->variantModel();
         $ownClient = Schema::hasColumn($model->getTable(), 'client_id');
 
-        // variants that already have a stock row (opening stock) at this location
         $taken = Stock::withoutGlobalScopes()
             ->where('location_id', $this->location_id)
             ->pluck('variant_id');
 
-        return $model->newQuery()->with('product')
+        return $model->newQuery()
+            ->with(['product', 'size:id,name_en', 'color:id,name_en,code'])
             ->whereNotIn($model->getQualifiedKeyName(), $taken)
-            ->when(
-                $ownClient,
-                fn($q) => $q->where('client_id', $this->clientId),
-                fn($q) => $q->whereHas('product', fn($p) => $p->where('client_id', $this->clientId))
-            );
+            ->whereHas('product', fn($p) => $p
+                ->where('client_id', $this->clientId)
+                ->where(fn($t) => $t->whereNull('type')->orWhere('type', 0)))
+            ->when($ownClient, fn($q) => $q->where('client_id', $this->clientId));
     }
 
-    /** Products that still have at least one variant to pick (step 1 of the flow). */
     #[Computed]
     public function productResults()
     {
@@ -171,33 +192,40 @@ class StockList extends Component
             ->when($term !== '', fn($q) => $q->where(fn($w) => $w
                 ->where('name_en', $like, "%{$term}%")
                 ->orWhere('name_kh', $like, "%{$term}%")))
-            ->orderBy('name_en')->limit(30)->get();
+            ->orderBy('name_en')
+            ->limit(30)
+            ->get();
     }
 
-    /** The product chosen in step 1. */
     #[Computed]
     public function activeProduct()
     {
         return $this->productId
-            ? $this->productResults->first(fn($p) => (string) $p->getKey() === (string) $this->productId)
+            ? $this->productResults->first(fn($p) => (string) $p->getKey() === (string)$this->productId)
             : null;
     }
 
-    /** Step 2 list: the variants of the chosen product. */
     #[Computed]
     public function variantResults()
     {
         $variants = $this->variantQuery();
 
-        if (! $variants || ! $this->productId || ! $this->activeProduct) {
+        if (! $variants || ! $this->productId || !$this->activeProduct) {
             return collect();
         }
 
         $model = $this->variantModel();
+        $term = trim($this->variantSearch);
+        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
         return $variants
             ->where($model->getTable() . '.' . $model->product()->getForeignKeyName(), $this->productId)
-            ->orderBy('name_en')->get();
+            ->when($term !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('name_en', $like, "%{$term}%")
+                ->orWhere('sku', $like, "%{$term}%")
+                ->orWhere('barcode', $like, "%{$term}%")))
+            ->orderBy('name_en')
+            ->get();
     }
 
     public function selectProduct(string $id): void
@@ -205,6 +233,7 @@ class StockList extends Component
         if ($this->productResults->contains(fn($p) => (string) $p->getKey() === $id)) {
             $this->productId = $id;
             $this->productSearch = '';
+            $this->variantSearch = '';
             unset($this->activeProduct, $this->variantResults);
         }
     }
@@ -213,14 +242,14 @@ class StockList extends Component
     {
         $this->productId = null;
         $this->productSearch = '';
+        $this->variantSearch = '';
         unset($this->activeProduct, $this->variantResults);
     }
 
-    /** Add every variant of the chosen product that is not in the list yet. */
     public function addAllVariants(): void
     {
         foreach ($this->variantResults as $v) {
-            $id = (string) $v->getKey();
+            $id = (string)$v->getKey();
 
             if (! collect($this->items)->contains(fn($i) => (string) $i['variant_id'] === $id)) {
                 $this->addItem($id);
@@ -228,12 +257,6 @@ class StockList extends Component
         }
     }
 
-    public function productImage($product): ?string
-    {
-        return $product?->image_url ? app(ImageUploadService::class)->url($product->image_url) : null;
-    }
-
-    /** Display fields of one line, so the list can be grouped by product. */
     private function itemMeta($variant): array
     {
         $code = $variant?->sku ?? $variant?->code ?? $variant?->barcode;
@@ -243,6 +266,8 @@ class StockList extends Component
             'product_name' => $variant?->product?->name_en ?? ($variant?->name_en ?? '—'),
             'product_image' => $this->productImage($variant?->product),
             'variant_name' => trim(($variant?->name_en ?? '') . ($code ? ' · ' . $code : ''), ' ·'),
+            'size' => $variant?->size?->name_en,
+            'color' => $variant?->color?->name_en,
             'label' => $this->variantLabel($variant),
             'image' => $this->variantImage($variant),
         ];
@@ -257,14 +282,6 @@ class StockList extends Component
         $name = implode(' - ', array_filter([$variant->product?->name_en, $variant->name_en]));
 
         return trim($name . ($variant->sku ? " ({$variant->sku})" : '')) ?: (string) $variant->getKey();
-    }
-
-    /** Variant image URL, falling back to the product image; null when neither has one. */
-    public function variantImage($variant): ?string
-    {
-        $path = $variant?->image_url ?: $variant?->product?->image_url;
-
-        return $path ? app(ImageUploadService::class)->url($path) : null;
     }
 
     #[Computed]
@@ -286,10 +303,9 @@ class StockList extends Component
         }
     }
 
-    /** Changing the location drops added variants that already have stock there. */
     public function updatedLocationId(): void
     {
-        if (! $this->location_id || ! $this->items) {
+        if (! $this->location_id || !$this->items) {
             return;
         }
 
@@ -297,7 +313,7 @@ class StockList extends Component
             ->where('location_id', $this->location_id)
             ->whereIn('variant_id', array_column($this->items, 'variant_id'))
             ->pluck('variant_id')
-            ->map(fn($id) => (string) $id)
+            ->map(fn($id) => (string)$id)
             ->all();
 
         $this->items = array_values(array_filter(
@@ -313,9 +329,8 @@ class StockList extends Component
         $this->closeModal();
         $this->modal = 'opening';
 
-        // preselect the user's default location
         $default = auth()->user()->default_location_id;
-        $this->location_id = $this->canUseLocation($default) ? (string) $default : '';
+        $this->location_id = $this->canUseLocation($default) ? (string)$default : '';
     }
 
     public function addItem(string $variantId): void
@@ -329,17 +344,15 @@ class StockList extends Component
         $index = collect($this->items)->search(fn($i) => $i['variant_id'] === $variantId);
 
         if ($index !== false) {
-            $this->items[$index]['quantity'] = (int) $this->items[$index]['quantity'] + 1;
+            $this->items[$index]['quantity'] = (int)$this->items[$index]['quantity'] + 1;
         } else {
             $this->items[] = [
                 ...$this->itemMeta($variant),
                 'variant_id' => $variantId,
                 'quantity' => 1,
-                'unit_cost' => '',
+                'unit_cost' => $variant->cost_price > 0 ? (float)$variant->cost_price : '',
             ];
         }
-
-        $this->variantSearch = '';
     }
 
     public function removeItem(int $index): void
@@ -356,7 +369,6 @@ class StockList extends Component
         $request = StockOpeningRequest::create('/', 'POST')->setUserResolver(fn() => auth()->user());
         $data = $this->validate($request->rules(), $request->messages());
 
-        // the browser can send any id, so check it again here
         abort_unless($this->canUseLocation($data['location_id']), 403);
 
         $items = array_map(fn($i) => array_filter([
@@ -388,7 +400,6 @@ class StockList extends Component
         $this->modal = 'min';
     }
 
-    /** From the product row: opens with "all variants" already ticked. */
     public function openProductMin(int $id): void
     {
         $this->openMin($id);
@@ -403,7 +414,6 @@ class StockList extends Component
         $productId = $s->variant?->product_id;
 
         if ($this->min_apply_all && $productId) {
-            // scoped() keeps this inside the user's client and locations
             $count = $this->scoped()
                 ->when(! $this->min_all_locations, fn($q) => $q->where('location_id', $s->location_id))
                 ->whereHas('variant', fn($v) => $v->where('product_id', $productId))
@@ -419,7 +429,19 @@ class StockList extends Component
 
     public function closeModal(): void
     {
-        $this->reset(['modal', 'stockId', 'location_id', 'supplier_id', 'items', 'variantSearch', 'productSearch', 'productId', 'min_quantity', 'min_apply_all', 'min_all_locations']);
+        $this->reset([
+            'modal',
+            'stockId',
+            'location_id',
+            'supplier_id',
+            'items',
+            'variantSearch',
+            'productSearch',
+            'productId',
+            'min_quantity',
+            'min_apply_all',
+            'min_all_locations',
+        ]);
         $this->resetValidation();
         unset($this->current);
     }
@@ -430,10 +452,9 @@ class StockList extends Component
     }
 
     /* ---------------------------------------------------------------- */
-    /*  Sorting: keep the variants of one product together                */
+    /*  Sorting                                                          */
     /* ---------------------------------------------------------------- */
 
-    /** product id of the stock row's variant (correlated sub query) */
     private function productKeySort()
     {
         $stock = new Stock;
@@ -451,7 +472,8 @@ class StockList extends Component
     {
         $product = $this->variantModel()->product()->getRelated();
 
-        return $product->newQuery()->select('name_en')
+        return $product->newQuery()
+            ->select('name_en')
             ->whereIn($product->getQualifiedKeyName(), $this->productKeySort())
             ->limit(1);
     }
@@ -463,7 +485,8 @@ class StockList extends Component
         $model = $variant->getRelated();
         $table = $model->getTable();
 
-        return $model->newQuery()->select($table . '.name_en')
+        return $model->newQuery()
+            ->select($table . '.name_en')
             ->whereColumn($table . '.' . $model->getKeyName(), $stock->getTable() . '.' . $variant->getForeignKeyName())
             ->limit(1);
     }
@@ -473,7 +496,7 @@ class StockList extends Component
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
         $stocks = $this->scoped()
-            ->with(['location', 'variant.product'])
+            ->with(['location', 'variant.product', 'variant.size:id,name_en', 'variant.color:id,name_en,code'])
             ->when($this->locationFilter !== '', fn($q) => $q->where('location_id', $this->locationFilter))
             ->when($this->level === 'low', fn($q) => $q->whereColumn('quantity', '<=', 'min_quantity')->where('quantity', '>', 0))
             ->when($this->level === 'out', fn($q) => $q->where('quantity', '<=', 0))
