@@ -57,7 +57,9 @@
             ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25'
             : 'bg-white text-slate-600 ring-1 ring-slate-200/80 hover:ring-indigo-300 dark:bg-slate-900 dark:text-slate-300 dark:ring-white/10');
 
-    $cdApplied = $customerDiscount && ($quote['source'] ?? null) === $customerDiscount['source'];
+    $cdApplied =
+        $customerDiscount &&
+        collect($quote['applied_discounts'] ?? [])->contains('source', $customerDiscount['source']);
     $typeTabs = ['' => __('All'), '0' => __('Standard'), '1' => __('Service'), '2' => __('Combo')];
 @endphp
 
@@ -111,7 +113,6 @@
         {{-- LEFT PANEL --}}
         <div class="min-w-0 space-y-4">
             @if ($step === 'pay')
-                {{-- Payment Hero Card with Progress Bar --}}
                 <div
                     class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 p-6 text-white shadow-xl sm:p-7">
                     <div
@@ -239,7 +240,6 @@
                     </div>
                 @endif
             @elseif ($catalog['product'])
-                {{-- Variant Picker (Search + Color Filter Pills + Grouped by Color) --}}
                 @php $product = $catalog['product']; @endphp
                 <div class="{{ $card }} space-y-4 p-5">
                     <div class="flex items-start gap-4">
@@ -269,7 +269,6 @@
                         </button>
                     </div>
 
-                    {{-- Variant Search + Color Filter Pills --}}
                     <div class="space-y-2.5 border-y border-slate-100 py-3 dark:border-white/10">
                         <div class="relative">
                             <i
@@ -300,7 +299,6 @@
                         @endif
                     </div>
 
-                    {{-- Variants Grouped by Color --}}
                     @if ($variantGroups->isEmpty())
                         <div class="py-10 text-center text-sm text-slate-400">
                             <i class="bi bi-search text-2xl"></i>
@@ -399,7 +397,6 @@
                     @endif
                 </div>
             @else
-                {{-- Search + Type Filter --}}
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
                     <div class="relative flex-1">
                         <i
@@ -421,7 +418,6 @@
                     </div>
                 </div>
 
-                {{-- Category Pills --}}
                 @if ($catalog['categories']->isNotEmpty())
                     <div class="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5">
                         <button type="button" wire:click="selectCategory"
@@ -434,7 +430,6 @@
                     </div>
                 @endif
 
-                {{-- Product Grid --}}
                 <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
                     @forelse ($catalog['products'] as $p)
                         @php
@@ -599,7 +594,7 @@
                                         ? ($customerDiscount['source'] === 'group'
                                             ? __('off · :name group', ['name' => $customerDiscount['name']])
                                             : __('off · customer discount'))
-                                        : __('overridden by another discount') }}
+                                        : __('applied when subtotal > 0') }}
                                 </p>
                             @endif
                         </div>
@@ -671,7 +666,6 @@
                         <p class="px-1 text-xs text-slate-400">{{ __('Walk-in customer') }}</p>
                     @endif
                 </div>
-
 
                 {{-- Cart Items --}}
                 <div
@@ -803,7 +797,15 @@
                         <dt>{{ __('Subtotal') }}</dt>
                         <dd class="tabular-nums">{{ $money($quote['subtotal'] ?? 0, $code) }}</dd>
                     </div>
-                    @if ($quote && $quote['discount'] > 0)
+                    @if (!empty($quote['applied_discounts']))
+                        @foreach ($quote['applied_discounts'] as $ad)
+                            <div
+                                class="flex justify-between gap-3 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                <dt class="truncate">{{ $ad['name'] ?: $sourceName($ad['source'] ?? null) }}</dt>
+                                <dd class="shrink-0 tabular-nums">−{{ $money($ad['amount'], $code) }}</dd>
+                            </div>
+                        @endforeach
+                    @elseif ($quote && $quote['discount'] > 0)
                         <div class="flex justify-between gap-3 font-medium text-emerald-600 dark:text-emerald-400">
                             <dt class="truncate">{{ $discountFor($quote) }}</dt>
                             <dd class="shrink-0 tabular-nums">−{{ $money($quote['discount'], $code) }}</dd>
@@ -841,16 +843,11 @@
                                     ? __('Pay :paid (Due :due)', ['paid' => $money($paid, $code), 'due' => $money($remaining, $code)])
                                     : __('Complete sale')) }}
                         </button>
-                    @elseif ($saleId)
-                        <button type="button" wire:click="hold" wire:loading.attr="disabled"
-                            @disabled(!$canSubmit) class="{{ $primary }} w-full">
-                            <i class="bi bi-check-lg"></i> {{ __('Save held sale') }}
-                        </button>
                     @else
                         <div class="flex gap-2">
                             <button type="button" wire:click="hold" wire:loading.attr="disabled"
                                 @disabled(!$canSubmit) class="{{ $soft }}">
-                                <i class="bi bi-pause-circle"></i> {{ __('Hold') }}
+                                <i class="bi bi-pause-circle"></i> {{ $saleId ? __('Save hold') : __('Hold') }}
                             </button>
                             <button type="button" wire:click="goToPayment" wire:loading.attr="disabled"
                                 @disabled(!$canSubmit) class="{{ $primary }} flex-1">
@@ -894,3 +891,29 @@
         </div>
     @endif
 </div>
+
+@script
+    <script>
+        const Toast = Swal.mixin({
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 3000,
+            timerProgressBar: true,
+            didOpen: (toast) => {
+                toast.onmouseenter = Swal.stopTimer;
+                toast.onmouseleave = Swal.resumeTimer;
+            }
+        });
+
+        $wire.on('swal-toast', ({
+            icon = 'warning',
+            title = ''
+        }) => {
+            Toast.fire({
+                icon,
+                title
+            });
+        });
+    </script>
+@endscript

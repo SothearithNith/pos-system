@@ -8,6 +8,7 @@ use App\Livewire\Concerns\InteractsWithSales;
 use App\Models\Customer;
 use App\Models\Discount;
 use App\Models\Product;
+use App\Models\Stock;
 use App\Models\Variant;
 use App\Services\SaleService;
 use Illuminate\Support\Facades\Validator;
@@ -34,7 +35,7 @@ class SaleFormPage extends Component
     public string $typeFilter = ''; // '', '0', '1', '2'
     public $productId = null;
     public string $variantSearch = '';
-    public string $variantColorId = ''; // '' = all, 'none' = no color, or color_id
+    public string $variantColorId = '';
     public int $limit = 24;
 
     /* ---------- order ---------- */
@@ -51,6 +52,7 @@ class SaleFormPage extends Component
     public string $payMode = 'full';
 
     public ?string $stockNotice = null;
+
     public function selectDefaultCustomer(): void
     {
         $this->customer_id = $this->customerQuery()
@@ -58,6 +60,7 @@ class SaleFormPage extends Component
             ->value('id');
         $this->customerSearch = '';
     }
+
     public function mount($sale = null): void
     {
         $this->guardOperator();
@@ -142,7 +145,7 @@ class SaleFormPage extends Component
         if ($variants->count() === 1) {
             $v = $variants->first();
             if ($this->availableStock($v->id) <= 0) {
-                $this->toast('warning', __(':name is out of stock.', ['name' => $v->product->name_en]));
+                $this->dispatch('swal-toast', icon: 'warning', title: __(':name is out of stock.', ['name' => $v->product->name_en]));
 
                 return;
             }
@@ -175,7 +178,7 @@ class SaleFormPage extends Component
 
         if ($variant) {
             if ($this->availableStock($variant->id) <= 0) {
-                $this->toast('warning', __(':name is out of stock.', ['name' => $variant->product->name_en]));
+                $this->dispatch('swal-toast', icon: 'warning', title: __(':name is out of stock.', ['name' => $variant->product->name_en]));
 
                 return;
             }
@@ -193,7 +196,7 @@ class SaleFormPage extends Component
         $v = $this->variantQuery()->find($variantId);
 
         if (! $v || $this->availableStock($v->id) <= 0) {
-            $this->toast('warning', __('This item is out of stock.'));
+            $this->dispatch('swal-toast', icon: 'warning', title: __('This item is out of stock.'));
 
             return;
         }
@@ -267,7 +270,6 @@ class SaleFormPage extends Component
         $this->selectDefaultCustomer();
         $this->resetValidation();
     }
-
 
     public function selectCustomer($id): void
     {
@@ -346,11 +348,13 @@ class SaleFormPage extends Component
         $this->guardOperator();
         $this->resetValidation();
 
-        $data = $this->validatedPayload($hold);
+        $isDue = ! $hold && $this->payMode === 'due';
 
-        if (! $hold && $this->payMode === 'due') {
+        $data = $this->validatedPayload($hold || $isDue);
+        $data['hold'] = $hold;
+
+        if ($isDue) {
             $data['payments'] = [];
-            $data['hold'] = false;
         } elseif (! $hold && empty($data['payments'])) {
             $quote = $this->attempt(fn() => $service->quote(auth()->user(), $data));
             if (! $quote) {
@@ -365,14 +369,21 @@ class SaleFormPage extends Component
             }
         }
 
-        $sale = $this->attempt(fn() => $this->saleId
-            ? $service->update($this->findSale($this->saleId), auth()->user(), $data)
-            : $service->create(auth()->user(), $data));
+        $sale = $this->attempt(function () use ($service, $data, $hold) {
+            if ($this->saleId) {
+                $updated = $service->update($this->findSale($this->saleId), auth()->user(), $data);
+
+                return $hold
+                    ? $updated
+                    : $service->checkout($updated, auth()->user(), $data['payments'] ?? []);
+            }
+
+            return $service->create(auth()->user(), $data);
+        });
 
         if (! $sale) {
             return;
         }
-
         $this->flashToast($sale->status === 'hold'
             ? __('Sale :no saved on hold.', ['no' => $sale->invoice_no])
             : __('Sale :no completed.', ['no' => $sale->invoice_no]));
@@ -391,45 +402,85 @@ class SaleFormPage extends Component
             : $this->myShift()?->register?->location_id;
     }
 
+    private function resolveComboComponent(Variant $component, Variant $comboVariant): Variant
+    {
+        if (! $comboVariant->size_id || $component->size_id === $comboVariant->size_id) {
+            return $component;
+        }
+
+        $query = Variant::query()
+            ->where('product_id', $component->product_id)
+            ->where('is_active', true)
+            ->where('size_id', $comboVariant->size_id);
+
+        if ($component->color_id !== null) {
+            $query->where('color_id', $component->color_id);
+        } else {
+            $query->whereNull('color_id');
+        }
+
+        $matches = $query->get();
+
+        if ($matches->count() > 1 && $component->name_en) {
+            $byName = $matches->first(fn($v) => mb_strtolower($v->name_en) === mb_strtolower($component->name_en));
+            if ($byName) {
+                return $byName;
+            }
+        }
+
+        return $matches->first() ?? $component;
+    }
+
     private function availableStock($variantId): int
     {
         $variant = Variant::with('product.comboItems.variant.product')->find($variantId);
-        if (! $variant || !$variant->product) {
+        if (! $variant || ! $variant->product) {
             return 0;
         }
 
         $type = (int) ($variant->product->type ?? 0);
 
         if ($type === 1) {
-            return 999999;
+            return 999999; // Service
         }
+
+        $locationId = $this->stockLocationId;
 
         if ($type === 2) {
             $comboItems = $variant->product->comboItems;
+
             if ($comboItems->isEmpty()) {
-                return 0;
+                return 999999;
             }
 
             $minSets = 999999;
             foreach ($comboItems as $ci) {
-                $compType = (int) ($ci->variant?->product?->type ?? 0);
-                if ($compType === 1) {
+                if (! $ci->variant) {
                     continue;
                 }
 
-                $compStock = (int)$ci->variant->stocks()
-                    ->when($this->stockLocationId, fn($q, $id) => $q->where('location_id', $id))
+                if ((int) ($ci->variant->product?->type ?? 0) === 1) {
+                    continue;
+                }
+
+                $target = $this->resolveComboComponent($ci->variant, $variant);
+
+                $compStock = (int) Stock::withoutGlobalScopes()
+                    ->where('variant_id', $target->id)
+                    ->when($locationId, fn($q) => $q->where('location_id', $locationId))
                     ->sum('quantity');
 
-                $sets = intdiv($compStock, max(1, (int) $ci->quantity));
+                $needed = max(1, (int) $ci->quantity);
+                $sets = intdiv(max(0, $compStock), $needed);
                 $minSets = min($minSets, $sets);
             }
 
-            return $minSets;
+            return $minSets === 999999 ? 0 : $minSets;
         }
 
-        return (int) $variant->stocks()
-            ->when($this->stockLocationId, fn($q, $id) => $q->where('location_id', $id))
+        return (int) Stock::withoutGlobalScopes()
+            ->where('variant_id', $variant->id)
+            ->when($locationId, fn($q) => $q->where('location_id', $locationId))
             ->sum('quantity');
     }
 
@@ -454,7 +505,7 @@ class SaleFormPage extends Component
                 : __('This item is out of stock.');
 
             $this->stockNotice = $message;
-            $this->toast('warning', $message);
+            $this->dispatch('swal-toast', icon: 'warning', title: $message);
 
             return max(1, $max);
         }
@@ -489,7 +540,6 @@ class SaleFormPage extends Component
             ->where('is_active', true);
     }
 
-
     private function payload(bool $hold): array
     {
         return [
@@ -509,20 +559,43 @@ class SaleFormPage extends Component
         ];
     }
 
-    private function validatedPayload(bool $hold): array
+    private function validatedPayload(bool $skipPayments): array
     {
-        $payload = $this->payload($hold);
+        $payload = $this->payload($skipPayments);
 
-        if (! $hold && $this->payMode !== 'due' && $this->payments) {
-            $payload['payments'] = $this->cleanPayments();
+        if (! $skipPayments && $this->payMode !== 'due' && $this->payments) {
+            $payload['payments'] = collect($this->cleanPayments())
+                ->map(fn($p) => isset($p['amount']) ? [...$p, 'amount' => (float) $p['amount']] : $p)
+                ->values()
+                ->all();
         }
 
         $request = new SaleRequest();
         $request->setUserResolver(fn() => auth()->user());
         $request->merge($payload);
 
-        return Validator::make($payload, $request->rules(), $request->messages())->validate();
+        $rules = $request->rules();
+
+        // Allow all active product types (Standard, Service, Combo) owned by this client
+        $rules['items.*.variant_id'] = ['required', 'uuid', 'exists:variants,id', 'distinct'];
+
+        if ($skipPayments) {
+            foreach (array_keys($rules) as $key) {
+                if ($key === 'payments' || str_starts_with($key, 'payments.')) {
+                    unset($rules[$key]);
+                }
+            }
+        }
+
+        try {
+            return Validator::make($payload, $rules, $request->messages())->validate();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->dispatch('swal-toast', icon: 'error', title: $e->validator->errors()->first());
+
+            throw $e;
+        }
     }
+
 
     private function quote(SaleService $service): array
     {
@@ -534,13 +607,13 @@ class SaleFormPage extends Component
         $owned = $this->variantQuery()->whereIn('id', array_column($data['items'], 'variant_id'))->pluck('id')->all();
 
         $data['items'] = array_values(array_map(
-            fn($i) => [...$i, 'quantity' => max(1, (int) $i['quantity']), 'discount_value' => (float)$i['discount_value']],
+            fn($i) => [...$i, 'quantity' => max(1, (int) $i['quantity']), 'discount_value' => (float) $i['discount_value']],
             array_filter($data['items'], fn($i) => in_array($i['variant_id'], $owned)),
         ));
         $data['customer_id'] = $this->customer_id ? $this->customerQuery()->find($this->customer_id)?->getKey() : null;
 
         if ($data['discount']) {
-            $data['discount']['value'] = (float)$data['discount']['value'];
+            $data['discount']['value'] = (float) $data['discount']['value'];
         }
 
         try {
@@ -569,7 +642,7 @@ class SaleFormPage extends Component
         $products = $this->productQuery()
             ->with(['variants' => $active])
             ->when($this->categoryId, fn($q) => $q->where('category_id', $this->categoryId))
-            ->when($this->typeFilter !== '', fn($q) => $q->where('type', (int)$this->typeFilter))
+            ->when($this->typeFilter !== '', fn($q) => $q->where('type', (int) $this->typeFilter))
             ->when(trim($this->productSearch) !== '', fn($q) => $q->where(fn($w) => $w
                 ->where('name_en', 'ilike', $term)
                 ->orWhere('name_kh', 'ilike', $term)
@@ -589,6 +662,23 @@ class SaleFormPage extends Component
             'hasMore' => $products->count() > $this->limit,
         ];
     }
+    #[On('sale-show-delete')]
+    public function delete(SaleService $service): void
+    {
+        $this->guardOperator();
+        $sale = $this->findSale($this->saleId);
+
+        if ($sale->status !== 'hold') {
+            $this->toast('error', __('Only held sales can be deleted.'));
+
+            return;
+        }
+
+        if ($this->attempt(fn() => $service->deleteHold($sale, auth()->user()))) {
+            $this->flashToast(__('Held sale deleted and stock returned.'));
+            $this->redirectRoute('admin.sales', navigate: true);
+        }
+    }
 
     public function render(SaleService $service)
     {
@@ -605,9 +695,7 @@ class SaleFormPage extends Component
             $type = (int) ($p->type ?? 0);
             $p->available_stock = $type === 1
                 ? null
-                : ($type === 2
-                    ? ($p->variants->first() ? $this->availableStock($p->variants->first()->id) : 0)
-                    : $p->variants->sum(fn($v) => $this->availableStock($v->id)));
+                : $p->variants->sum(fn($v) => $this->availableStock($v->id));
         }
 
         $variantColors = collect();

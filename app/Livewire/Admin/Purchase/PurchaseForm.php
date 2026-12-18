@@ -11,7 +11,6 @@ use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -21,7 +20,7 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 
 #[Layout('layouts.app')]
-#[Title('Purchase Orders')]
+#[Title('Purchase')]
 class PurchaseForm extends Component
 {
     use WithFileUploads;
@@ -345,6 +344,7 @@ class PurchaseForm extends Component
         $this->items = array_values($this->items);
         $this->resetValidation();
     }
+
     public function changeQty(int $index, int $delta): void
     {
         if (! isset($this->items[$index])) {
@@ -353,6 +353,7 @@ class PurchaseForm extends Component
 
         $this->items[$index]['quantity'] = max(1, (int) $this->items[$index]['quantity'] + $delta);
     }
+
     public function applyBulkToProduct(string $productId, $qty = null, $cost = null): void
     {
         $hasQty = $qty !== null && $qty !== '' && (int) $qty >= 1;
@@ -374,15 +375,33 @@ class PurchaseForm extends Component
             }
         }
     }
+
+    /**
+     * Livewire's validate() treats every rule key as a component property.
+     * The API request may define rules for fields that don't exist here
+     * (e.g. `invoice_file`), so keep only rules/messages whose root key
+     * is a real public property of this component.
+     */
+    private function onlyComponentKeys(array $items): array
+    {
+        return collect($items)
+            ->filter(fn($value, $key) => property_exists($this, Str::before((string) $key, '.')))
+            ->all();
+    }
+
     public function save(PurchaseService $service, ImageUploadService $uploads): void
     {
         abort_unless($this->clientId, 403);
 
         $request = PurchaseRequest::create('/', 'POST')->setUserResolver(fn() => auth()->user());
-        $rules = $request->rules() + [
+
+        // Drop API-only rules (e.g. invoice_file) and add the Livewire upload rule.
+        $rules = $this->onlyComponentKeys($request->rules()) + [
             'invoiceFile' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ];
-        $data = $this->validate($rules, $request->messages());
+        $messages = $this->onlyComponentKeys($request->messages());
+
+        $data = $this->validate($rules, $messages);
 
         $cleanNote = trim(strip_tags((string) ($data['note'] ?? ''), '<b><strong><i><em><u><ul><ol><li><br><p>'));
         $cleanNote = trim(strip_tags($cleanNote)) === '' ? null : $cleanNote;
@@ -470,7 +489,6 @@ class PurchaseForm extends Component
         session()->flash('status', __('Purchase saved successfully.'));
         $this->redirectRoute('admin.purchase-orders', navigate: true);
     }
-
 
     public function render()
     {

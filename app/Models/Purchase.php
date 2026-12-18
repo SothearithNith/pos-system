@@ -12,6 +12,24 @@ class Purchase extends Model
 {
     use BelongsToClient, HasStockMovements;
 
+    protected $fillable = [
+        'client_id',
+        'purchase_no',
+        'location_id',
+        'supplier_id',
+        'supplier_invoice_no',
+        'currency',
+        'exchange_rate',
+        'subtotal',
+        'discount_amount',
+        'tax_amount',
+        'total',
+        'total_base',
+        'status',
+        'note',
+        'invoice_file',
+        'created_by',
+    ];
     protected $guarded = [];
 
     protected function casts(): array
