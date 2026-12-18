@@ -21,6 +21,7 @@ class Customer extends Model
         'address',
         'birthday',
         'note',
+        'is_default',
         'discount_type',
         'discount_value',
         'is_active',
@@ -51,16 +52,13 @@ class Customer extends Model
     protected static function booted(): void
     {
         static::creating(function (Customer $customer) {
-            $customer->client_id ??= auth()->user()?->client_id;
-
+            $customer->client_id ??= auth()->user()?->client_id; 
             if (! $customer->client_id) {
                 throw new \DomainException('A customer needs a client_id before it can be created.');
             }
-
-            // NOT NULL columns with a default of 0: never let null through
             $customer->discount_value ??= 0;
-            $customer->total_spent    ??= 0;
-            $customer->total_orders   ??= 0;
+            $customer->total_spent ??= 0;
+            $customer->total_orders ??= 0;
             $customer->total_discount ??= 0;
 
             $customer->code ??= CodeGenerator::generate((int) $customer->client_id, 'customer', 'CUS');

@@ -651,5 +651,21 @@
     "Change to return": "ប្រាក់ត្រឡប់",
     "Remaining": "នៅសល់",
     "Stock has only :n.": "មានស្តុកតែ :n ប៉ុណ្ណោះ។",
-    "Combo items": "ទំនិញជាឈុត"
+    "Combo items": "ទំនិញជាឈុត",
+    "The English name is required.": "តម្រូវឱ្យមានឈ្មោះជាភាសាអង់គ្លេស។",
+    "The phone number is required for non-default customers.": "លេខទូរសព្ទគឺតម្រូវឱ្យមានសម្រាប់អតិថិជនដែលមិនមែនជាអតិថិជនលំនាំដើម។",
+    "Manage customers, default walk-in profile, groups, discounts, and purchase history.": "គ្រប់គ្រងអតិថិជន ប្រវត្តិរូបលំនាំដើមសម្រាប់អតិថិជនដែលចូលមកដោយផ្ទាល់ ក្រុម ការបញ្ចុះតម្លៃ និងប្រវត្តិការទិញ។",
+    "Group & Discount": "ក្រុម និងការបញ្ចុះតម្លៃ",
+    "orders": "ការបញ្ជាទិញ",
+    "Try changing your search or filters, or add a new customer.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ឬតម្រងរបស់អ្នក ឬបន្ថែមអតិថិជនថ្មី។",
+    "No results found": "រកមិនឃើញលទ្ធផលទេ",
+    "Search…": "ស្វែងរក...",
+    "Unpaid / Partial Due": "មិនទាន់បង់ / ជំពាក់មួយផ្នែក",
+    "Revenue": "ចំណូល",
+    "Point of Sale": "ចំណុចលក់",
+    "Standard": "ស្តង់ដារ",
+    "Service": "សេវាកម្ម",
+    "Combo": "ឈុត",
+    "1. Products": "១. ផលិតផល",
+    "2. Payment & Due": "២. ការទូទាត់ &កាលកំណត់"
 }

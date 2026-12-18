@@ -7,8 +7,10 @@ use App\Http\Requests\Api\V1\CustomerRequest;
 use App\Http\Resources\Api\V1\CustomerResource;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CustomerController extends Controller
 {
@@ -24,14 +26,16 @@ class CustomerController extends Controller
             ->with('group')
             ->when($request->filled('customer_group_id'), fn($q) => $q->where('customer_group_id', $request->customer_group_id))
             ->when($request->has('is_active'), fn($q) => $q->where('is_active', $request->boolean('is_active')))
+            ->when($request->has('is_default'), fn($q) => $q->where('is_default', $request->boolean('is_default')))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $s = $request->search;
-                $q->where(fn($q) => $q->where('name_en', 'like', "%{$s}%")
-                    ->orWhere('name_kh', 'like', "%{$s}%")
-                    ->orWhere('phone', 'like', "%{$s}%")
-                    ->orWhere('code', 'like', "%{$s}%")
-                    ->orWhere('email', 'like', "%{$s}%"));
+                $q->where(fn($q) => $q->where('name_en', 'ilike', "%{$s}%")
+                    ->orWhere('name_kh', 'ilike', "%{$s}%")
+                    ->orWhere('phone', 'ilike', "%{$s}%")
+                    ->orWhere('code', 'ilike', "%{$s}%")
+                    ->orWhere('email', 'ilike', "%{$s}%"));
             })
+            ->orderByDesc('is_default')
             ->orderBy($sort, $dir)
             ->paginate($request->integer('per_page', 15));
 
@@ -48,10 +52,11 @@ class CustomerController extends Controller
         $customers = Customer::query()
             ->with('group')
             ->where('is_active', true)
-            ->where(fn($q) => $q->where('phone', 'like', "{$s}%")
-                ->orWhere('code', 'like', "{$s}%")
-                ->orWhere('name_en', 'like', "%{$s}%")
-                ->orWhere('name_kh', 'like', "%{$s}%"))
+            ->where(fn($q) => $q->where('phone', 'ilike', "{$s}%")
+                ->orWhere('code', 'ilike', "{$s}%")
+                ->orWhere('name_en', 'ilike', "%{$s}%")
+                ->orWhere('name_kh', 'ilike', "%{$s}%"))
+            ->orderByDesc('is_default')
             ->limit(10)
             ->get();
 
@@ -69,13 +74,21 @@ class CustomerController extends Controller
     {
         $data = $request->validated();
 
-        // fall back to the default group when none is given
         if (empty($data['customer_group_id'])) {
             $data['customer_group_id'] = CustomerGroup::where('is_default', true)->value('id');
         }
 
-        // code is generated in the Customer model (creating event)
-        $customer = Customer::create($data);
+        if (! empty($data['is_default'])) {
+            $data['is_active'] = true;
+        }
+
+        $customer = DB::transaction(function () use ($data) {
+            if (! empty($data['is_default'])) {
+                Customer::where('is_default', true)->update(['is_default' => false]);
+            }
+
+            return Customer::create($data);
+        });
 
         return (new CustomerResource($customer->load('group')))
             ->response()
@@ -83,17 +96,53 @@ class CustomerController extends Controller
     }
 
     /** PUT/PATCH /customers/{customer} */
-    public function update(CustomerRequest $request, Customer $customer): CustomerResource
+    public function update(CustomerRequest $request, Customer $customer): CustomerResource|JsonResponse
     {
-        $customer->update($request->validated());
+        $data = $request->validated();
 
-        return new CustomerResource($customer->load('group'));
+        $willBeDefault = array_key_exists('is_default', $data)
+            ? (bool) $data['is_default']
+            : (bool) $customer->is_default;
+
+        if ($willBeDefault && array_key_exists('is_active', $data) && ! $data['is_active']) {
+            return response()->json([
+                'message' => 'Cannot deactivate the default customer. Set another customer as default first.',
+            ], 422);
+        }
+
+        if ($willBeDefault) {
+            $data['is_active'] = true;
+        }
+
+        DB::transaction(function () use ($customer, $data) {
+            if (! empty($data['is_default'])) {
+                Customer::where('id', '!=', $customer->id)
+                    ->where('is_default', true)
+                    ->update(['is_default' => false]);
+            }
+
+            $customer->update($data);
+        });
+
+        return new CustomerResource($customer->fresh()->load('group'));
     }
 
     /** DELETE /customers/{customer} */
     public function destroy(Customer $customer): JsonResponse
     {
-        $customer->delete();
+        if ($customer->is_default) {
+            return response()->json([
+                'message' => 'Cannot delete the default customer. Set another customer as default first.',
+            ], 422);
+        }
+
+        try {
+            $customer->delete();
+        } catch (QueryException) {
+            return response()->json([
+                'message' => 'This customer has sales history. Deactivate the customer instead.',
+            ], 422);
+        }
 
         return response()->json(['message' => 'Customer deleted successfully.']);
     }

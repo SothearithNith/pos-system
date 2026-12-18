@@ -28,7 +28,8 @@ class CustomerResource extends JsonResource
             'total_discount' => $this->total_discount,
             'first_purchase_at' => $this->first_purchase_at,
             'last_purchase_at' => $this->last_purchase_at,
-            'is_active' => $this->is_active,
+            'is_default' => (bool) $this->is_default,
+            'is_active' => (bool) $this->is_active,
         ];
     }
 }

@@ -21,7 +21,6 @@ class CustomerList extends Component
 {
     use WithPagination;
 
-    /** sort option => [column, direction] (same columns the API allows) */
     public const SORTS = [
         'newest' => ['created_at', 'desc'],
         'oldest' => ['created_at', 'asc'],
@@ -35,12 +34,11 @@ class CustomerList extends Component
     public string $search = '';
 
     #[Url(except: '')]
-    public string $status = '';       // '', '1', '0'
+    public string $status = ''; // '', '1', '0'
 
     #[Url(except: '')]
-    public string $groupFilter = '';  // '' or a customer group id
+    public string $groupFilter = '';
 
-    /** Master admin only: '' = all clients, or one client id. */
     #[Url(except: '')]
     public string $clientFilter = '';
 
@@ -49,13 +47,11 @@ class CustomerList extends Component
 
     public int $perPage = 10;
 
-    // Form state (field names match CustomerRequest)
+    // Form state
     public bool $showForm = false;
     public ?int $editingId = null;
 
-    /** Master admin only: which client the customer belongs to. */
     public string $client_id = '';
-
     public string $customer_group_id = '';
     public string $name_en = '';
     public string $name_kh = '';
@@ -66,15 +62,15 @@ class CustomerList extends Component
     public string $note = '';
     public string $discount_type = '';
     public string $discount_value = '';
+    public bool $is_default = false;
     public bool $is_active = true;
 
     public ?int $confirmingDeleteId = null;
 
     /* ---------------------------------------------------------------
-     | Tenant helpers (client user vs master admin)
+     | Tenant helpers
      * ------------------------------------------------------------- */
 
-    /** Master admin = a user that does not belong to a client. */
     private function isMaster(): bool
     {
         $user = auth()->user();
@@ -86,7 +82,6 @@ class CustomerList extends Component
         return empty($user->client_id);
     }
 
-    /** Client the form works on: the user's own client, or the one a master admin picked. */
     private function effectiveClientId(): ?int
     {
         if ($this->isMaster()) {
@@ -96,13 +91,11 @@ class CustomerList extends Component
         return (int) auth()->user()->client_id;
     }
 
-    /** Client users get the normal (scoped) query, master admin sees every client. */
     private function customerQuery()
     {
         return $this->isMaster() ? Customer::withoutGlobalScopes() : Customer::query();
     }
 
-    /** Form lookups: limited to the selected client for master admin (nothing until one is picked). */
     private function tenant(string $model)
     {
         if (! $this->isMaster()) {
@@ -119,18 +112,25 @@ class CustomerList extends Component
     /* --------------------------------------------------------------- */
 
     #[Computed]
-    public function clientNames(): array
+    public function clientOptions()
     {
         if (! $this->isMaster()) {
-            return [];
+            return collect();
         }
 
-        return Client::query()->orderBy('id')->get()
-            ->mapWithKeys(fn($c) => [$c->id => $c->name ?? $c->name_en ?? ('#' . $c->id)])
+        return Client::query()
+            ->orderBy('name_en')
+            ->get(['id', 'name_en', 'name_kh']);
+    }
+
+    #[Computed]
+    public function clientNames(): array
+    {
+        return $this->clientOptions
+            ->mapWithKeys(fn($c) => [$c->id => $c->name_en ?? ('#' . $c->id)])
             ->all();
     }
 
-    /** Groups for the form: active ones (plus the one this customer already has). */
     #[Computed]
     public function groups()
     {
@@ -142,7 +142,6 @@ class CustomerList extends Component
             ->get(['id', 'name_en', 'is_default', 'is_active']);
     }
 
-    /** Groups for the toolbar filter. */
     #[Computed]
     public function filterGroups()
     {
@@ -155,7 +154,6 @@ class CustomerList extends Component
         return $q->orderBy('name_en')->get(['id', 'client_id', 'name_en']);
     }
 
-    /** The customer being edited (for the read-only purchase summary in the form). */
     #[Computed]
     public function editing(): ?Customer
     {
@@ -174,11 +172,12 @@ class CustomerList extends Component
             'name_en' => ['required', 'string', 'max:255'],
             'name_kh' => ['nullable', 'string', 'max:255'],
             'phone' => [
-                'nullable',
+                $this->is_default ? 'nullable' : 'required',
                 'string',
                 'max:30',
-                Rule::unique('customers', 'phone')->where('client_id', $clientId)->ignore($this->editingId)
+                Rule::unique('customers', 'phone')->where('client_id', $clientId)->ignore($this->editingId),
             ],
+
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
             'birthday' => ['nullable', 'date', 'before_or_equal:today'],
@@ -192,8 +191,9 @@ class CustomerList extends Component
                 'nullable',
                 'numeric',
                 'min:0',
-                Rule::when($this->discount_type === 'percent', ['max:100'])
+                Rule::when($this->discount_type === 'percent', ['max:100']),
             ],
+            'is_default' => ['boolean'],
             'is_active' => ['boolean'],
         ];
     }
@@ -212,6 +212,8 @@ class CustomerList extends Component
             'discount_type.required' => __('Please select a discount type when entering a discount value.'),
             'discount_value.numeric' => __('The discount value must be a valid number.'),
             'discount_value.max' => __('The percentage discount cannot exceed 100%.'),
+            'phone.required' => __('The phone number is required for non-default customers.'),
+
         ];
     }
 
@@ -234,7 +236,6 @@ class CustomerList extends Component
         $this->resetPage();
     }
 
-    /** Changing the client: the old group list no longer applies. */
     public function updatedClientFilter(): void
     {
         $this->groupFilter = '';
@@ -249,7 +250,6 @@ class CustomerList extends Component
         $this->resetPage();
     }
 
-    /** Master admin picked another client in the form: use that client's default group. */
     public function updatedClientId(): void
     {
         $this->customer_group_id = $this->client_id !== ''
@@ -261,11 +261,19 @@ class CustomerList extends Component
         $this->resetValidation();
     }
 
+    public function updatedIsDefault(bool $value): void
+    {
+        if ($value) {
+            $this->is_active = true;
+            $this->resetErrorBag('phone');
+        }
+    }
+
+
     public function create(): void
     {
         $this->resetForm();
 
-        // same fallback as the API: the default group when none is chosen
         if (! $this->isMaster()) {
             $this->customer_group_id = (string) ($this->groupFilter !== '' && ctype_digit($this->groupFilter)
                 ? $this->groupFilter
@@ -294,6 +302,7 @@ class CustomerList extends Component
         $this->discount_value = $c->discount_value !== null && (float) $c->discount_value > 0
             ? (string) (float) $c->discount_value
             : '';
+        $this->is_default = (bool) $c->is_default;
         $this->is_active = (bool) $c->is_active;
 
         $this->showForm = true;
@@ -310,21 +319,33 @@ class CustomerList extends Component
         $v = $this->validate();
 
         $clientId = $this->effectiveClientId();
-        unset($v['client_id']); // set explicitly on the model below, never mass-assigned
+        unset($v['client_id']);
 
-        // empty optional fields are stored as NULL (phone has a unique index per client)
         foreach (['customer_group_id', 'name_kh', 'phone', 'email', 'address', 'birthday', 'note'] as $f) {
             $v[$f] = ($v[$f] ?? '') !== '' ? $v[$f] : null;
         }
 
-        // discount_value is NOT NULL (default 0): never send null
         $hasDiscount = (float) ($v['discount_value'] ?? 0) > 0;
         $v['discount_value'] = $hasDiscount ? $v['discount_value'] : 0;
         $v['discount_type'] = $hasDiscount ? $v['discount_type'] : null;
 
+        // Default customer must always be active
+        if (! empty($v['is_default'])) {
+            $v['is_active'] = true;
+        }
+
         $editing = $this->editingId;
 
         DB::transaction(function () use (&$v, $clientId) {
+            // Enforce only ONE default customer per client
+            if (! empty($v['is_default'])) {
+                Customer::withoutGlobalScopes()
+                    ->where('client_id', $clientId)
+                    ->when($this->editingId, fn($q, $id) => $q->where('id', '!=', $id))
+                    ->where('is_default', true)
+                    ->update(['is_default' => false]);
+            }
+
             if ($this->editingId) {
                 $this->customerQuery()->findOrFail($this->editingId)->update($v);
 
@@ -338,7 +359,6 @@ class CustomerList extends Component
                     ->value('id');
             }
 
-            // the code is generated in the Customer model (creating event)
             $customer = new Customer($v);
             $customer->client_id = $clientId;
             $customer->save();
@@ -350,9 +370,40 @@ class CustomerList extends Component
         $this->dispatch('notify', type: 'success', message: $message);
     }
 
+    /** One-click action to set a customer as the client's only default customer */
+    public function setDefault(int $id): void
+    {
+        $c = $this->customerQuery()->findOrFail($id);
+
+        if ($c->is_default) {
+            return;
+        }
+
+        DB::transaction(function () use ($c) {
+            Customer::withoutGlobalScopes()
+                ->where('client_id', $c->client_id)
+                ->where('is_default', true)
+                ->update(['is_default' => false]);
+
+            $c->update([
+                'is_default' => true,
+                'is_active' => true,
+            ]);
+        });
+
+        $this->dispatch('notify', type: 'success', message: __(':name is now the default customer.', ['name' => $c->name_en]));
+    }
+
     public function toggleStatus(int $id): void
     {
         $c = $this->customerQuery()->findOrFail($id);
+
+        if ($c->is_default && $c->is_active) {
+            $this->dispatch('notify', type: 'error', message: __('Cannot deactivate the default customer. Set another customer as default first.'));
+
+            return;
+        }
+
         $c->update(['is_active' => ! $c->is_active]);
 
         $this->dispatch('notify', type: 'success', message: $c->is_active
@@ -362,7 +413,14 @@ class CustomerList extends Component
 
     public function confirmDelete(int $id): void
     {
-        $this->customerQuery()->findOrFail($id);
+        $c = $this->customerQuery()->findOrFail($id);
+
+        if ($c->is_default) {
+            $this->dispatch('notify', type: 'error', message: __('Cannot delete the default customer. Set another customer as default first.'));
+
+            return;
+        }
+
         $this->confirmingDeleteId = $id;
     }
 
@@ -371,11 +429,17 @@ class CustomerList extends Component
         $c = $this->customerQuery()->findOrFail((int) $this->confirmingDeleteId);
         $this->confirmingDeleteId = null;
 
+        if ($c->is_default) {
+            $this->dispatch('notify', type: 'error', message: __('Cannot delete the default customer.'));
+
+            return;
+        }
+
         try {
             $c->delete();
         } catch (QueryException) {
-            // has sales: keep the history, deactivate instead
             $this->dispatch('notify', type: 'error', message: __('This customer has sales history. Deactivate the customer instead.'));
+
             return;
         }
 
@@ -397,8 +461,9 @@ class CustomerList extends Component
             'note',
             'discount_type',
             'discount_value',
-            'is_active'
+            'is_default',
         ]);
+        $this->is_active = true;
         $this->resetValidation();
     }
 
@@ -431,6 +496,7 @@ class CustomerList extends Component
                     ->orWhere('code', 'ilike', $s)
                     ->orWhere('email', 'ilike', $s));
             })
+            ->orderByDesc('is_default') // default customer always pinned first
             ->orderBy($col, $dir)
             ->orderByDesc('id')
             ->paginate($this->perPage);
