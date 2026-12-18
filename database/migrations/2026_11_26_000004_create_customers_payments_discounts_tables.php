@@ -52,7 +52,6 @@ return new class extends Migration
             $t->id();
             $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
             $t->foreignId('customer_group_id')->nullable()->constrained('customer_groups')->nullOnDelete();
-
             $t->string('code', 30)->nullable();            // auto-generated: CUS-{client}-{number}
             $t->string('name_en');
             $t->string('name_kh')->nullable();
@@ -61,7 +60,7 @@ return new class extends Migration
             $t->string('address')->nullable();
             $t->date('birthday')->nullable();
             $t->text('note')->nullable();
-
+            $t->boolean('is_default')->default(false); 
             // personal discount (overrides group discount when set)
             $t->string('discount_type', 10)->nullable();   // percent | fixed
             $t->decimal('discount_value', 12, 2)->default(0);
