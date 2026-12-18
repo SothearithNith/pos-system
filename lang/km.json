@@ -674,5 +674,21 @@
     "Stock Movements": "ចលនាស្តុក",
     "Complete audit trail of every stock in and out, grouped by product and variant.": "កំណត់ត្រាពិនិត្យឡើងវិញ (Audit trail) ពេញលេញនៃរាល់ការនាំចូល និងនាំចេញទំនិញ ដោយចាត់ថ្នាក់តាមផលិតផល និងប្រភេទរង (variant) របស់ផលិតផលនោះ។",
     "Product / Variant Ledger": "សៀវភៅកត់ត្រាផលិតផល / ប្រភេទរង",
-    "Search product, SKU, barcode or note…": "ស្វែងរកផលិតផល, SKU, បាកូដ ឬកំណត់ចំណាំ…"
+    "Search product, SKU, barcode or note…": "ស្វែងរកផលិតផល, SKU, បាកូដ ឬកំណត់ចំណាំ…",
+    "Purchase Orders": "ការបញ្ជាទិញ",
+    "Order, receive stock, attach supplier invoices, and track payments.": "ធ្វើការបញ្ជាទិញ ទទួលទំនិញចូលស្តុក ភ្ជាប់វិក្កយបត្ររបស់អ្នកផ្គត់ផ្គង់ និងតាមដានការទូទាត់។",
+    "Select supplier, attach invoice file, and add product variants.": "ជ្រើសរើសអ្នកផ្គត់ផ្គង់ ភ្ជាប់ឯកសារវិក្កយបត្រ និងបន្ថែមប្រភេទផលិតផល។",
+    "Invoice file": "ឯកសារវិក្កយបត្រ",
+    "Purchase details": "ព័ត៌មានលម្អិតនៃការទិញ",
+    "Products & Variants": "ផលិតផល និងប្រភេទរង",
+    "1. Choose a product": "១. ជ្រើសរើសផលិតផល",
+    "2. Tap variants to add": "២. ចុចលើជម្រើសផ្សេងៗដើម្បីបន្ថែម",
+    "3. Quantities & Costs": "៣. បរិមាណ និងថ្លៃចំណាយ",
+    "Select a product above and tap variants to start.": "ជ្រើសរើសផលិតផលមួយនៅខាងលើ រួចចុចលើជម្រើសផ្សេងៗដើម្បីចាប់ផ្តើម។",
+    "Upload supplier invoice": "ផ្ទុកវិក្កយបត្រអ្នកផ្គត់ផ្គង់ឡើង",
+    "Please select a stock location.": "សូមជ្រើសរើសទីតាំងស្តុក។",
+    "Please select a supplier.": "សូមជ្រើសរើសអ្នកផ្គត់ផ្គង់។",
+    "Please add at least one purchase item.": "សូមបន្ថែមទំនិញយ៉ាងហោចណាស់មួយមុខ។",
+    "Try changing your search, date range, or filters.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ជួរកាលបរិច្ឆេទ ឬតម្រងរបស់អ្នក។",
+    "Preview": "មើលជាមុន"
 }
