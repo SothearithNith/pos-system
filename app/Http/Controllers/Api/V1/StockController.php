@@ -17,28 +17,22 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class StockController extends Controller
 {
     private const GROUPS = ['location', 'product', 'category', 'variant', 'none'];
 
-    /**
-     * GET /stocks?location_id=&variant_id=&category_id=&level=low|out&low_stock=1&search=
-     *            &group_by=location|product|category|variant|none
-     *
-     * Rows are sorted by the group first, then product name, then variant.
-     * The page comes back grouped (default: product). Use group_by=none for the flat list.
-     * category_id includes the category's subcategories.
-     */
+    private const RELATIONS = ['location', 'variant.product.category.parent', 'variant.color', 'variant.size'];
+
     public function index(Request $request, StockLookup $lookup)
     {
         $groupBy = $request->query('group_by', 'product');
         abort_unless(in_array($groupBy, self::GROUPS, true), 422, 'Invalid group_by.');
 
-        $query = $this->filtered($request)->with(['location', 'variant.product.category.parent']);
+        $query = $this->filtered($request)->with(self::RELATIONS);
 
-        // sort by the group first so a group's rows stay together (and on the same page where possible)
         match ($groupBy) {
             'location' => $query->orderBy(
                 DB::table('stock_locations')->select('name_en')->whereColumn('stock_locations.id', 'stocks.location_id')
@@ -53,7 +47,6 @@ class StockController extends Controller
             default => null,
         };
 
-        // then product name -> variant (what the web page does)
         $lookup->orderByProduct($query)->latest('updated_at');
 
         $stocks = $query->paginate($request->integer('per_page', 15));
@@ -63,7 +56,6 @@ class StockController extends Controller
             : $this->grouped($stocks, $request, $groupBy);
     }
 
-    /** GET /stocks/summary?location_id=: the numbers of the web tiles */
     public function summary(Request $request): JsonResponse
     {
         $base = fn() => $this->scoped($request)
@@ -82,39 +74,51 @@ class StockController extends Controller
     {
         $this->own($request, $stock);
 
-        return new StockResource($stock->load(['location', 'variant.product.category.parent']));
-    }
-
-    /** PATCH /stocks/{stock}: only the low-stock alert level can be edited */
-    public function update(Request $request, Stock $stock): StockResource
-    {
-        $this->own($request, $stock);
-        $data = $request->validate(['min_quantity' => ['required', 'integer', 'min:0']]);
-
-        $stock->update($data);
-
-        return new StockResource($stock->load(['location', 'variant.product.category.parent']));
+        return new StockResource($stock->load(self::RELATIONS));
     }
 
     /**
-     * Opening stock, same flow as the web page:
-     *   1) GET /stocks/lookup/products?location_id=&search=            products that still have variants to open
-     *   2) GET /stocks/lookup/products/{product}/variants?location_id= the variants of the chosen product
-     *   3) POST /stocks/opening                                        send the variants with quantity / unit_cost
-     * Variants that already have stock at the location are not offered (use a stock adjustment for them).
+     * PATCH /stocks/{stock}
+     * Body: min_quantity (required), apply_all (optional bool), all_locations (optional bool)
      */
+    public function update(Request $request, Stock $stock): StockResource
+    {
+        $this->own($request, $stock);
+        $data = $request->validate([
+            'min_quantity' => ['required', 'integer', 'min:0'],
+            'apply_all' => ['sometimes', 'boolean'],
+            'all_locations' => ['sometimes', 'boolean'],
+        ]);
+
+        $applyAll = (bool) ($data['apply_all'] ?? false);
+        $allLocations = (bool) ($data['all_locations'] ?? false);
+        $productId = $stock->variant?->product_id;
+
+        if ($applyAll && $productId) {
+            $this->scoped($request)
+                ->when(! $allLocations, fn($q) => $q->where('location_id', $stock->location_id))
+                ->whereHas('variant', fn($v) => $v->where('product_id', $productId))
+                ->update(['min_quantity' => (int) $data['min_quantity']]);
+
+            $stock->refresh();
+        } else {
+            $stock->update(['min_quantity' => (int) $data['min_quantity']]);
+        }
+
+        return new StockResource($stock->load(self::RELATIONS));
+    }
+
     public function lookupProducts(Request $request, StockLookup $lookup): JsonResponse
     {
         $clientId = $this->clientId($request);
         $data = $this->lookupParams($request, $clientId);
-        $images = app(ImageUploadService::class);
 
-        $products = $lookup->products($clientId, $data['location_id'], (string) ($data['search'] ?? ''))
+        $products = $lookup->products($clientId, (string) $data['location_id'], (string) ($data['search'] ?? ''))
             ->map(fn($p) => [
                 'id' => $p->id,
                 'name_en' => $p->name_en,
                 'name_kh' => $p->name_kh,
-                'image_url' => $p->image_url ? $images->url($p->image_url) : null,
+                'image_url' => $this->resolveImage($p->image_url, $p->image_link),
             ])->values();
 
         return response()->json(['data' => $products]);
@@ -125,16 +129,16 @@ class StockController extends Controller
         $clientId = $this->clientId($request);
         $data = $this->lookupParams($request, $clientId);
 
-        $variants = $lookup->variantsOf($clientId, $product, $data['location_id'])
-            ->loadMissing(['color', 'size']);
+        $variants = $lookup->variantsOf(
+            $clientId,
+            $product,
+            (string) $data['location_id'],
+            (string) ($data['search'] ?? '')
+        )->loadMissing(['color', 'size']);
 
         return VariantResource::collection($variants);
     }
 
-    /**
-     * POST /stocks/opening: first stock for a location (same as the web "Save opening stock").
-     * Body: location_id, supplier_id (optional, applied to every line), items[]: variant_id, quantity, unit_cost (optional).
-     */
     public function opening(StockOpeningRequest $request, StockService $service): JsonResponse
     {
         $data = $request->validated();
@@ -152,7 +156,7 @@ class StockController extends Controller
             return response()->json(['status' => 422, 'message' => $e->getMessage(), 'errors' => (object) []], 422);
         }
 
-        $stocks = Stock::with(['location', 'variant.product.category.parent'])
+        $stocks = Stock::with(self::RELATIONS)
             ->where('location_id', $data['location_id'])
             ->whereIn('variant_id', collect($data['items'])->pluck('variant_id'))
             ->get();
@@ -162,7 +166,17 @@ class StockController extends Controller
 
     /* ---------------------------------------------------------------- */
 
-    /** Same scope as the web page: a client sees its own stock (through the location when stock has no client_id). */
+    private function resolveImage(?string $filePath, ?string $externalLink = null): ?string
+    {
+        if ($filePath) {
+            return Str::startsWith($filePath, ['http://', 'https://'])
+                ? $filePath
+                : app(ImageUploadService::class)->url($filePath);
+        }
+
+        return $externalLink ?: null;
+    }
+
     private function scoped(Request $request): Builder
     {
         $clientId = $request->user()?->client_id;
@@ -185,6 +199,8 @@ class StockController extends Controller
 
     private function filtered(Request $request): Builder
     {
+        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+
         return $this->scoped($request)
             ->when($request->filled('location_id'), fn($q) => $q->where('location_id', $request->location_id))
             ->when($request->filled('variant_id'), fn($q) => $q->where('variant_id', $request->variant_id))
@@ -195,18 +211,17 @@ class StockController extends Controller
             ->when($request->boolean('low_stock') || $request->query('level') === 'low', fn($q) => $q
                 ->whereColumn('quantity', '<=', 'min_quantity')->where('quantity', '>', 0))
             ->when($request->query('level') === 'out', fn($q) => $q->where('quantity', '<=', 0))
-            ->when($request->filled('search'), function ($q) use ($request) {
-                $s = $request->search;
+            ->when($request->filled('search'), function ($q) use ($request, $like) {
+                $s = trim($request->search);
                 $q->whereHas('variant', fn($v) => $v->where(fn($w) => $w
-                    ->where('sku', 'like', "%{$s}%")
-                    ->orWhere('barcode', 'like', "%{$s}%")
-                    ->orWhere('name_en', 'like', "%{$s}%")
-                    ->orWhere('name_kh', 'like', "%{$s}%")
-                    ->orWhereHas('product', fn($p) => $p->where('name_en', 'like', "%{$s}%"))));
+                    ->where('sku', $like, "%{$s}%")
+                    ->orWhere('barcode', $like, "%{$s}%")
+                    ->orWhere('name_en', $like, "%{$s}%")
+                    ->orWhere('name_kh', $like, "%{$s}%")
+                    ->orWhereHas('product', fn($p) => $p->where('name_en', $like, "%{$s}%"))));
             });
     }
 
-    /** the category and all of its descendants */
     private function categoryTreeIds(int $id): array
     {
         $ids = [$id];
@@ -215,7 +230,7 @@ class StockController extends Controller
         while ($level) {
             $level = array_diff(
                 Category::whereIn('parent_id', $level)->pluck('id')->all(),
-                $ids, // guards against a bad parent_id loop
+                $ids,
             );
             $ids = array_merge($ids, $level);
         }
@@ -223,31 +238,29 @@ class StockController extends Controller
         return $ids;
     }
 
-    /** The page as groups; links / meta stay the standard paginated ones. */
     private function grouped($stocks, Request $request, string $by): JsonResponse
     {
         $payload = StockResource::collection($stocks)->response($request)->getData(true);
 
-        // [group key, group info] for one stock row
         $describe = fn(array $r) => match ($by) {
             'location' => [$r['location_id'], $r['location']],
             'category' => [
                 $r['product']['category']['id'] ?? '',
                 $r['product']['category'] ?? ['id' => null, 'name_en' => 'Uncategorized', 'name_kh' => null],
             ],
-            'variant'  => [$r['variant_id'], $r['variant']],
-            default    => [$r['product_id'] ?? '', $r['product']],
+            'variant' => [$r['variant_id'], $r['variant']],
+            default => [$r['product_id'] ?? '', $r['product']],
         };
 
         $payload['data'] = collect($payload['data'])
             ->groupBy(fn($row) => (string) $describe($row)[0])
             ->map(fn($rows) => [
-                $by              => $describe($rows->first())[1],
+                $by => $describe($rows->first())[1],
                 'variants_count' => $rows->pluck('variant_id')->unique()->count(),
-                'units'          => $rows->sum('quantity'),
-                'value'          => round($rows->sum('stock_value'), 2),
-                'alerts'         => $rows->filter(fn($r) => $r['quantity'] <= $r['min_quantity'])->count(),
-                'items'          => $rows->values(),
+                'units' => $rows->sum('quantity'),
+                'value' => round($rows->sum('stock_value'), 2),
+                'alerts' => $rows->filter(fn($r) => $r['quantity'] <= $r['min_quantity'])->count(),
+                'items' => $rows->values(),
             ])->values();
 
         return response()->json($payload);
@@ -258,7 +271,6 @@ class StockController extends Controller
         return (int) ($request->user()->client_id ?? abort(403, 'Only a client user can add opening stock.'));
     }
 
-    /** opening stock is per location, so location_id is required for the lookups */
     private function lookupParams(Request $request, int $clientId): array
     {
         return $request->validate([
