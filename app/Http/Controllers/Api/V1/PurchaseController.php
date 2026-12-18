@@ -19,12 +19,25 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+
 class PurchaseController extends Controller
 {
-    private const WITH = ['supplier', 'location', 'items.variant.product', 'payments.paymentMethod'];
+    private const WITH = [
+        'supplier',
+        'location',
+        'items.variant.product',
+        'items.variant.color',
+        'items.variant.size',
+        'payments.paymentMethod',
+    ];
 
-    public function __construct(private PurchaseService $service) {} 
+    public function __construct(
+        private PurchaseService $service,
+        private ImageUploadService $uploads,
+    ) {}
+
     private function clientIdOrNull(Request $request): ?int
     {
         $id = $request->user()?->client_id;
@@ -32,7 +45,6 @@ class PurchaseController extends Controller
         return $id ? (int) $id : null;
     }
 
-    /** For every action that changes data: 403 for a platform user. */
     private function clientId(Request $request): int
     {
         return $this->clientIdOrNull($request) ?? abort(403, 'Only a client user can change purchases.');
@@ -42,13 +54,11 @@ class PurchaseController extends Controller
     {
         $clientId = $this->clientIdOrNull($request);
 
-        // platform user sees every client's purchases, so client-scoping global scopes are skipped
         return $clientId
             ? Purchase::query()->where('client_id', $clientId)
             : Purchase::withoutGlobalScopes();
     }
 
-    /** Scoped purchases inside the chosen date range (list and summary) */
     private function dated(Request $request): Builder
     {
         $request->validate([
@@ -78,11 +88,32 @@ class PurchaseController extends Controller
         return DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
     }
 
+    private function resolveImage(?string $filePath, ?string $externalLink = null): ?string
+    {
+        if ($filePath) {
+            return Str::startsWith($filePath, ['http://', 'https://'])
+                ? $filePath
+                : $this->uploads->url($filePath);
+        }
+
+        return $externalLink ?: null;
+    }
+
+    private function sanitizeNote(?string $note): ?string
+    {
+        if ($note === null) {
+            return null;
+        }
+
+        $clean = trim(strip_tags($note, '<b><strong><i><em><u><ul><ol><li><br><p>'));
+
+        return trim(strip_tags($clean)) === '' ? null : $clean;
+    }
+
     /* ---------------------------------------------------------------- */
     /*  List                                                             */
     /* ---------------------------------------------------------------- */
 
-    /** GET /purchases?search=&status=&payment_status=&supplier_id=&location_id=&from=&to=&per_page= */
     public function index(Request $request)
     {
         $request->validate([
@@ -96,7 +127,8 @@ class PurchaseController extends Controller
         $search = trim((string) $request->query('search', ''));
 
         $purchases = $this->dated($request)
-            ->with(['supplier', 'location', 'items.variant.product'])->withCount('items')
+            ->with(['supplier', 'location', 'items.variant.product', 'items.variant.color', 'items.variant.size'])
+            ->withCount('items')
             ->withSum('items as ordered_qty', 'quantity')
             ->withSum('items as received_total', 'received_qty')
             ->when($request->filled('status'), fn($q) => $q->where('status', $request->status))
@@ -110,7 +142,6 @@ class PurchaseController extends Controller
             ->latest()
             ->paginate($request->integer('per_page', 10));
 
-        // platform user: client names for the rows (like the web list)
         $clients = $this->clientIdOrNull($request)
             ? (object) []
             : Client::whereIn('id', $purchases->pluck('client_id')->unique())->pluck('name_en', 'id');
@@ -118,15 +149,13 @@ class PurchaseController extends Controller
         return PurchaseResource::collection($purchases)->additional(['clients' => $clients]);
     }
 
-    /**
-     * GET /purchases/summary?from=&to= : the numbers of the web tiles and tabs.
-     */
     public function summary(Request $request): JsonResponse
     {
-        $counts = $this->dated($request)->selectRaw('status, count(*) as total')
-            ->groupBy('status')->pluck('total', 'status');
+        $counts = $this->dated($request)
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
 
-        // unpaid amount converted to the base currency, so mixed currencies add up
         $due = (float) $this->dated($request)
             ->whereIn('status', ['ordered', 'partial', 'received'])
             ->sum(DB::raw('(total - paid_amount) * exchange_rate'));
@@ -141,40 +170,40 @@ class PurchaseController extends Controller
     }
 
     /* ---------------------------------------------------------------- */
-    /*  Lookups (same as the web form)                                   */
+    /*  Lookups                                                          */
     /* ---------------------------------------------------------------- */
 
-    /** Step 1: GET /purchases/lookup/products?search=&location_id= */
     public function products(Request $request, PurchaseLookup $lookup): JsonResponse
     {
         $clientId = $this->clientId($request);
         $data = $this->lookupParams($request, $clientId);
-        $images = app(ImageUploadService::class);
 
         $products = $lookup->products($clientId, $data['location_id'] ?? null, (string) ($data['search'] ?? ''))
             ->map(fn($p) => [
                 'id' => $p->id,
                 'name_en' => $p->name_en,
                 'name_kh' => $p->name_kh,
-                'image_url' => $p->image_url ? $images->url($p->image_url) : null,
+                'image_url' => $this->resolveImage($p->image_url, $p->image_link),
             ])->values();
 
         return response()->json(['data' => $products]);
     }
 
-    /** Step 2: GET /purchases/lookup/products/{product}/variants?location_id= */
     public function productVariants(Request $request, string $product, PurchaseLookup $lookup)
     {
         $clientId = $this->clientId($request);
         $data = $this->lookupParams($request, $clientId);
 
-        $variants = $lookup->variantsOf($clientId, $product, $data['location_id'] ?? null)
-            ->loadMissing(['color', 'size']);
+        $variants = $lookup->variantsOf(
+            $clientId,
+            $product,
+            $data['location_id'] ?? null,
+            (string) ($data['search'] ?? '')
+        )->loadMissing(['color', 'size']);
 
         return VariantResource::collection($variants);
     }
 
-    /** For the pay screen: GET /purchases/lookup/payment-methods */
     public function paymentMethods(Request $request): JsonResponse
     {
         $clientId = $this->clientId($request);
@@ -185,7 +214,8 @@ class PurchaseController extends Controller
                 Schema::hasColumn($model->getTable(), 'client_id'),
                 fn($q) => $q->where(fn($w) => $w->where('client_id', $clientId)->orWhereNull('client_id'))
             )
-            ->orderBy('name_en')->get()
+            ->orderBy('name_en')
+            ->get()
             ->map(fn($m) => ['id' => $m->id, 'code' => $m->code, 'name_en' => $m->name_en])
             ->values();
 
@@ -206,40 +236,54 @@ class PurchaseController extends Controller
         $clientId = $this->clientId($request);
         $data = $request->validated();
         $user = $request->user();
+        $uploadedPath = null;
 
-        $purchase = DB::transaction(function () use ($data, $user, $clientId) {
-            $rate = (float) ($data['exchange_rate'] ?? 1);
+        try {
+            if ($request->hasFile('invoice_file')) {
+                $uploadedPath = $this->uploads->upload($request->file('invoice_file'), 'purchases/invoices');
+            }
 
-            [$lines, $totals] = $this->service->calculate(
-                $data['items'],
-                (float) ($data['discount_amount'] ?? 0),
-                (float) ($data['tax_amount'] ?? 0),
-                $rate,
-            );
+            $purchase = DB::transaction(function () use ($data, $user, $clientId, $uploadedPath) {
+                $rate = (float) ($data['exchange_rate'] ?? 1);
 
-            $p = Purchase::create([
-                'client_id' => $clientId,
-                'location_id' => $data['location_id'],
-                'supplier_id' => $data['supplier_id'],
-                'purchase_no' => CodeGenerator::generate($clientId, 'purchase', 'PO'),
-                'supplier_invoice_no' => $data['supplier_invoice_no'] ?? null,
-                'currency' => strtoupper($data['currency'] ?? 'USD'),
-                'exchange_rate' => $rate,
-                ...$totals,
-                'status' => 'draft',
-                'note' => $data['note'] ?? null,
-                'created_by' => $user->id,
-            ]);
+                [$lines, $totals] = $this->service->calculate(
+                    $data['items'],
+                    (float) ($data['discount_amount'] ?? 0),
+                    (float) ($data['tax_amount'] ?? 0),
+                    $rate,
+                );
 
-            $p->items()->createMany($lines);
+                $p = Purchase::create([
+                    'client_id' => $clientId,
+                    'location_id' => $data['location_id'],
+                    'supplier_id' => $data['supplier_id'],
+                    'purchase_no' => CodeGenerator::generate($clientId, 'purchase', 'PO'),
+                    'supplier_invoice_no' => $data['supplier_invoice_no'] ?? null,
+                    'invoice_file' => $uploadedPath,
+                    'currency' => strtoupper($data['currency'] ?? 'USD'),
+                    'exchange_rate' => $rate,
+                    ...$totals,
+                    'status' => 'draft',
+                    'note' => $this->sanitizeNote($data['note'] ?? null),
+                    'created_by' => $user->id,
+                ]);
 
-            return $p;
-        });
+                $p->items()->createMany($lines);
+
+                return $p;
+            });
+        } catch (\Throwable $e) {
+            if ($uploadedPath) {
+                $this->uploads->delete($uploadedPath);
+            }
+
+            throw $e;
+        }
 
         return $this->present($purchase)->response()->setStatusCode(201);
     }
 
-    /** draft only */
+    /** draft only (for file uploads on update, send POST with _method=PUT or multipart/form-data) */
     public function update(PurchaseRequest $request, string $purchase): PurchaseResource
     {
         $purchase = $this->findOwn($request, $purchase);
@@ -249,35 +293,68 @@ class PurchaseController extends Controller
         }
 
         $data = $request->validated();
+        $uploadedPath = null;
+        $oldPathToDelete = null;
 
-        DB::transaction(function () use ($data, $purchase) {
-            $rate = (float) ($data['exchange_rate'] ?? $purchase->exchange_rate);
-            $items = $data['items'] ?? $purchase->items->map(fn($i) => [
-                'variant_id' => $i->variant_id,
-                'quantity' => $i->quantity,
-                'unit_cost' => $i->unit_cost,
-                'discount_amount' => $i->discount_amount,
-            ])->all();
-
-            [$lines, $totals] = $this->service->calculate(
-                $items,
-                (float) ($data['discount_amount'] ?? $purchase->discount_amount),
-                (float) ($data['tax_amount'] ?? $purchase->tax_amount),
-                $rate,
-            );
-
-            $fields = collect($data)->only(['supplier_id', 'location_id', 'supplier_invoice_no', 'currency', 'note'])->all();
-            if (isset($fields['currency'])) {
-                $fields['currency'] = strtoupper($fields['currency']);
+        try {
+            if ($request->hasFile('invoice_file')) {
+                $uploadedPath = $this->uploads->upload($request->file('invoice_file'), 'purchases/invoices');
             }
 
-            $purchase->update([...$fields, 'exchange_rate' => $rate, ...$totals]);
+            DB::transaction(function () use ($data, $request, $purchase, $uploadedPath, &$oldPathToDelete) {
+                $rate = (float) ($data['exchange_rate'] ?? $purchase->exchange_rate);
+                $items = $data['items'] ?? $purchase->items->map(fn($i) => [
+                    'variant_id' => $i->variant_id,
+                    'quantity' => $i->quantity,
+                    'unit_cost' => $i->unit_cost,
+                    'discount_amount' => $i->discount_amount,
+                ])->all();
 
-            if (isset($data['items'])) {
-                $purchase->items()->delete();
-                $purchase->items()->createMany($lines);
+                [$lines, $totals] = $this->service->calculate(
+                    $items,
+                    (float) ($data['discount_amount'] ?? $purchase->discount_amount),
+                    (float) ($data['tax_amount'] ?? $purchase->tax_amount),
+                    $rate,
+                );
+
+                $fields = collect($data)->only(['supplier_id', 'location_id', 'supplier_invoice_no', 'currency'])->all();
+                if (isset($fields['currency'])) {
+                    $fields['currency'] = strtoupper($fields['currency']);
+                }
+                if (array_key_exists('note', $data)) {
+                    $fields['note'] = $this->sanitizeNote($data['note']);
+                }
+
+                if ($uploadedPath) {
+                    if ($purchase->invoice_file) {
+                        $oldPathToDelete = $purchase->invoice_file;
+                    }
+                    $fields['invoice_file'] = $uploadedPath;
+                } elseif ($request->boolean('remove_invoice_file')) {
+                    if ($purchase->invoice_file) {
+                        $oldPathToDelete = $purchase->invoice_file;
+                    }
+                    $fields['invoice_file'] = null;
+                }
+
+                $purchase->update([...$fields, 'exchange_rate' => $rate, ...$totals]);
+
+                if (isset($data['items'])) {
+                    $purchase->items()->delete();
+                    $purchase->items()->createMany($lines);
+                }
+            });
+
+            if ($oldPathToDelete) {
+                $this->uploads->delete($oldPathToDelete);
             }
-        });
+        } catch (\Throwable $e) {
+            if ($uploadedPath) {
+                $this->uploads->delete($uploadedPath);
+            }
+
+            throw $e;
+        }
 
         return $this->present($purchase->fresh());
     }
@@ -290,7 +367,12 @@ class PurchaseController extends Controller
             throw new StockException('Only draft or cancelled purchases can be deleted.');
         }
 
-        $purchase->delete(); // items + payments cascade
+        $invoiceFile = $purchase->invoice_file;
+        $purchase->delete();
+
+        if ($invoiceFile) {
+            $this->uploads->delete($invoiceFile);
+        }
 
         return response()->json(['message' => 'Purchase deleted successfully.']);
     }
@@ -304,11 +386,6 @@ class PurchaseController extends Controller
         return $this->present($this->service->order($this->findOwn($request, $purchase)));
     }
 
-    /**
-     * Body optional: { "items": [ { "item_id": 1, "quantity": 20 } ] }
-     * No body = receive everything still due (what the web modal fills in).
-     * Lines with quantity 0 are skipped; none left -> "Nothing to receive."
-     */
     public function receive(Request $request, string $purchase): PurchaseResource
     {
         $purchase = $this->findOwn($request, $purchase)->load('items');
@@ -325,12 +402,12 @@ class PurchaseController extends Controller
         ]))
             ->map(fn($l) => ['item_id' => (int) $l['item_id'], 'quantity' => (int) $l['quantity']])
             ->filter(fn($l) => $l['quantity'] > 0)
-            ->values()->all();
+            ->values()
+            ->all();
 
         return $this->present($this->service->receive($purchase, $lines, $request->user()->id));
     }
 
-    /** currency defaults to the purchase currency, paid_at to today (like the web modal) */
     public function pay(Request $request, string $purchase): PurchaseResource
     {
         $clientId = $this->clientId($request);

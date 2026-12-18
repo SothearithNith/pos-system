@@ -15,13 +15,15 @@ class PurchaseRequest extends FormRequest
 
     public function rules(): array
     {
-        $req      = $this->isMethod('POST') ? 'required' : 'sometimes';
+        $req = $this->isMethod('POST') ? 'required' : 'sometimes';
         $clientId = $this->user()->client_id;
 
         return [
             'supplier_id' => [$req, Rules::supplier($clientId)],
             'location_id' => [$req, Rule::exists('stock_locations', 'id')->where('client_id', $clientId)],
             'supplier_invoice_no' => ['nullable', 'string', 'max:255'],
+            'invoice_file' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+            'remove_invoice_file' => ['sometimes', 'boolean'],
             'currency' => ['sometimes', 'string', 'size:3'],
             'exchange_rate' => ['sometimes', 'numeric', 'gt:0'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
@@ -44,6 +46,10 @@ class PurchaseRequest extends FormRequest
 
             'supplier_invoice_no.string' => 'The supplier invoice number must be a valid text.',
             'supplier_invoice_no.max' => 'The supplier invoice number may not exceed 255 characters.',
+
+            'invoice_file.file' => 'The invoice attachment must be a valid file.',
+            'invoice_file.mimes' => 'The invoice file must be a PDF, JPG, PNG, or WebP.',
+            'invoice_file.max' => 'The invoice file may not exceed 10 MB.',
 
             'currency.string' => 'The currency must be a valid text.',
             'currency.size' => 'The currency must be exactly 3 characters.',
