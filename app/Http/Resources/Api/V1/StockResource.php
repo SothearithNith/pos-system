@@ -5,6 +5,7 @@ namespace App\Http\Resources\Api\V1;
 use App\Services\ImageUploadService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 
 class StockResource extends JsonResource
 {
@@ -14,6 +15,9 @@ class StockResource extends JsonResource
         $product = $variant?->relationLoaded('product') ? $variant->product : null;
         $category = $product?->relationLoaded('category') ? $product->category : null;
         $quantity = $this->quantity;
+
+        $productImage = $this->resolveImage($product?->image_url, $product?->image_link);
+        $variantImage = $this->resolveImage($variant?->image_url, $variant?->image_link) ?: $productImage;
 
         return [
             'id' => $this->id,
@@ -31,7 +35,7 @@ class StockResource extends JsonResource
                 'id' => $product->id,
                 'name_en' => $product->name_en,
                 'name_kh' => $product->name_kh,
-                'image_url' => $this->url($product->image_url),
+                'image_url' => $productImage,
                 'category' => $category ? [
                     'id' => $category->id,
                     'name_en' => $category->name_en,
@@ -41,7 +45,7 @@ class StockResource extends JsonResource
                     'path_kh' => $this->path($category, 'name_kh'),
                 ] : null,
             ] : null,
-            'image_url' => $this->url($variant?->image_url ?: $product?->image_url),
+            'image_url' => $variantImage,
 
             'quantity' => $quantity,
             'min_quantity' => $this->min_quantity,
@@ -53,7 +57,6 @@ class StockResource extends JsonResource
         ];
     }
 
-    /** "Parent > Child" (two levels; uses the loaded parent relation) */
     private function path($category, string $column): string
     {
         $parent = $category->relationLoaded('parent') ? $category->parent : null;
@@ -61,8 +64,14 @@ class StockResource extends JsonResource
         return collect([$parent?->{$column}, $category->{$column}])->filter()->implode(' > ');
     }
 
-    private function url(?string $path): ?string
+    private function resolveImage(?string $filePath, ?string $externalLink = null): ?string
     {
-        return $path ? app(ImageUploadService::class)->url($path) : null;
+        if ($filePath) {
+            return Str::startsWith($filePath, ['http://', 'https://'])
+                ? $filePath
+                : app(ImageUploadService::class)->url($filePath);
+        }
+
+        return $externalLink ?: null;
     }
 }

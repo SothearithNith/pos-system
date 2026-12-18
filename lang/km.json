@@ -667,5 +667,8 @@
     "Service": "សេវាកម្ម",
     "Combo": "ឈុត",
     "1. Products": "១. ផលិតផល",
-    "2. Payment & Due": "២. ការទូទាត់ &កាលកំណត់"
+    "2. Payment & Due": "២. ការទូទាត់ &កាលកំណត់",
+    "Inventory Stock": "ស្តុកទំនិញ",
+    "Stock on hand by location. Received purchases add stock automatically.": "ស្តុកដែលមានតាមទីតាំង។ ការទទួលទំនិញដែលបានទិញនឹងបន្ថែមស្តុកដោយស្វ័យប្រវត្តិ។",
+    "Stock value": "តម្លៃភាគហ៊ុន"
 }
