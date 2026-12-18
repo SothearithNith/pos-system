@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Inventory;
 
 use App\Models\Purchase;
+use App\Models\Sale;
 use App\Models\StockMovement;
 use App\Services\ImageUploadService;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,31 +18,21 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-/**
- * Stock movement ledger (read only), grouped product -> variant -> movements.
- * Paginated by product, so one product's moves are never split over two pages.
- * Same layout and scoping as the Purchase list. Modal: view
- */
 #[Layout('layouts.app')]
 #[Title('Stock Movement')]
 class StockMovementList extends Component
 {
     use WithPagination;
 
-    /**
-     * Types that take stock OUT when quantity is stored as a positive number.
-     * A negative quantity always counts as out. Adjust to your own type names.
-     */
     public const OUT_TYPES = ['out', 'sale', 'transfer_out', 'adjustment_out', 'damage', 'return_out', 'purchase_return'];
 
-    /** movements shown per variant before "Show more" */
     public const PREVIEW = 5;
 
     // ---- Filters ----
     public string $search = '';
     public string $type = '';
     public string $locationId = '';
-    public int $perPage = 10; // products per page
+    public int $perPage = 10;
     public ?string $from = '';
     public ?string $to = '';
 
@@ -70,14 +61,13 @@ class StockMovementList extends Component
 
     private function productKey(): string
     {
-        return $this->variantModel()->product()->getForeignKeyName(); // e.g. product_id
+        return $this->variantModel()->product()->getForeignKeyName();
     }
 
     /* ---------------------------------------------------------------- */
     /*  Scope                                                            */
     /* ---------------------------------------------------------------- */
 
-    /** null = platform user (sees every client) */
     #[Computed]
     public function clientId(): ?int
     {
@@ -103,7 +93,6 @@ class StockMovementList extends Component
             : StockMovement::query()->whereHas('location', fn($l) => $l->where('client_id', $this->clientId));
     }
 
-    /** Scoped movements inside the date range (tabs and tiles) */
     private function dated(): Builder
     {
         $t = $this->table();
@@ -113,7 +102,6 @@ class StockMovementList extends Component
             ->when($this->to, fn($q) => $q->whereDate("$t.created_at", '<=', $this->to));
     }
 
-    /** dated + tab + location + search: what the list shows */
     private function filtered(): Builder
     {
         $t = $this->table();
@@ -130,7 +118,9 @@ class StockMovementList extends Component
                     foreach ($columns as $c) {
                         $v->orWhere($v->qualifyColumn($c), $like, "%{$term}%");
                     }
-                    $v->orWhereHas('product', fn($p) => $p->where('name_en', $like, "%{$term}%"));
+                    $v->orWhereHas('product', fn($p) => $p
+                        ->where('name_en', $like, "%{$term}%")
+                        ->orWhere('name_kh', $like, "%{$term}%"));
                 }))));
     }
 
@@ -151,6 +141,12 @@ class StockMovementList extends Component
         $this->resetPage();
     }
 
+    public function resetFilters(): void
+    {
+        $this->reset(['search', 'type', 'locationId']);
+        $this->today();
+    }
+
     public function updated($property): void
     {
         if (in_array($property, ['search', 'type', 'locationId', 'perPage', 'from', 'to'])) {
@@ -159,7 +155,7 @@ class StockMovementList extends Component
     }
 
     /* ---------------------------------------------------------------- */
-    /*  Lookups / helpers                                                */
+    /*  Lookups & Images                                                 */
     /* ---------------------------------------------------------------- */
 
     #[Computed]
@@ -169,10 +165,10 @@ class StockMovementList extends Component
 
         return $model->newQuery()
             ->when($this->clientId, fn($q) => $q->where('client_id', $this->clientId))
-            ->orderBy('name_en')->get();
+            ->orderBy('name_en')
+            ->get();
     }
 
-    /** variant columns that exist, used by the search box */
     #[Computed]
     public function variantSearchColumns(): array
     {
@@ -184,12 +180,33 @@ class StockMovementList extends Component
         ));
     }
 
-    public function isOut($m): bool
+    private function resolveImage(?string $filePath, ?string $externalLink = null): ?string
     {
-        return (float) $m->quantity < 0 || in_array($m->type, self::OUT_TYPES);
+        if ($filePath) {
+            return Str::startsWith($filePath, ['http://', 'https://'])
+                ? $filePath
+                : app(ImageUploadService::class)->url($filePath);
+        }
+
+        return $externalLink ?: null;
     }
 
-    /** in / out / net quantities of a set of movements */
+    public function productImage($product): ?string
+    {
+        return $this->resolveImage($product?->image_url, $product?->image_link);
+    }
+
+    public function variantImage($variant): ?string
+    {
+        return $this->resolveImage($variant?->image_url, $variant?->image_link)
+            ?: $this->productImage($variant?->product);
+    }
+
+    public function isOut($m): bool
+    {
+        return (float) $m->quantity < 0 || in_array($m->type, self::OUT_TYPES, true);
+    }
+
     public function totals(Collection $moves): array
     {
         $in = $moves->reject(fn($m) => $this->isOut($m))->sum(fn($m) => abs((float) $m->quantity));
@@ -200,10 +217,15 @@ class StockMovementList extends Component
 
     public function isPurchase($m): bool
     {
-        return $m->reference_type && in_array($m->reference_type, [Purchase::class, (new Purchase)->getMorphClass(), 'purchase']);
+        return $m->reference_type && in_array($m->reference_type, [Purchase::class, (new Purchase)->getMorphClass(), 'purchase', 'purchases'], true);
     }
 
-    public function referenceLabel($m, $purchaseNos): string
+    public function isSale($m): bool
+    {
+        return $m->reference_type && in_array($m->reference_type, [Sale::class, (new Sale)->getMorphClass(), 'sale', 'sales'], true);
+    }
+
+    public function referenceLabel($m, $purchaseNos, $saleNos = []): string
     {
         if (! $m->reference_type) {
             return '—';
@@ -213,7 +235,11 @@ class StockMovementList extends Component
             return $purchaseNos[$m->reference_id];
         }
 
-        return Str::headline(class_basename($m->reference_type)) . ' #' . $m->reference_id;
+        if ($this->isSale($m) && isset($saleNos[$m->reference_id])) {
+            return $saleNos[$m->reference_id];
+        }
+
+        return Str::headline(class_basename($m->reference_type)) . ($m->reference_id ? ' #' . $m->reference_id : '');
     }
 
     public function variantLabel($variant): string
@@ -228,19 +254,6 @@ class StockMovementList extends Component
         return trim(implode(' - ', $name) . ($code ? " ({$code})" : '')) ?: (string) $variant->getKey();
     }
 
-    /** Variant image URL, falling back to the product image */
-    public function variantImage($variant): ?string
-    {
-        $path = $variant?->image_url ?? $variant?->product?->image_url;
-
-        return $path ? app(ImageUploadService::class)->url($path) : null;
-    }
-
-    public function productImage($product): ?string
-    {
-        return $product?->image_url ? app(ImageUploadService::class)->url($product->image_url) : null;
-    }
-
     private function purchaseNos(Collection $movements)
     {
         $ids = $movements->filter(fn($m) => $this->isPurchase($m))->pluck('reference_id')->unique()->filter();
@@ -250,11 +263,20 @@ class StockMovementList extends Component
             : Purchase::withoutGlobalScopes()->whereIn('id', $ids)->pluck('purchase_no', 'id');
     }
 
+    private function saleNos(Collection $movements)
+    {
+        $ids = $movements->filter(fn($m) => $this->isSale($m))->pluck('reference_id')->unique()->filter();
+
+        return $ids->isEmpty()
+            ? collect()
+            : Sale::withoutGlobalScopes()->whereIn('id', $ids)->pluck('invoice_no', 'id');
+    }
+
     #[Computed]
     public function current(): ?StockMovement
     {
         return $this->movementId
-            ? $this->scoped()->with(['location', 'variant.product', 'supplier'])->findOrFail($this->movementId)
+            ? $this->scoped()->with(['location', 'variant.product', 'variant.size:id,name_en', 'variant.color:id,name_en,code', 'supplier'])->findOrFail($this->movementId)
             : null;
     }
 
@@ -262,7 +284,6 @@ class StockMovementList extends Component
     /*  Grouped list                                                     */
     /* ---------------------------------------------------------------- */
 
-    /** One page of products that have movements, newest activity first */
     private function productPage()
     {
         $t = $this->table();
@@ -274,7 +295,6 @@ class StockMovementList extends Component
         $pk = $product->getKeyName();
         $fk = $this->productKey();
 
-        // variants of the outer product row (correlated)
         $variantsOfProduct = $variant->newQueryWithoutScopes()
             ->select("$vt.$vk")
             ->whereColumn("$vt.$fk", "$pt.$pk");
@@ -292,7 +312,6 @@ class StockMovementList extends Component
             ->paginate($this->perPage);
     }
 
-    /** product -> variants -> movements for the products of this page */
     private function groups($products): array
     {
         $t = $this->table();
@@ -301,7 +320,7 @@ class StockMovementList extends Component
         $ids = $products->getCollection()->modelKeys();
 
         $movements = empty($ids) ? collect() : $this->filtered()
-            ->with(['location', 'variant.product', 'supplier'])
+            ->with(['location', 'variant.product', 'variant.size:id,name_en', 'variant.color:id,name_en,code', 'supplier'])
             ->whereIn("$t.variant_id", $variant->newQueryWithoutScopes()
                 ->select($variant->getKeyName())->whereIn($fk, $ids))
             ->orderByDesc("$t.id")
@@ -313,7 +332,7 @@ class StockMovementList extends Component
             $variants = $rows->groupBy('variant_id')->map(fn($moves) => [
                 'variant' => $moves->first()->variant,
                 'moves' => $moves->values(),
-                'last' => $moves->first(), // newest
+                'last' => $moves->first(),
                 ...$this->totals($moves),
             ])->values();
 
@@ -349,11 +368,15 @@ class StockMovementList extends Component
         $products = $this->productPage();
         [$groups, $movements] = $this->groups($products);
 
-        $counts = $this->dated()->selectRaw('type, count(*) as total')
-            ->groupBy('type')->orderBy('type')->pluck('total', 'type');
+        $counts = $this->dated()
+            ->selectRaw('type, count(*) as total')
+            ->groupBy('type')
+            ->orderBy('type')
+            ->pluck('total', 'type');
 
         $inQty = (float) $this->dated()
-            ->where('quantity', '>', 0)->whereNotIn('type', self::OUT_TYPES)
+            ->where('quantity', '>', 0)
+            ->whereNotIn('type', self::OUT_TYPES)
             ->sum('quantity');
 
         $outQty = (float) $this->dated()
@@ -361,6 +384,7 @@ class StockMovementList extends Component
             ->sum(DB::raw('ABS(quantity)'));
 
         $current = $this->current;
+        $allMovements = $movements->concat($current ? [$current] : []);
 
         return view('livewire.admin.inventory.stock-movement-list', [
             'products' => $products,
@@ -368,7 +392,8 @@ class StockMovementList extends Component
             'counts' => $counts,
             'inQty' => $inQty,
             'outQty' => $outQty,
-            'purchaseNos' => $this->purchaseNos($movements->concat($current ? [$current] : [])),
+            'purchaseNos' => $this->purchaseNos($allMovements),
+            'saleNos' => $this->saleNos($allMovements),
         ]);
     }
 }
