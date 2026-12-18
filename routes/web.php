@@ -92,7 +92,7 @@ Route::middleware(['auth'])
             ->name('purchase-orders.create');
 
         Route::get('/purchase-orders/{purchase}/edit', PurchaseForm::class)
-            ->middleware('permission:purchase-orders.edit')
+            ->middleware('permission:purchase-orders.update')
             ->name('purchase-orders.edit');
         Route::get('/suppliers', SupplierList::class)
             ->middleware('permission:suppliers.view')
