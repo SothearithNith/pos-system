@@ -15,6 +15,9 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
 
 /**
  * Purchase list. Creating / editing a purchase happens on its own page (PurchaseForm).
@@ -137,12 +140,24 @@ class PurchaseList extends Component
         return trim(implode(' - ', $name) . ($code ? " ({$code})" : '')) ?: (string) $variant->getKey();
     }
 
-    /** Variant image URL, falling back to the product image; null when neither has one. */
     public function variantImage($variant): ?string
     {
-        $path = $variant?->image_url ?? $variant?->product?->image_url;
+        $resolve = function (?string $filePath, ?string $externalLink = null): ?string {
+            if ($filePath) {
+                return Str::startsWith($filePath, ['http://', 'https://'])
+                    ? $filePath
+                    : app(ImageUploadService::class)->url($filePath);
+            }
 
-        return $path ? app(ImageUploadService::class)->url($path) : null;
+            return $externalLink ?: null;
+        };
+
+        return $resolve($variant?->image_url, $variant?->image_link)
+            ?: $resolve($variant?->product?->image_url, $variant?->product?->image_link);
+    }
+    public function invoiceUrl(?Purchase $p): ?string
+    {
+        return $p?->invoice_file ? app(ImageUploadService::class)->url($p->invoice_file) : null;
     }
 
     #[Computed]
@@ -182,8 +197,7 @@ class PurchaseList extends Component
         $p = $this->findOwn($id);
         $this->attempt(fn() => $service->cancel($p), __('Purchase cancelled.'));
     }
-
-    public function delete(int $id): void
+    public function delete(int $id, ImageUploadService $uploads): void
     {
         $p = $this->findOwn($id);
 
@@ -193,7 +207,13 @@ class PurchaseList extends Component
             return;
         }
 
+        $invoiceFile = $p->invoice_file;
         $p->delete();
+
+        if ($invoiceFile) {
+            $uploads->delete($invoiceFile);
+        }
+
         $this->closeModal();
         $this->toast(__('Purchase deleted successfully.'));
     }

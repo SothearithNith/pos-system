@@ -8,9 +8,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-
-
-        // Purchase order / goods receipt: buying stock from a supplier into one location
         Schema::create('purchases', function (Blueprint $t) {
             $t->id();
             $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
@@ -19,6 +16,7 @@ return new class extends Migration
 
             $t->string('purchase_no');
             $t->string('supplier_invoice_no')->nullable();     // number on the supplier's own invoice
+            $t->string('invoice_file')->nullable();
             $t->string('currency', 3)->default('USD');
             $t->decimal('exchange_rate', 14, 4)->default(1);   // purchase currency -> client base currency
 
@@ -80,6 +78,6 @@ return new class extends Migration
     {
         Schema::dropIfExists('purchase_payments');
         Schema::dropIfExists('purchase_items');
-        Schema::dropIfExists('purchases'); 
+        Schema::dropIfExists('purchases');
     }
 };
