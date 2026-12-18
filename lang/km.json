@@ -659,5 +659,13 @@
     "orders": "ការបញ្ជាទិញ",
     "Try changing your search or filters, or add a new customer.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ឬតម្រងរបស់អ្នក ឬបន្ថែមអតិថិជនថ្មី។",
     "No results found": "រកមិនឃើញលទ្ធផលទេ",
-    "Search…": "ស្វែងរក..."
+    "Search…": "ស្វែងរក...",
+    "Unpaid / Partial Due": "មិនទាន់បង់ / ជំពាក់មួយផ្នែក",
+    "Revenue": "ចំណូល",
+    "Point of Sale": "ចំណុចលក់",
+    "Standard": "ស្តង់ដារ",
+    "Service": "សេវាកម្ម",
+    "Combo": "ឈុត",
+    "1. Products": "១. ផលិតផល",
+    "2. Payment & Due": "២. ការទូទាត់ &កាលកំណត់"
 }

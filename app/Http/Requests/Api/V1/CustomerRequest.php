@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Api\V1;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,19 +14,28 @@ class CustomerRequest extends FormRequest
 
     public function rules(): array
     {
-        $req      = $this->isMethod('POST') ? 'required' : 'sometimes';
+        $isPost = $this->isMethod('POST');
+        $req = $isPost ? 'required' : 'sometimes';
         $clientId = $this->user()->client_id;
-        $ignoreId = $this->route('customer')?->id;
+        $customer = $this->route('customer');
+        $ignoreId = $customer?->id;
+
+        // Effective is_default state (incoming value or existing model value on update)
+        $isDefault = $this->has('is_default')
+            ? $this->boolean('is_default')
+            : (bool) ($customer?->is_default ?? false);
 
         return [
             'customer_group_id' => ['nullable', Rule::exists('customer_groups', 'id')->where('client_id', $clientId)],
             'name_en' => [$req, 'string', 'max:255'],
             'name_kh' => ['nullable', 'string', 'max:255'],
             'phone' => [
+                $isDefault ? 'nullable' : ($isPost ? 'required' : 'sometimes'),
+                Rule::requiredIf(! $isDefault && ($isPost || $this->has('phone') || $this->has('is_default'))),
                 'nullable',
                 'string',
                 'max:30',
-                Rule::unique('customers', 'phone')->where('client_id', $clientId)->ignore($ignoreId)
+                Rule::unique('customers', 'phone')->where('client_id', $clientId)->ignore($ignoreId),
             ],
             'email' => ['nullable', 'email', 'max:255'],
             'address' => ['nullable', 'string', 'max:255'],
@@ -38,9 +46,10 @@ class CustomerRequest extends FormRequest
                 'nullable',
                 'numeric',
                 'min:0',
-                Rule::when($this->input('discount_type') === 'percent', ['max:100'])
+                Rule::when($this->input('discount_type') === 'percent', ['max:100']),
             ],
-            'is_active' => ['boolean'],
+            'is_default' => ['sometimes', 'boolean'],
+            'is_active' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -49,10 +58,6 @@ class CustomerRequest extends FormRequest
         return [
             'customer_group_id.exists' => 'The selected customer group does not exist or does not belong to your client.',
 
-            'code.string' => 'The customer code must be a valid string.',
-            'code.max' => 'The customer code must not exceed 30 characters.',
-            'code.unique' => 'This customer code already exists.',
-
             'name_en.required' => 'The English name is required.',
             'name_en.string' => 'The English name must be a valid string.',
             'name_en.max' => 'The English name must not exceed 255 characters.',
@@ -60,6 +65,7 @@ class CustomerRequest extends FormRequest
             'name_kh.string' => 'The Khmer name must be a valid string.',
             'name_kh.max' => 'The Khmer name must not exceed 255 characters.',
 
+            'phone.required' => 'The phone number is required for non-default customers.',
             'phone.string' => 'The phone number must be a valid string.',
             'phone.max' => 'The phone number must not exceed 30 characters.',
             'phone.unique' => 'This phone number already exists.',
@@ -82,6 +88,7 @@ class CustomerRequest extends FormRequest
             'discount_value.min' => 'The discount value must be at least 0.',
             'discount_value.max' => 'The percentage discount cannot exceed 100%.',
 
+            'is_default.boolean' => 'The default status must be true or false.',
             'is_active.boolean' => 'The active status must be true or false.',
         ];
     }
