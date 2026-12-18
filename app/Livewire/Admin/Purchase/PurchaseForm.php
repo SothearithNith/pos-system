@@ -11,24 +11,25 @@ use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
-/**
- * Create / edit a purchase on its own page.
- * Flow: choose a product -> choose its variants -> enter quantities.
- */
 #[Layout('layouts.app')]
 #[Title('Purchase')]
 class PurchaseForm extends Component
 {
+    use WithFileUploads;
+
     #[Locked]
     public ?int $purchaseId = null;
 
-    // ---- Purchase form (same keys as PurchaseRequest) ----
+    // ---- Purchase form ----
     public $supplier_id = '';
     public $location_id = '';
     public $supplier_invoice_no = '';
@@ -36,18 +37,19 @@ class PurchaseForm extends Component
     public $exchange_rate = 1;
     public $discount_amount = '';
     public $tax_amount = '';
-    public $note = '';
+    public string $note = '';
     public array $items = [];
+
+    // ---- Invoice file upload ----
+    public $invoiceFile = null;
+    public ?string $existingInvoiceFile = null;
+    public bool $removeInvoiceFile = false;
 
     // ---- Product-first picker ----
     public string $productSearch = '';
+    public string $variantSearch = '';
     public ?string $productId = null;
 
-    /* ---------------------------------------------------------------- */
-    /*  Scope                                                            */
-    /* ---------------------------------------------------------------- */
-
-    /** Only a client user can create purchases (platform users are view only). */
     #[Computed]
     public function clientId(): ?int
     {
@@ -61,11 +63,18 @@ class PurchaseForm extends Component
         abort_unless($this->clientId, 403);
 
         if (! $purchase) {
+            $defaultLoc = auth()->user()?->default_location_id;
+            if ($defaultLoc && $this->locations->contains('id', $defaultLoc)) {
+                $this->location_id = (string) $defaultLoc;
+            }
+
             return;
         }
 
-        $p = Purchase::query()->where('client_id', $this->clientId)->findOrFail($purchase)
-            ->load('items.variant.product');
+        $p = Purchase::query()
+            ->where('client_id', $this->clientId)
+            ->findOrFail($purchase)
+            ->load(['items.variant.product', 'items.variant.size:id,name_en', 'items.variant.color:id,name_en,code']);
 
         if ($p->status !== 'draft') {
             session()->flash('error', __('Only draft purchases can be edited.'));
@@ -83,8 +92,10 @@ class PurchaseForm extends Component
             'exchange_rate',
             'discount_amount',
             'tax_amount',
-            'note',
         ]));
+        $this->note = (string) $p->note;
+        $this->existingInvoiceFile = $p->invoice_file;
+
         $this->items = $p->items->map(fn($i) => [
             'variant_id' => $i->variant_id,
             ...$this->itemMeta($i->variant),
@@ -95,21 +106,26 @@ class PurchaseForm extends Component
     }
 
     /* ---------------------------------------------------------------- */
-    /*  Lookups                                                          */
+    /*  Lookups & Images                                                 */
     /* ---------------------------------------------------------------- */
 
     #[Computed]
     public function suppliers()
     {
-        return Supplier::query()->availableTo($this->clientId)
-            ->where('is_active', true)->orderBy('name_en')->get(['id', 'code', 'name_en']);
+        return Supplier::query()
+            ->availableTo($this->clientId)
+            ->where('is_active', true)
+            ->orderBy('name_en')
+            ->get(['id', 'code', 'name_en']);
     }
 
     #[Computed]
     public function locations()
     {
         return (new Purchase)->location()->getRelated()->newQuery()
-            ->where('client_id', $this->clientId)->orderBy('name_en')->get();
+            ->where('client_id', $this->clientId)
+            ->orderBy('name_en')
+            ->get();
     }
 
     private function variantModel()
@@ -117,7 +133,29 @@ class PurchaseForm extends Component
         return (new Purchase)->items()->getRelated()->variant()->getRelated();
     }
 
-    /** This client's variants that have stock on hand (adjust the names below if yours differ). */
+    private function resolveImage(?string $filePath, ?string $externalLink = null): ?string
+    {
+        if ($filePath) {
+            return Str::startsWith($filePath, ['http://', 'https://'])
+                ? $filePath
+                : app(ImageUploadService::class)->url($filePath);
+        }
+
+        return $externalLink ?: null;
+    }
+
+    public function productImage($product): ?string
+    {
+        return $this->resolveImage($product?->image_url, $product?->image_link);
+    }
+
+    public function variantImage($variant): ?string
+    {
+        return $this->resolveImage($variant?->image_url, $variant?->image_link)
+            ?: $this->productImage($variant?->product);
+    }
+
+    /** All active standard product variants for this client. */
     private function variantQuery()
     {
         if (! $this->clientId) {
@@ -126,48 +164,23 @@ class PurchaseForm extends Component
 
         $model = $this->variantModel();
         $table = $model->getTable();
-        $hasProduct = method_exists($model, 'product');
         $ownClient = Schema::hasColumn($table, 'client_id');
 
-        // never list variants when we cannot limit them to this client
-        if (! $ownClient && ! $hasProduct) {
-            return null;
-        }
-
-        $stockRelation = collect(['stocks', 'stock', 'inventories'])
-            ->first(fn($r) => method_exists($model, $r));
-        $stockTable = $stockRelation ? $model->{$stockRelation}()->getRelated()->getTable() : null;
-        $stockColumns = $stockTable ? Schema::getColumnListing($stockTable) : [];
-        $qtyColumn = collect(['quantity', 'qty', 'on_hand', 'available_qty'])
-            ->first(fn($c) => in_array($c, $stockColumns));
-        $locationId = $this->location_id;
-
         return $model->newQuery()
-            ->when($hasProduct, fn($q) => $q->with('product'))
-            ->when(
-                $stockRelation && $qtyColumn,
-                fn($q) => $q->whereHas($stockRelation, function ($s) use ($qtyColumn, $stockColumns, $locationId) {
-                    $s->where($qtyColumn, '>', 0);
-
-                    if ($locationId !== '' && $locationId !== null && in_array('location_id', $stockColumns)) {
-                        $s->where('location_id', $locationId);
-                    }
-                })
-            )
-            ->when(
-                $ownClient,
-                fn($q) => $q->where('client_id', $this->clientId),
-                fn($q) => $q->whereHas('product', fn($p) => $p->where('client_id', $this->clientId))
-            );
+            ->with(['product', 'size:id,name_en', 'color:id,name_en,code'])
+            ->where('is_active', true)
+            ->whereHas('product', fn($p) => $p
+                ->where('client_id', $this->clientId)
+                ->where('is_active', true)
+                ->where(fn($t) => $t->whereNull('type')->orWhere('type', 0)))
+            ->when($ownClient, fn($q) => $q->where('client_id', $this->clientId));
     }
 
-    /** Products that still have at least one variant to pick (step 1 of the flow). */
     #[Computed]
     public function productResults()
     {
         $variants = $this->variantQuery();
-
-        if (! $variants || ! method_exists($this->variantModel(), 'product')) {
+        if (! $variants) {
             return collect();
         }
 
@@ -182,10 +195,11 @@ class PurchaseForm extends Component
             ->when($term !== '', fn($q) => $q->where(fn($w) => $w
                 ->where('name_en', $like, "%{$term}%")
                 ->orWhere('name_kh', $like, "%{$term}%")))
-            ->orderBy('name_en')->limit(30)->get();
+            ->orderBy('name_en')
+            ->limit(30)
+            ->get();
     }
 
-    /** The product chosen in step 1. */
     #[Computed]
     public function activeProduct()
     {
@@ -194,21 +208,26 @@ class PurchaseForm extends Component
             : null;
     }
 
-    /** Step 2 list: the variants of the chosen product. */
     #[Computed]
     public function variantResults()
     {
         $variants = $this->variantQuery();
-
         if (! $variants || ! $this->productId || ! $this->activeProduct) {
             return collect();
         }
 
         $model = $this->variantModel();
+        $term = trim($this->variantSearch);
+        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
         return $variants
             ->where($model->getTable() . '.' . $model->product()->getForeignKeyName(), $this->productId)
-            ->orderBy('name_en')->get();
+            ->when($term !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('name_en', $like, "%{$term}%")
+                ->orWhere('sku', $like, "%{$term}%")
+                ->orWhere('barcode', $like, "%{$term}%")))
+            ->orderBy('name_en')
+            ->get();
     }
 
     public function selectProduct(string $id): void
@@ -216,6 +235,7 @@ class PurchaseForm extends Component
         if ($this->productResults->contains(fn($p) => (string) $p->getKey() === $id)) {
             $this->productId = $id;
             $this->productSearch = '';
+            $this->variantSearch = '';
             unset($this->activeProduct, $this->variantResults);
         }
     }
@@ -224,27 +244,27 @@ class PurchaseForm extends Component
     {
         $this->productId = null;
         $this->productSearch = '';
+        $this->variantSearch = '';
         unset($this->activeProduct, $this->variantResults);
     }
 
-    /** Add every variant of the chosen product that is not in the list yet. */
     public function addAllVariants(): void
     {
         foreach ($this->variantResults as $v) {
             $id = (string) $v->getKey();
-
             if (! collect($this->items)->contains(fn($i) => (string) $i['variant_id'] === $id)) {
                 $this->addItem($id);
             }
         }
     }
 
-    public function productImage($product): ?string
+    public function clearInvoiceFile(): void
     {
-        return $product?->image_url ? app(ImageUploadService::class)->url($product->image_url) : null;
+        $this->invoiceFile = null;
+        $this->existingInvoiceFile = null;
+        $this->removeInvoiceFile = true;
     }
 
-    /** Display fields of one line, so the list can be grouped by product. */
     private function itemMeta($variant): array
     {
         $code = $variant?->sku ?? $variant?->code ?? $variant?->barcode;
@@ -254,6 +274,8 @@ class PurchaseForm extends Component
             'product_name' => $variant?->product?->name_en ?? ($variant?->name_en ?? '—'),
             'product_image' => $this->productImage($variant?->product),
             'variant_name' => trim(($variant?->name_en ?? '') . ($code ? ' · ' . $code : ''), ' ·'),
+            'size' => $variant?->size?->name_en,
+            'color' => $variant?->color?->name_en,
             'label' => $this->variantLabel($variant),
             'image' => $this->variantImage($variant),
         ];
@@ -265,24 +287,12 @@ class PurchaseForm extends Component
             return '—';
         }
 
-        $name = array_filter([
-            $variant->product?->name_en,
-            $variant->name_en ?? $variant->name,
-        ]);
+        $name = array_filter([$variant->product?->name_en, $variant->name_en ?? $variant->name]);
         $code = $variant->sku ?? $variant->code ?? $variant->barcode;
 
         return trim(implode(' - ', $name) . ($code ? " ({$code})" : '')) ?: (string) $variant->getKey();
     }
 
-    /** Variant image URL, falling back to the product image; null when neither has one. */
-    public function variantImage($variant): ?string
-    {
-        $path = $variant?->image_url ?? $variant?->product?->image_url;
-
-        return $path ? app(ImageUploadService::class)->url($path) : null;
-    }
-
-    /** Live totals in the form, using the same math as the API */
     #[Computed]
     public function totals(): array
     {
@@ -307,14 +317,9 @@ class PurchaseForm extends Component
         }
     }
 
-    /* ---------------------------------------------------------------- */
-    /*  Form                                                             */
-    /* ---------------------------------------------------------------- */
-
     public function addItem(string $variantId): void
     {
         $variant = $this->variantResults->first(fn($v) => (string) $v->getKey() === $variantId);
-
         if (! $variant) {
             return;
         }
@@ -328,7 +333,7 @@ class PurchaseForm extends Component
                 ...$this->itemMeta($variant),
                 'variant_id' => $variantId,
                 'quantity' => 1,
-                'unit_cost' => 0,
+                'unit_cost' => (float) ($variant->cost_price ?? 0),
                 'discount_amount' => 0,
             ];
         }
@@ -340,16 +345,57 @@ class PurchaseForm extends Component
         $this->items = array_values($this->items);
         $this->resetValidation();
     }
+    public function changeQty(int $index, int $delta): void
+    {
+        if (! isset($this->items[$index])) {
+            return;
+        }
 
-    public function save(PurchaseService $service): void
+        $this->items[$index]['quantity'] = max(1, (int) $this->items[$index]['quantity'] + $delta);
+    }
+    public function applyBulkToProduct(string $productId, $qty = null, $cost = null): void
+    {
+        $hasQty = $qty !== null && $qty !== '' && (int) $qty >= 1;
+        $hasCost = $cost !== null && $cost !== '' && (float) $cost >= 0;
+
+        if (! $hasQty && ! $hasCost) {
+            return;
+        }
+
+        foreach ($this->items as $k => $item) {
+            if ((string) ($item['product_id'] ?? '') !== $productId) {
+                continue;
+            }
+            if ($hasQty) {
+                $this->items[$k]['quantity'] = (int) $qty;
+            }
+            if ($hasCost) {
+                $this->items[$k]['unit_cost'] = (float) $cost;
+            }
+        }
+    }
+    public function save(PurchaseService $service, ImageUploadService $uploads): void
     {
         abort_unless($this->clientId, 403);
 
         $request = PurchaseRequest::create('/', 'POST')->setUserResolver(fn() => auth()->user());
-        $data = $this->validate($request->rules(), $request->messages());
+        $rules = $request->rules() + [
+            'invoiceFile' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
+        ];
+        $data = $this->validate($rules, $request->messages());
+
+        $cleanNote = trim(strip_tags((string) ($data['note'] ?? ''), '<b><strong><i><em><u><ul><ol><li><br><p>'));
+        $cleanNote = trim(strip_tags($cleanNote)) === '' ? null : $cleanNote;
+
+        $uploadedPath = null;
+        $oldPathToDelete = null;
 
         try {
-            DB::transaction(function () use ($service, $data) {
+            if ($this->invoiceFile) {
+                $uploadedPath = $uploads->upload($this->invoiceFile, 'purchases/invoices');
+            }
+
+            DB::transaction(function () use ($service, $data, $cleanNote, $uploadedPath, &$oldPathToDelete) {
                 $rate = (float) ($data['exchange_rate'] ?: 1);
 
                 [$lines, $totals] = $service->calculate(
@@ -365,16 +411,28 @@ class PurchaseForm extends Component
                     'supplier_invoice_no' => $data['supplier_invoice_no'] ?: null,
                     'currency' => strtoupper($data['currency'] ?: 'USD'),
                     'exchange_rate' => $rate,
-                    'note' => $data['note'] ?: null,
+                    'note' => $cleanNote,
                     ...$totals,
                 ];
 
+                if ($uploadedPath) {
+                    $header['invoice_file'] = $uploadedPath;
+                } elseif ($this->removeInvoiceFile) {
+                    $header['invoice_file'] = null;
+                }
+
                 if ($this->purchaseId) {
-                    $p = Purchase::query()->where('client_id', $this->clientId)
-                        ->lockForUpdate()->findOrFail($this->purchaseId);
+                    $p = Purchase::query()
+                        ->where('client_id', $this->clientId)
+                        ->lockForUpdate()
+                        ->findOrFail($this->purchaseId);
 
                     if ($p->status !== 'draft') {
                         throw new StockException('Only draft purchases can be edited.');
+                    }
+
+                    if (array_key_exists('invoice_file', $header) && $p->invoice_file && $p->invoice_file !== $header['invoice_file']) {
+                        $oldPathToDelete = $p->invoice_file;
                     }
 
                     $p->update($header);
@@ -390,15 +448,29 @@ class PurchaseForm extends Component
 
                 $p->items()->createMany($lines);
             });
+
+            if ($oldPathToDelete) {
+                $uploads->delete($oldPathToDelete);
+            }
         } catch (StockException $e) {
+            if ($uploadedPath) {
+                $uploads->delete($uploadedPath);
+            }
             $this->dispatch('notify', message: $e->getMessage(), type: 'error');
 
             return;
+        } catch (\Throwable $e) {
+            if ($uploadedPath) {
+                $uploads->delete($uploadedPath);
+            }
+
+            throw $e;
         }
 
         session()->flash('status', __('Purchase saved successfully.'));
         $this->redirectRoute('admin.purchase-orders', navigate: true);
     }
+
 
     public function render()
     {
