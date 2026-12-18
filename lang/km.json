@@ -670,5 +670,9 @@
     "2. Payment & Due": "២. ការទូទាត់ &កាលកំណត់",
     "Inventory Stock": "ស្តុកទំនិញ",
     "Stock on hand by location. Received purchases add stock automatically.": "ស្តុកដែលមានតាមទីតាំង។ ការទទួលទំនិញដែលបានទិញនឹងបន្ថែមស្តុកដោយស្វ័យប្រវត្តិ។",
-    "Stock value": "តម្លៃភាគហ៊ុន"
+    "Stock value": "តម្លៃភាគហ៊ុន",
+    "Stock Movements": "ចលនាស្តុក",
+    "Complete audit trail of every stock in and out, grouped by product and variant.": "កំណត់ត្រាពិនិត្យឡើងវិញ (Audit trail) ពេញលេញនៃរាល់ការនាំចូល និងនាំចេញទំនិញ ដោយចាត់ថ្នាក់តាមផលិតផល និងប្រភេទរង (variant) របស់ផលិតផលនោះ។",
+    "Product / Variant Ledger": "សៀវភៅកត់ត្រាផលិតផល / ប្រភេទរង",
+    "Search product, SKU, barcode or note…": "ស្វែងរកផលិតផល, SKU, បាកូដ ឬកំណត់ចំណាំ…"
 }
