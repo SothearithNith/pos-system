@@ -66,7 +66,7 @@
                                 class="text-rose-500">*</span></label>
                         <x-searchable-select wire:model="supplier_id" :options="$this->suppliers" :placeholder="__('Select supplier')" />
                         @error('supplier_id')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                         @enderror
                     </div>
 
@@ -75,7 +75,7 @@
                                 class="text-rose-500">*</span></label>
                         <x-searchable-select wire:model="location_id" :options="$this->locations" :placeholder="__('Select location')" />
                         @error('location_id')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                         @enderror
                     </div>
 
@@ -84,7 +84,7 @@
                         <input type="text" wire:model="supplier_invoice_no" placeholder="INV-0001"
                             class="{{ $input }}">
                         @error('supplier_invoice_no')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                         @enderror
                     </div>
 
@@ -120,7 +120,7 @@
                     @endif
                 </div>
                 @error('items')
-                    <p class="text-xs text-rose-500">{{ $message }}</p>
+                    <p class="text-xs text-rose-500">{{ __($message) }}</p>
                 @enderror
 
                 @php
@@ -490,7 +490,7 @@
                     </div>
                 </div>
                 @error('invoiceFile')
-                    <p class="text-xs text-rose-500">{{ $message }}</p>
+                    <p class="text-xs text-rose-500">{{ __($message) }}</p>
                 @enderror
             </section>
 

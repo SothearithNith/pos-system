@@ -15,16 +15,10 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
-
-/**
- * Purchase list. Creating / editing a purchase happens on its own page (PurchaseForm).
- * Modals here: view | receive | pay
- */
 #[Layout('layouts.app')]
-#[Title('Purchase')]
+#[Title('Purchase Orders')]
 class PurchaseList extends Component
 {
     use WithPagination;
