@@ -116,12 +116,6 @@ trait InteractsWithSales
             ->all();
     }
 
-    /* ---------- messages ---------- */
-
-    /**
-     * Supports both toast('success', 'Saved') and toast('Saved', 'success').
-     * Types: success | error | warning | info
-     */
     protected function toast(string $first, string $second = 'success'): void
     {
         $types = ['success', 'error', 'warning', 'info'];
@@ -133,7 +127,9 @@ trait InteractsWithSales
         }
 
         $this->dispatch('notify', type: $type, message: $message);
+        $this->dispatch('swal-toast', icon: $type, title: $message);
     }
+
 
     /** Shown after a redirect. The toast partial reads session('toast'). */
     protected function flashToast(string $message, string $type = 'success'): void

@@ -28,6 +28,11 @@ class SaleShowPage extends Component
         $sale = $this->findSale($sale);
         $this->saleId = $sale->getKey();
 
+        $this->prefillPayment($sale);
+    }
+
+    private function prefillPayment($sale): void
+    {
         $due = max(round((float) $sale->total - (float) $sale->paid_amount, 2), 0);
         $canTakePayment = $sale->status === 'hold'
             || ($sale->status === 'completed' && in_array($sale->payment_status, ['unpaid', 'partial'], true));
@@ -40,18 +45,36 @@ class SaleShowPage extends Component
         }
     }
 
+    /** Handles BOTH: completing a held sale AND re-paying a Due/Partial completed sale */
     public function checkout(SaleService $service): void
     {
         $this->guardOperator();
         $sale = $this->findSale($this->saleId);
 
-        $data = Validator::make(
-            ['payments' => $this->cleanPayments()],
-            Rules::payments($this->scopedClientId, 'required'),
-        )->validate();
+        $cleaned = collect($this->cleanPayments())
+            ->map(fn($p) => isset($p['amount']) ? [...$p, 'amount' => (float) $p['amount']] : $p)
+            ->values()
+            ->all();
 
-        if ($this->attempt(fn() => $service->checkout($sale, auth()->user(), $data['payments'] ?? []))) {
+        $rules = ((float) $sale->total > 0 || $sale->status === 'completed')
+            ? Rules::payments($this->scopedClientId, 'required')
+            : [];
+
+        $data = $rules
+            ? Validator::make(['payments' => $cleaned], $rules)->validate()
+            : ['payments' => $cleaned];
+
+        $updated = $this->attempt(function () use ($service, $sale, $data) {
+            if ($sale->status === 'hold') {
+                return $service->checkout($sale, auth()->user(), $data['payments'] ?? []);
+            }
+
+            return $service->addPayment($sale, auth()->user(), $data['payments'] ?? []);
+        });
+
+        if ($updated) {
             $this->reset('payments');
+            $this->prefillPayment($updated);
             $this->toast('success', __('Payment recorded for :no.', ['no' => $sale->invoice_no]));
         }
     }
@@ -93,20 +116,15 @@ class SaleShowPage extends Component
     }
 
     #[On('sale-show-delete')]
-    public function delete(): void
+    public function delete(SaleService $service): void
     {
         $this->guardOperator();
         $sale = $this->findSale($this->saleId);
 
-        if ($sale->status !== 'hold') {
-            $this->toast('error', __('Only held sales can be deleted.'));
-
-            return;
+        if ($this->attempt(fn() => $service->deleteHold($sale, auth()->user()))) {
+            $this->flashToast(__('Held sale deleted and stock returned.'));
+            $this->redirectRoute('admin.sales', navigate: true);
         }
-
-        $sale->delete();
-        $this->flashToast(__('Held sale deleted.'));
-        $this->redirectRoute('admin.sales', navigate: true);
     }
 
     public function render()

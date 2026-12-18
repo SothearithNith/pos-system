@@ -6,11 +6,13 @@ use App\Exceptions\StockException;
 use App\Models\CashRegister;
 use App\Models\CashShift;
 use App\Models\Client;
+use App\Models\Sale;
 use App\Models\User;
 use App\Services\ShiftService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
@@ -71,7 +73,6 @@ class ShiftList extends Component
 
     public function mount(): void
     {
-        // Default to today, unless the URL already carries a date filter.
         if (! request()->hasAny(['from', 'to'])) {
             $this->from = $this->to = now()->toDateString();
         }
@@ -120,7 +121,6 @@ class ShiftList extends Component
             : collect();
     }
 
-    /** Registers the current user may open a shift on (mirrors ShiftService::open). */
     #[Computed]
     public function openableRegisters()
     {
@@ -153,7 +153,6 @@ class ShiftList extends Component
             ->when($this->to !== '', fn($q) => $q->whereDate('opened_at', '<=', $this->to));
     }
 
-    /** Open shift only; allowed for its own cashier or for a manager role. */
     private function canClose(CashShift $shift): bool
     {
         $user = Auth::user();
@@ -168,6 +167,14 @@ class ShiftList extends Component
         return CashShift::query()
             ->when($this->scopedClientId, fn($q, $cid) => $q->where('client_id', $cid))
             ->findOrFail($id);
+    }
+
+    private function holdCountForShift(int $shiftId): int
+    {
+        return Sale::withoutGlobalScopes()
+            ->where('cash_shift_id', $shiftId)
+            ->where('status', 'hold')
+            ->count();
     }
 
     /* ----------------------------------------------------------------- */
@@ -202,7 +209,7 @@ class ShiftList extends Component
     public function resetFilters(): void
     {
         $this->reset('search', 'status', 'clientFilter', 'registerFilter', 'cashierFilter');
-        $this->from = $this->to = now()->toDateString();   // default view = today
+        $this->from = $this->to = now()->toDateString();
         $this->resetPage();
     }
 
@@ -243,7 +250,6 @@ class ShiftList extends Component
             'openNote' => __('note'),
         ]);
 
-        // --- POS PIN check (5 attempts per minute) ---
         $user = Auth::user();
         $key = 'shift-pin:' . $user->id;
 
@@ -266,7 +272,6 @@ class ShiftList extends Component
 
         RateLimiter::clear($key);
         $this->reset('openPin');
-        // --- end PIN check ---
 
         try {
             app(ShiftService::class)->open(
@@ -312,6 +317,16 @@ class ShiftList extends Component
             return;
         }
 
+        $holds = $this->holdCountForShift($shift->id);
+        if ($holds > 0) {
+            $this->notify(
+                __('Cannot close shift: :n held sale(s) still open. Complete or delete them first.', ['n' => $holds]),
+                'error'
+            );
+
+            return;
+        }
+
         $this->reset('closingCash', 'closeNote');
         $this->resetValidation();
         $this->viewingId = null;
@@ -339,6 +354,17 @@ class ShiftList extends Component
         $target = $this->findShift((int) $this->closingId);
         abort_unless($this->canClose($target), 403);
 
+        $holds = $this->holdCountForShift($target->id);
+        if ($holds > 0) {
+            $this->closingId = null;
+            $this->notify(
+                __('Cannot close shift: :n held sale(s) still open. Complete or delete them first.', ['n' => $holds]),
+                'error'
+            );
+
+            return;
+        }
+
         try {
             $shift = app(ShiftService::class)->close(
                 $target,
@@ -353,7 +379,7 @@ class ShiftList extends Component
         }
 
         $this->closingId = null;
-        $this->viewingId = $shift->id;      // jump straight to the end-of-shift report
+        $this->viewingId = $shift->id;
         $this->notify(__('Shift closed.'));
     }
 
@@ -381,6 +407,7 @@ class ShiftList extends Component
     public function render()
     {
         $service = app(ShiftService::class);
+        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
         $shifts = $this->scopedQuery()
             ->with([
@@ -389,14 +416,14 @@ class ShiftList extends Component
                 'cashier:id,name_en,name_kh',
                 'client:id,name_en',
             ])
-            ->when($this->search !== '', function ($q) {
+            ->when($this->search !== '', function ($q) use ($like) {
                 $term = '%' . trim($this->search) . '%';
                 $q->where(fn($w) => $w
-                    ->whereHas('register', fn($r) => $r->where('code', 'like', $term)->orWhere('name_en', 'like', $term))
+                    ->whereHas('register', fn($r) => $r->where('code', $like, $term)->orWhere('name_en', $like, $term))
                     ->orWhereHas('cashier', fn($c) => $c
-                        ->where('name_en', 'like', $term)
-                        ->orWhere('name_kh', 'like', $term)
-                        ->orWhere('username', 'like', $term)));
+                        ->where('name_en', $like, $term)
+                        ->orWhere('name_kh', $like, $term)
+                        ->orWhere('username', $like, $term)));
             })
             ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
             ->when($this->registerFilter !== '', fn($q) => $q->where('cash_register_id', (int) $this->registerFilter))
@@ -413,9 +440,14 @@ class ShiftList extends Component
         ];
 
         $myOpenShift = $this->scopedClientId
-            ? CashShift::withoutGlobalScopes()->with('register:id,code,name_en')
-            ->where('cashier_id', Auth::id())->where('status', 'open')->first()
+            ? CashShift::withoutGlobalScopes()
+            ->with('register:id,code,name_en')
+            ->where('cashier_id', Auth::id())
+            ->where('status', 'open')
+            ->first()
             : null;
+
+        $myHoldCount = $myOpenShift ? $this->holdCountForShift($myOpenShift->id) : 0;
 
         $closing = null;
         if ($this->closingId) {
@@ -438,6 +470,7 @@ class ShiftList extends Component
             'shifts' => $shifts,
             'stats' => $stats,
             'myOpenShift' => $myOpenShift,
+            'myHoldCount' => $myHoldCount,
             'closing' => $closing,
             'detail' => $detail,
             'canClose' => fn(CashShift $shift) => $this->canClose($shift),

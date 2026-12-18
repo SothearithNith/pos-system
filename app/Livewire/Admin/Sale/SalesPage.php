@@ -86,7 +86,7 @@ class SalesPage extends Component
         $sale = $this->findSale($id);
 
         if ($sale->status !== 'hold') {
-            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
+            $this->toast('error', __('Only held sales can be deleted.'));
 
             return;
         }
@@ -112,7 +112,7 @@ class SalesPage extends Component
     public function render()
     {
         $client = $this->scopedClientId ?: $this->clientFilter;
-        $term = '\%' . trim($this->search) . '%';
+        $term = '%' . trim($this->search) . '%';
 
         $base = $this->saleQuery()
             ->when(! $this->scopedClientId && $this->clientFilter, fn($q) => $q->where('client_id', $this->clientFilter))
@@ -147,7 +147,8 @@ class SalesPage extends Component
         $sales = $base
             ->when($this->status, fn($q) => $q->where('status', $this->status))
             ->with(['customer', 'items'])
-            ->orderByDesc('sold_at')->orderByDesc('id')
+            ->orderByDesc('sold_at')
+            ->orderByDesc('id')
             ->paginate($this->perPage);
 
         return view('livewire.admin.sale.sales-page', [

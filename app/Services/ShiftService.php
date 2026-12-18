@@ -48,6 +48,17 @@ class ShiftService
                 throw new StockException('This shift is already closed.');
             }
 
+            $holdCount = DB::table('sales')
+                ->where('cash_shift_id', $s->id)
+                ->where('status', 'hold')
+                ->count();
+
+            if ($holdCount > 0) {
+                throw new StockException(
+                    "Cannot close shift: {$holdCount} held sale(s) must be completed or deleted first."
+                );
+            }
+
             $expected = round((float) $s->opening_cash + $this->cashIn($s->id), 2);
 
             $s->update([
@@ -69,10 +80,15 @@ class ShiftService
         $cash = DB::table('sale_payments as sp')
             ->join('sales as s', 's.id', '=', 'sp.sale_id')
             ->join('payment_methods as pm', 'pm.id', '=', 'sp.payment_method_id')
-            ->where('s.cash_shift_id', $shiftId)->where('s.status', 'completed')->where('pm.is_cash', true)
+            ->where('s.cash_shift_id', $shiftId)
+            ->where('s.status', 'completed')
+            ->where('pm.is_cash', true)
             ->sum('sp.amount_base');
 
-        $change = DB::table('sales')->where('cash_shift_id', $shiftId)->where('status', 'completed')->sum('change_amount');
+        $change = DB::table('sales')
+            ->where('cash_shift_id', $shiftId)
+            ->where('status', 'completed')
+            ->sum('change_amount');
 
         return round((float) $cash - (float) $change, 2);
     }
@@ -80,18 +96,20 @@ class ShiftService
     public function summary(CashShift $shift): array
     {
         $sales = DB::table('sales')->where('cash_shift_id', $shift->id);
+        $cashIn = $this->cashIn($shift->id);
 
         return [
             'sales_count' => (clone $sales)->where('status', 'completed')->count(),
             'sales_total' => round((float) (clone $sales)->where('status', 'completed')->sum('total'), 2),
             'void_count' => (clone $sales)->where('status', 'void')->count(),
             'hold_count' => (clone $sales)->where('status', 'hold')->count(),
-            'cash_in' => $this->cashIn($shift->id),
-            'expected_cash' => round((float) $shift->opening_cash + $this->cashIn($shift->id), 2),
+            'cash_in' => $cashIn,
+            'expected_cash' => round((float) $shift->opening_cash + $cashIn, 2),
             'by_payment_method' => DB::table('sale_payments as sp')
                 ->join('sales as s', 's.id', '=', 'sp.sale_id')
                 ->join('payment_methods as pm', 'pm.id', '=', 'sp.payment_method_id')
-                ->where('s.cash_shift_id', $shift->id)->where('s.status', 'completed')
+                ->where('s.cash_shift_id', $shift->id)
+                ->where('s.status', 'completed')
                 ->groupBy('pm.code', 'pm.name_en')
                 ->selectRaw('pm.code, pm.name_en, count(*) as payments, sum(sp.amount_base) as amount')
                 ->get(),
