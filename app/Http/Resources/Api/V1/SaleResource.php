@@ -9,6 +9,8 @@ class SaleResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $remainingDue = max(round((float) $this->total - (float) $this->paid_amount, 2), 0);
+
         return [
             'id' => $this->id,
             'invoice_no' => $this->invoice_no,
@@ -33,6 +35,7 @@ class SaleResource extends JsonResource
             'total' => $this->total,
             'total_base' => $this->total_base,
             'paid_amount' => $this->paid_amount,
+            'remaining_due' => $remainingDue,
             'change_amount' => $this->change_amount,
             'payment_status' => $this->payment_status,
             'status' => $this->status,

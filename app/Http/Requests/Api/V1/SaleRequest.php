@@ -17,7 +17,7 @@ class SaleRequest extends FormRequest
     {
         $clientId = $this->user()->client_id;
 
-        return [
+        $rules = [
             'hold' => ['sometimes', 'boolean'],
             'customer_id' => ['nullable', Rule::exists('customers', 'id')->where('client_id', $clientId)],
             'currency' => ['sometimes', 'string', 'size:3'],
@@ -37,26 +37,29 @@ class SaleRequest extends FormRequest
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.discount_type' => ['nullable', 'required_with:items.*.discount_value', Rule::in(['percent', 'fixed'])],
             'items.*.discount_value' => ['nullable', 'numeric', 'min:0'],
-            ...Rules::payments($clientId),
         ];
+
+        // Payments are optional (omitted or empty [] for Hold and Due sales)
+        if ($this->filled('payments')) {
+            $rules = [...$rules, ...Rules::payments($clientId, 'sometimes')];
+        } else {
+            $rules['payments'] = ['sometimes', 'nullable', 'array'];
+        }
+
+        return $rules;
     }
 
     public function messages(): array
     {
         return [
             'hold.boolean' => 'The hold status must be true or false.',
-
             'customer_id.exists' => 'The selected customer is invalid.',
-
             'currency.string' => 'The currency must be a valid text.',
             'currency.size' => 'The currency must be exactly 3 characters.',
-
             'exchange_rate.numeric' => 'The exchange rate must be a number.',
             'exchange_rate.gt' => 'The exchange rate must be greater than 0.',
-
             'coupon_code.string' => 'The coupon code must be a valid text.',
             'coupon_code.max' => 'The coupon code may not exceed 30 characters.',
-
             'discount.array' => 'The discount must be a valid object.',
             'discount.type.required_with' => 'Please select a discount type.',
             'discount.type.in' => 'The discount type must be percent or fixed.',
@@ -64,24 +67,18 @@ class SaleRequest extends FormRequest
             'discount.value.numeric' => 'The discount value must be a number.',
             'discount.value.gt' => 'The discount value must be greater than 0.',
             'discount.value.max' => 'The percentage discount may not exceed 100%.',
-
             'note.string' => 'The note must be a valid text.',
-
             'items.required' => 'Please add at least one sale item.',
             'items.array' => 'The sale items must be an array.',
             'items.min' => 'Please add at least one sale item.',
-
             'items.*.variant_id.required' => 'Please select a product variant for each item.',
             'items.*.variant_id.uuid' => 'The selected product variant ID must be a valid UUID.',
             'items.*.variant_id.distinct' => 'Each product variant must be unique in the sale.',
-
             'items.*.quantity.required' => 'Please enter the quantity for each item.',
             'items.*.quantity.integer' => 'The quantity must be a whole number.',
             'items.*.quantity.min' => 'The quantity must be at least 1.',
-
             'items.*.discount_type.required_with' => 'Please select a discount type for the item.',
             'items.*.discount_type.in' => 'The item discount type must be percent or fixed.',
-
             'items.*.discount_value.numeric' => 'The item discount value must be a number.',
             'items.*.discount_value.min' => 'The item discount value must be at least 0.',
         ];
