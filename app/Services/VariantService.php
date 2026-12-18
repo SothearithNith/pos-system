@@ -41,9 +41,9 @@ class VariantService
 
         if ($image) {
             $data['image_url'] = $this->images->upload($image, 'variants');
+            $data['image_link'] = null;
         }
 
-        // A barcode identifies one item only.
         $barcode = $rows->count() === 1 ? ($data['barcode'] ?? null) : null;
 
         return DB::transaction(fn() => $rows->map(fn($row) => Variant::create([
@@ -54,10 +54,6 @@ class VariantService
         ])));
     }
 
-    /**
-     * Updates the variant. With size_ids, the other ticked sizes are created too.
-     * The edited variant is always first in the result.
-     */
     public function update(Variant $variant, array $data, ?UploadedFile $image = null): Collection
     {
         $sizeIds = $data['size_ids'] ?? [];
@@ -91,9 +87,14 @@ class VariantService
 
         if ($image) {
             $data['image_url'] = $this->images->upload($image, 'variants');
+            $data['image_link'] = null;
         } elseif ($removeImage) {
             $data['image_url'] = null;
+            $data['image_link'] = null;
+        } elseif (! empty($data['image_link'])) {
+            $data['image_url'] = null;
         }
+
 
         $result = DB::transaction(function () use ($variant, $data, $rows) {
             // Values the new sizes copy from the edited variant.
@@ -113,8 +114,7 @@ class VariantService
 
         $oldPaths = collect([$oldImage]);
 
-        // Same product, name and color get the same image.
-        if ($applyToGroup && array_key_exists('image_url', $data)) {
+        if ($applyToGroup && (array_key_exists('image_url', $data) || array_key_exists('image_link', $data))) {
             $group = Variant::where('product_id', $variant->product_id)
                 ->where('id', '!=', $variant->id)
                 ->whereRaw('lower(name_en) = ?', [Str::lower($variant->name_en)])
@@ -123,9 +123,16 @@ class VariantService
 
             $oldPaths = $oldPaths->concat($group->pluck('image_url'));
 
-            Variant::whereIn('id', $group->pluck('id'))->update(['image_url' => $data['image_url']]);
-        }
+            $groupUpdate = [];
+            if (array_key_exists('image_url', $data)) {
+                $groupUpdate['image_url'] = $data['image_url'];
+            }
+            if (array_key_exists('image_link', $data)) {
+                $groupUpdate['image_link'] = $data['image_link'];
+            }
 
+            Variant::whereIn('id', $group->pluck('id'))->update($groupUpdate);
+        }
         if (array_key_exists('image_url', $data)) {
             $oldPaths->filter()->unique()->each(fn($path) => $this->deleteImageIfUnused($path));
         }

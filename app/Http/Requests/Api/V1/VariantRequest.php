@@ -40,6 +40,7 @@ class VariantRequest extends FormRequest
             'price' => [$isCreating ? 'required' : 'sometimes', 'numeric', 'min:0'],
             'cost_price' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'image_link' => ['nullable', 'url', 'max:2048'],
             'remove_image' => ['sometimes', 'boolean'],
             'apply_to_group' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
