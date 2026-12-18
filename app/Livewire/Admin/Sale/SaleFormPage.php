@@ -24,17 +24,20 @@ class SaleFormPage extends Component
 {
     use InteractsWithSales;
 
-    #[Locked] public $saleId = null; // set when editing a held sale
+    #[Locked] public $saleId = null;
 
     public string $step = 'shop'; // shop | pay
 
     /* ---------- catalog ---------- */
     public string $productSearch = '';
     public $categoryId = null;
+    public string $typeFilter = ''; // '', '0', '1', '2'
     public $productId = null;
+    public string $variantSearch = '';
+    public string $variantColorId = ''; // '' = all, 'none' = no color, or color_id
     public int $limit = 24;
 
-    /* ---------- order (same keys as SaleRequest) ---------- */
+    /* ---------- order ---------- */
     public string $customerSearch = '';
     public $customer_id = null;
     public string $currency = 'USD';
@@ -44,7 +47,9 @@ class SaleFormPage extends Component
     public string $note = '';
     public array $items = [];
 
-    /** Inline stock message shown in the cart (works even if the toast is missed) */
+    /** Payment mode on step 2: 'full' | 'partial' | 'due' */
+    public string $payMode = 'full';
+
     public ?string $stockNotice = null;
 
     public function mount($sale = null): void
@@ -70,7 +75,6 @@ class SaleFormPage extends Component
         $this->exchange_rate = (float) $sale->exchange_rate;
         $this->note = (string) $sale->note;
 
-        // update() recalculates the discount from what is sent, so send it back
         if ($sale->discount_source === 'promotion') {
             $this->coupon_code = (string) Discount::query()->whereKey($sale->discount_id)->value('code');
         } elseif ($sale->discount_source === 'manual') {
@@ -95,6 +99,8 @@ class SaleFormPage extends Component
     public function updatedProductSearch(): void
     {
         $this->productId = null;
+        $this->variantSearch = '';
+        $this->variantColorId = '';
         $this->limit = 24;
     }
 
@@ -102,6 +108,17 @@ class SaleFormPage extends Component
     {
         $this->categoryId = $id;
         $this->productId = null;
+        $this->variantSearch = '';
+        $this->variantColorId = '';
+        $this->limit = 24;
+    }
+
+    public function selectType(string $type = ''): void
+    {
+        $this->typeFilter = $type;
+        $this->productId = null;
+        $this->variantSearch = '';
+        $this->variantColorId = '';
         $this->limit = 24;
     }
 
@@ -110,56 +127,65 @@ class SaleFormPage extends Component
         $this->limit += 24;
     }
 
-    /** Step 1: pick a product. A product with one variant goes straight to the cart. */
     public function selectProduct($id): void
     {
-        $variants = $this->sellableQuery()->where('product_id', $id)->limit(2)->get();
+        $variants = $this->variantQuery()->where('product_id', $id)->get();
 
         if ($variants->count() === 1) {
-            $this->addItem($variants->first()->id);
+            $v = $variants->first();
+            if ($this->availableStock($v->id) <= 0) {
+                $this->toast('warning', __(':name is out of stock.', ['name' => $v->product->name_en]));
+
+                return;
+            }
+            $this->addItem($v->id);
 
             return;
         }
 
         $this->productId = $id;
+        $this->variantSearch = '';
+        $this->variantColorId = '';
     }
 
     public function backToProducts(): void
     {
         $this->productId = null;
+        $this->variantSearch = '';
+        $this->variantColorId = '';
     }
 
-    /** Barcode scanner or Enter key: an exact barcode or SKU goes straight to the cart */
     public function scan(): void
     {
         $code = trim($this->productSearch);
-
         if ($code === '') {
             return;
         }
 
         $match = fn($q) => $q->where('barcode', $code)->orWhere('sku', $code);
-        $variant = $this->sellableQuery()->where($match)->first();
+        $variant = $this->variantQuery()->where($match)->first();
 
         if ($variant) {
+            if ($this->availableStock($variant->id) <= 0) {
+                $this->toast('warning', __(':name is out of stock.', ['name' => $variant->product->name_en]));
+
+                return;
+            }
             $this->addItem($variant->id);
             $this->productSearch = '';
-        } elseif ($this->variantQuery()->where($match)->exists()) {
-            $this->toast(__('This item is out of stock.'), 'warning');
         }
     }
 
     /* ------------------------------------------------------------------ */
     /* cart                                                                */
 
-    /** Step 2: pick a variant. Picking it again adds one more (never above the stock). */
     public function addItem($variantId): void
     {
         $this->stockNotice = null;
-        $v = $this->sellableQuery()->find($variantId);
+        $v = $this->variantQuery()->find($variantId);
 
-        if (! $v) {
-            $this->toast(__('This item is out of stock.'), 'warning');
+        if (! $v || $this->availableStock($v->id) <= 0) {
+            $this->toast('warning', __('This item is out of stock.'));
 
             return;
         }
@@ -192,14 +218,12 @@ class SaleFormPage extends Component
         }
 
         $item = $this->items[$index];
-
         $this->items[$index]['quantity'] = $this->capQuantity(
             $item['variant_id'],
             (int) $item['quantity'] + $by
         );
     }
 
-    /** A typed quantity (wire:model on the input) is capped to the stock too. */
     public function updatedItems($value, $key): void
     {
         $this->stockNotice = null;
@@ -222,17 +246,16 @@ class SaleFormPage extends Component
         $this->resetValidation();
     }
 
-    /** Step 1: ask */
     public function askClear(): void
     {
         $this->confirm('sale-form-clear', __('Remove all items?'), __('The order will be emptied.'), [], true);
     }
 
-    /** Step 2: runs only after the user confirms */
     #[On('sale-form-clear')]
     public function clearCart(): void
     {
         $this->reset('items', 'payments', 'coupon_code', 'discount', 'note');
+        $this->payMode = 'full';
         $this->resetValidation();
     }
 
@@ -248,7 +271,7 @@ class SaleFormPage extends Component
     }
 
     /* ------------------------------------------------------------------ */
-    /* save                                                                */
+    /* payment modes (Full / Partial / Pay Later Due)                      */
 
     public function goToPayment(SaleService $service): void
     {
@@ -256,7 +279,6 @@ class SaleFormPage extends Component
         $data = $this->validatedPayload(true);
 
         $quote = $this->attempt(fn() => $service->quote(auth()->user(), $data));
-
         if (! $quote) {
             return;
         }
@@ -268,26 +290,33 @@ class SaleFormPage extends Component
         }
 
         $this->step = 'pay';
-        $this->prefillPayment($quote['total']);
+        $this->setPayMode('full', (float) $quote['total']);
     }
 
-    /** Enter the payment step with one line ready (default method) so Complete works right away. */
-    private function prefillPayment(float $total): void
+    public function setPayMode(string $mode, float $total): void
     {
-        if ($this->payments) {
+        $this->payMode = $mode;
+        $this->resetValidation();
+
+        if ($mode === 'due') {
+            $this->reset('payments');
+
             return;
         }
 
-        $default = $this->defaultMethod();
-
-        if ($default) {
-            $this->pay($default->id, $total);
+        $methodId = $this->payments[0]['payment_method_id'] ?? $this->defaultMethod()?->id;
+        if (! $methodId) {
+            return;
         }
+
+        $amount = $mode === 'partial' ? round($total / 2, 2) : $total;
+        $this->pay($methodId, $amount);
     }
 
     public function backToShop(): void
     {
         $this->step = 'shop';
+        $this->payMode = 'full';
         $this->reset('payments');
         $this->resetValidation();
     }
@@ -309,17 +338,18 @@ class SaleFormPage extends Component
 
         $data = $this->validatedPayload($hold);
 
-        // without a payment the service would silently hold the sale
-        if (! $hold && empty($data['payments'])) {
+        if (! $hold && $this->payMode === 'due') {
+            $data['payments'] = [];
+            $data['hold'] = false;
+        } elseif (! $hold && empty($data['payments'])) {
             $quote = $this->attempt(fn() => $service->quote(auth()->user(), $data));
-
             if (! $quote) {
                 return;
             }
 
             if ($quote['total'] > 0) {
-                $this->addError('payments', __('Choose a payment method first.'));
-                $this->toast(__('Choose a payment method first.'), 'error');
+                $this->addError('payments', __('Enter a payment amount or switch to Pay Later (Due).'));
+                $this->toast('error', __('Enter a payment amount or switch to Pay Later (Due).'));
 
                 return;
             }
@@ -341,9 +371,8 @@ class SaleFormPage extends Component
     }
 
     /* ------------------------------------------------------------------ */
-    /* stock                                                               */
+    /* stock (Standard, Service, Combo aware)                              */
 
-    /** Where this sale sells from: the held sale's location, or the open shift's. */
     #[Computed]
     public function stockLocationId()
     {
@@ -352,23 +381,41 @@ class SaleFormPage extends Component
             : $this->myShift()?->register?->location_id;
     }
 
-    /** The stock of this sale's own location counts. Without a known location, stock anywhere counts. */
-    private function inStock($query)
-    {
-        $locationId = $this->stockLocationId;
-
-        return $query->whereHas('stocks', fn($s) => $s
-            ->where('quantity', '>', 0)
-            ->when($locationId, fn($q, $id) => $q->where('location_id', $id)));
-    }
-
-    /** Units of this variant available at this sale's location. */
     private function availableStock($variantId): int
     {
-        $variant = Variant::query()->find($variantId);
-
-        if (! $variant) {
+        $variant = Variant::with('product.comboItems.variant.product')->find($variantId);
+        if (! $variant || !$variant->product) {
             return 0;
+        }
+
+        $type = (int) ($variant->product->type ?? 0);
+
+        if ($type === 1) {
+            return 999999;
+        }
+
+        if ($type === 2) {
+            $comboItems = $variant->product->comboItems;
+            if ($comboItems->isEmpty()) {
+                return 0;
+            }
+
+            $minSets = 999999;
+            foreach ($comboItems as $ci) {
+                $compType = (int) ($ci->variant?->product?->type ?? 0);
+                if ($compType === 1) {
+                    continue;
+                }
+
+                $compStock = (int)$ci->variant->stocks()
+                    ->when($this->stockLocationId, fn($q, $id) => $q->where('location_id', $id))
+                    ->sum('quantity');
+
+                $sets = intdiv($compStock, max(1, (int) $ci->quantity));
+                $minSets = min($minSets, $sets);
+            }
+
+            return $minSets;
         }
 
         return (int) $variant->stocks()
@@ -376,26 +423,16 @@ class SaleFormPage extends Component
             ->sum('quantity');
     }
 
-    /** variant id => units at this location, for the cart rows (one query) */
     private function stockMap(): array
     {
-        $location = $this->stockLocationId;
-        $ids = array_column($this->items, 'variant_id');
-
-        if (! $ids) {
-            return [];
+        $map = [];
+        foreach ($this->items as $item) {
+            $map[$item['variant_id']] = $this->availableStock($item['variant_id']);
         }
 
-        return Variant::query()
-            ->whereIn('id', $ids)
-            ->withSum(['stocks as available' => fn($s) => $s
-                ->when($location, fn($q, $id) => $q->where('location_id', $id))], 'quantity')
-            ->get()
-            ->mapWithKeys(fn($v) => [$v->id => (int) $v->available])
-            ->all();
+        return $map;
     }
 
-    /** Cap a quantity to the stock at this location. Shows "Stock has only N." when it is too high. */
     private function capQuantity($variantId, int $qty): int
     {
         $qty = max(1, $qty);
@@ -407,7 +444,7 @@ class SaleFormPage extends Component
                 : __('This item is out of stock.');
 
             $this->stockNotice = $message;
-            $this->toast($message, 'warning');
+            $this->toast('warning', $message);
 
             return max(1, $max);
         }
@@ -426,23 +463,18 @@ class SaleFormPage extends Component
             ->whereHas('product', fn($q) => $q->where('client_id', $this->scopedClientId)->where('is_active', true));
     }
 
-    /** Only for picking products. quote() keeps using variantQuery(). */
-    private function sellableQuery()
-    {
-        return $this->inStock($this->variantQuery());
-    }
-
     private function productQuery()
     {
         return Product::query()
             ->where('client_id', $this->scopedClientId)
             ->where('is_active', true)
-            ->whereHas('variants', fn($q) => $this->inStock($q->where('is_active', true)));
+            ->whereHas('variants', fn($q) => $q->where('is_active', true));
     }
 
     private function customerQuery()
     {
-        return Customer::query()->with('group:id,name_en,discount_type,discount_value,is_active')
+        return Customer::query()
+            ->with('group:id,name_en,discount_type,discount_value,is_active')
             ->where('client_id', $this->scopedClientId);
     }
 
@@ -465,12 +497,11 @@ class SaleFormPage extends Component
         ];
     }
 
-    /** Validate with the same rules and messages as the API */
     private function validatedPayload(bool $hold): array
     {
         $payload = $this->payload($hold);
 
-        if (! $hold && $this->payments) {
+        if (! $hold && $this->payMode !== 'due' && $this->payments) {
             $payload['payments'] = $this->cleanPayments();
         }
 
@@ -481,7 +512,6 @@ class SaleFormPage extends Component
         return Validator::make($payload, $request->rules(), $request->messages())->validate();
     }
 
-    /** Live totals for the cart. Returns [quote, error message]. */
     private function quote(SaleService $service): array
     {
         if (! $this->items) {
@@ -492,13 +522,13 @@ class SaleFormPage extends Component
         $owned = $this->variantQuery()->whereIn('id', array_column($data['items'], 'variant_id'))->pluck('id')->all();
 
         $data['items'] = array_values(array_map(
-            fn($i) => [...$i, 'quantity' => max(1, (int) $i['quantity']), 'discount_value' => (float) $i['discount_value']],
+            fn($i) => [...$i, 'quantity' => max(1, (int) $i['quantity']), 'discount_value' => (float)$i['discount_value']],
             array_filter($data['items'], fn($i) => in_array($i['variant_id'], $owned)),
         ));
         $data['customer_id'] = $this->customer_id ? $this->customerQuery()->find($this->customer_id)?->getKey() : null;
 
         if ($data['discount']) {
-            $data['discount']['value'] = (float) $data['discount']['value'];
+            $data['discount']['value'] = (float)$data['discount']['value'];
         }
 
         try {
@@ -512,7 +542,7 @@ class SaleFormPage extends Component
 
     private function catalog(): array
     {
-        $active = fn($q) => $this->inStock($q->where('is_active', true));
+        $active = fn($q) => $q->where('is_active', true);
 
         if ($this->productId) {
             $product = $this->productQuery()
@@ -527,6 +557,7 @@ class SaleFormPage extends Component
         $products = $this->productQuery()
             ->with(['variants' => $active])
             ->when($this->categoryId, fn($q) => $q->where('category_id', $this->categoryId))
+            ->when($this->typeFilter !== '', fn($q) => $q->where('type', (int)$this->typeFilter))
             ->when(trim($this->productSearch) !== '', fn($q) => $q->where(fn($w) => $w
                 ->where('name_en', 'ilike', $term)
                 ->orWhere('name_kh', 'ilike', $term)
@@ -555,29 +586,78 @@ class SaleFormPage extends Component
         $images = $this->variantImages(array_column($this->items, 'variant_id'));
 
         foreach ($catalog['products'] as $p) {
-            $p->image = $this->imageUrl($p->image_url ?: $p->variants->firstWhere('image_url', '!=', null)?->image_url);
+            $firstVar = $p->variants->first(fn($v) => $v->image_url || $v->image_link);
+            $p->image = $this->resolveImage($p->image_url, $p->image_link)
+                ?: ($firstVar ? $this->resolveImage($firstVar->image_url, $firstVar->image_link) : null);
+
+            $type = (int) ($p->type ?? 0);
+            $p->available_stock = $type === 1
+                ? null
+                : ($type === 2
+                    ? ($p->variants->first() ? $this->availableStock($p->variants->first()->id) : 0)
+                    : $p->variants->sum(fn($v) => $this->availableStock($v->id)));
         }
 
+        $variantColors = collect();
+        $variantGroups = collect();
+
         if ($product = $catalog['product']) {
-            $product->image = $this->imageUrl($product->image_url);
+            $product->image = $this->resolveImage($product->image_url, $product->image_link);
 
             foreach ($product->variants as $v) {
-                $v->image = $this->imageUrl($v->image_url ?: $product->image_url);
+                $v->image = $this->resolveImage($v->image_url, $v->image_link) ?: $product->image;
+                $v->available_stock = (int) ($product->type ?? 0) === 1
+                    ? null
+                    : $this->availableStock($v->id);
             }
+
+            $variantColors = $product->variants
+                ->pluck('color')
+                ->filter()
+                ->unique('id')
+                ->sortBy('name_en')
+                ->values();
+
+            $vTerm = mb_strtolower(trim($this->variantSearch));
+            $filtered = $product->variants->filter(function ($v) use ($vTerm) {
+                if ($this->variantColorId === 'none' && $v->color_id !== null) {
+                    return false;
+                }
+                if ($this->variantColorId !== '' && $this->variantColorId !== 'none' && (string) $v->color_id !== $this->variantColorId) {
+                    return false;
+                }
+                if ($vTerm === '') {
+                    return true;
+                }
+
+                $haystack = mb_strtolower(implode(' ', array_filter([
+                    $v->sku,
+                    $v->barcode,
+                    $v->name_en,
+                    $v->name_kh,
+                    $v->size?->name_en,
+                    $v->color?->name_en,
+                ])));
+
+                return str_contains($haystack, $vTerm);
+            });
+
+            $variantGroups = $filtered
+                ->sortBy(fn($v) => ($v->color?->name_en ?? 'zzz') . '|' . ($v->size?->name_en ?? $v->name_en))
+                ->groupBy(fn($v) => $v->color_id ? (string) $v->color_id : 'none');
         }
 
         $summary = $this->paymentSummary($quote['total'] ?? 0, strtoupper($this->currency ?: 'USD'), (float) $this->exchange_rate);
         $methods = $this->paymentMethods();
         $myShift = $this->myShift();
 
-        // why the main button is (not) clickable, so the screen can say it
         $blocker = match (true) {
             ! $myShift => __('Open a cash shift before selling.'),
             ! $this->items => __('Add a product to start.'),
             ! $quote => $quoteError ?: __('The order could not be calculated.'),
-            $this->step === 'pay' && $methods->isEmpty() => __('No payment method is set up for this client.'),
-            $this->step === 'pay' && ! $this->payments => __('Choose a payment method.'),
-            $this->step === 'pay' && $summary['paid'] <= 0 => __('Enter the amount received.'),
+            $this->step === 'pay' && $this->payMode !== 'due' && $methods->isEmpty() => __('No payment method is set up for this client.'),
+            $this->step === 'pay' && $this->payMode !== 'due' && ! $this->payments => __('Choose a payment method.'),
+            $this->step === 'pay' && $this->payMode !== 'due' && $summary['paid'] <= 0 => __('Enter the amount received (e.g. $10 for partial pay).'),
             default => null,
         };
 
@@ -588,6 +668,8 @@ class SaleFormPage extends Component
             'canSubmit' => $blocker === null,
             'customerDiscount' => $this->customer_id && $quote ? ($quote['customer_discount'] ?? null) : null,
             'catalog' => $catalog,
+            'variantColors' => $variantColors,
+            'variantGroups' => $variantGroups,
             'images' => $images,
             'stock' => $this->stockMap(),
             'quote' => $quote,

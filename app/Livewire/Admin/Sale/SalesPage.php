@@ -65,7 +65,20 @@ class SalesPage extends Component
         $this->today();
     }
 
-    /** Step 2: runs only after the user confirms */
+    public function confirmDelete($id): void
+    {
+        $this->guardOperator();
+        $sale = $this->findSale($id);
+
+        if ($sale->status !== 'hold') {
+            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
+
+            return;
+        }
+
+        $this->confirm('sales-delete', __('Delete this held sale?'), $sale->invoice_no, ['id' => $sale->getKey()], true);
+    }
+
     #[On('sales-delete')]
     public function delete($id): void
     {
@@ -85,7 +98,7 @@ class SalesPage extends Component
     #[Computed]
     public function clients()
     {
-        return $this->scopedClientId ? collect() : Client::query()->orderBy('name_en')->get();
+        return $this->scopedClientId ? collect() : Client::query()->orderBy('name_en')->get(['id', 'name_en', 'name_kh']);
     }
 
     #[Computed]
@@ -93,15 +106,14 @@ class SalesPage extends Component
     {
         $client = $this->scopedClientId ?: $this->clientFilter;
 
-        return $client ? User::query()->where('client_id', $client)->orderBy('name_en')->get() : collect();
+        return $client ? User::query()->where('client_id', $client)->orderBy('name_en')->get(['id', 'name_en']) : collect();
     }
 
     public function render()
     {
         $client = $this->scopedClientId ?: $this->clientFilter;
-        $term = "%{$this->search}%";
+        $term = '\%' . trim($this->search) . '%';
 
-        // everything except status, so the tiles keep their counts
         $base = $this->saleQuery()
             ->when(! $this->scopedClientId && $this->clientFilter, fn($q) => $q->where('client_id', $this->clientFilter))
             ->when($this->cashierFilter, fn($q) => $q->where('created_by', $this->cashierFilter))
@@ -110,19 +122,26 @@ class SalesPage extends Component
             ->when($this->cash_shift_id, fn($q) => $q->where('cash_shift_id', $this->cash_shift_id))
             ->when($this->from, fn($q) => $q->whereDate('sold_at', '>=', $this->from))
             ->when($this->to, fn($q) => $q->whereDate('sold_at', '<=', $this->to))
-            ->when($this->search !== '', fn($q) => $q->where(fn($w) => $w
-                ->where('invoice_no', 'like', $term)
+            ->when(trim($this->search) !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('invoice_no', 'ilike', $term)
                 ->orWhereIn('customer_id', Customer::query()
                     ->when($client, fn($c) => $c->where('client_id', $client))
-                    ->where(fn($c) => $c->where('name_en', 'like', $term)->orWhere('phone', 'like', $term))
+                    ->where(fn($c) => $c->where('name_en', 'ilike', $term)->orWhere('phone', 'ilike', $term))
                     ->select('id'))));
+
+        $completedBase = (clone $base)->where('status', 'completed');
 
         $stats = [
             'total' => (clone $base)->count(),
-            'completed' => (clone $base)->where('status', 'completed')->count(),
+            'completed' => (clone $completedBase)->count(),
             'hold' => (clone $base)->where('status', 'hold')->count(),
             'void' => (clone $base)->where('status', 'void')->count(),
-            'revenue' => (float) (clone $base)->where('status', 'completed')->sum('total_base'),
+            'revenue' => (float) (clone $completedBase)->sum('total_base'),
+            'due_count' => (clone $completedBase)->whereIn('payment_status', ['unpaid', 'partial'])->count(),
+            'due_total' => (float) (clone $completedBase)
+                ->whereIn('payment_status', ['unpaid', 'partial'])
+                ->selectRaw('COALESCE(SUM(GREATEST(total - paid_amount, 0)), 0) as due')
+                ->value('due'),
         ];
 
         $sales = $base
@@ -138,18 +157,5 @@ class SalesPage extends Component
             'cashierNames' => User::query()->whereIn('id', $sales->getCollection()->pluck('created_by')->filter()->unique())->pluck('name_en', 'id'),
             'myShift' => $this->scopedClientId ? $this->myShift() : null,
         ]);
-    }
-    public function confirmDelete($id): void
-    {
-        $this->guardOperator();
-        $sale = $this->findSale($id);
-
-        if ($sale->status !== 'hold') {
-            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
-
-            return;
-        }
-
-        $this->confirm('sales-delete', __('Delete this held sale?'), $sale->invoice_no, ['id' => $sale->getKey()], true);
     }
 }

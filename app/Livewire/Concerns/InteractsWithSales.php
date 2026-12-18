@@ -8,12 +8,14 @@ use App\Models\PaymentMethod;
 use App\Models\Sale;
 use App\Models\Variant;
 use App\Services\ImageUploadService;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 
 /** Shared by the list, sell and detail pages */
 trait InteractsWithSales
 {
     use WithAlerts;
+
     public string $symbol = '$';
 
     public array $payments = [];
@@ -22,7 +24,7 @@ trait InteractsWithSales
     #[Computed]
     public function scopedClientId()
     {
-        return auth()->user()->client_id;
+        return auth()->user()?->client_id;
     }
 
     protected function guardOperator(): void
@@ -42,21 +44,24 @@ trait InteractsWithSales
 
     protected function myShift(): ?CashShift
     {
-        return CashShift::withoutGlobalScopes()->with('register')
-            ->where('cashier_id', auth()->id())->where('status', 'open')->first();
+        return CashShift::withoutGlobalScopes()
+            ->with('register')
+            ->where('cashier_id', auth()->id())
+            ->where('status', 'open')
+            ->first();
     }
 
     protected function paymentMethods()
     {
-        // same list as Settings > Payment methods: the client's own methods plus the shared ones (no owner),
-        // active only, default first
         $client = $this->scopedClientId;
 
         return $client
             ? PaymentMethod::withoutGlobalScopes()
             ->where('is_active', true)
             ->where(fn($q) => $q->where('client_id', $client)->orWhereNull('client_id'))
-            ->orderByDesc('is_default')->orderBy('sort_order')->orderBy('id')
+            ->orderByDesc('is_default')
+            ->orderBy('sort_order')
+            ->orderBy('id')
             ->get()
             : collect();
     }
@@ -66,7 +71,9 @@ trait InteractsWithSales
     {
         $methods = $this->paymentMethods();
 
-        return $methods->firstWhere('is_default', true) ?? $methods->firstWhere('is_cash', true) ?? $methods->first();
+        return $methods->firstWhere('is_default', true)
+            ?? $methods->firstWhere('is_cash', true)
+            ?? $methods->first();
     }
 
     /* ---------- images ---------- */
@@ -76,19 +83,55 @@ trait InteractsWithSales
         return $path ? app(ImageUploadService::class)->url($path) : null;
     }
 
-    /** variant id => image url (falls back to the product image) */
-    protected function variantImages($ids): array
+    protected function resolveImage(?string $filePath, ?string $externalLink = null): ?string
     {
-        return Variant::query()->with('product')->whereIn('id', collect($ids)->filter()->unique()->values())->get()
-            ->mapWithKeys(fn($v) => [$v->id => $this->imageUrl($v->image_url ?: $v->product?->image_url)])
+        if ($filePath) {
+            return Str::startsWith($filePath, ['http://', 'https://'])
+                ? $filePath
+                : $this->imageUrl($filePath);
+        }
+
+        return $externalLink ?: null;
+    }
+
+    protected function variantImages($variantIds): array
+    {
+        $ids = collect($variantIds)->filter()->unique()->values()->all();
+
+        if (! $ids) {
+            return [];
+        }
+
+        return Variant::query()
+            ->with('product:id,image_url,image_link')
+            ->whereIn('id', $ids)
+            ->get(['id', 'product_id', 'image_url', 'image_link'])
+            ->mapWithKeys(function ($v) {
+                $url = $this->resolveImage($v->image_url, $v->image_link)
+                    ?: $this->resolveImage($v->product?->image_url, $v->product?->image_link);
+
+                return [$v->id => $url];
+            })
+            ->filter()
             ->all();
     }
 
     /* ---------- messages ---------- */
 
-    /** Always: toast($message, $type). Types: success | error | warning | info */
-    protected function toast(string $message, string $type = 'success'): void
+    /**
+     * Supports both toast('success', 'Saved') and toast('Saved', 'success').
+     * Types: success | error | warning | info
+     */
+    protected function toast(string $first, string $second = 'success'): void
     {
+        $types = ['success', 'error', 'warning', 'info'];
+
+        if (in_array($first, $types, true) && ! in_array($second, $types, true)) {
+            [$type, $message] = [$first, $second];
+        } else {
+            [$message, $type] = [$first, in_array($second, $types, true) ? $second : 'success'];
+        }
+
         $this->dispatch('notify', type: $type, message: $message);
     }
 
@@ -103,11 +146,24 @@ trait InteractsWithSales
         try {
             return $action();
         } catch (StockException $e) {
-            $this->toast($e->getMessage(), 'error');
+            $this->toast('error', $e->getMessage());
+
+            return null;
+        } catch (\Throwable $e) {
+            report($e);
+
+            $this->toast(
+                'error',
+                app()->isLocal()
+                    ? __('System error: :msg', ['msg' => $e->getMessage()])
+                    : __('Something went wrong. Please try again.')
+            );
 
             return null;
         }
     }
+
+    /* ---------- payments ---------- */
 
     public function pay($methodId, $amount = 0): void
     {
@@ -161,6 +217,15 @@ trait InteractsWithSales
             return round((float) $p['amount'] * $payRate / $rate, 2);
         }), 2);
 
-        return ['due' => $due, 'currency' => $currency, 'paid' => $paid, 'balance' => round($due - $paid, 2)];
+        $balance = round($due - $paid, 2);
+
+        return [
+            'due' => $due,
+            'currency' => $currency,
+            'paid' => $paid,
+            'balance' => $balance,
+            'remaining' => max($balance, 0),
+            'change' => max(round($paid - $due, 2), 0),
+        ];
     }
 }

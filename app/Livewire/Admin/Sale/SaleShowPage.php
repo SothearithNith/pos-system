@@ -17,7 +17,7 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class SaleShowPage extends Component
 {
-    use InteractsWithSales; // includes WithAlerts: toast(), alert(), confirm()
+    use InteractsWithSales;
 
     #[Locked] public $saleId;
 
@@ -28,12 +28,14 @@ class SaleShowPage extends Component
         $sale = $this->findSale($sale);
         $this->saleId = $sale->getKey();
 
-        // a held sale opens with one payment line ready (default method) so Complete sale is clickable
-        if ($this->scopedClientId && $sale->status === 'hold' && (float) $sale->total > 0) {
-            $default = $this->defaultMethod();
+        $due = max(round((float) $sale->total - (float) $sale->paid_amount, 2), 0);
+        $canTakePayment = $sale->status === 'hold'
+            || ($sale->status === 'completed' && in_array($sale->payment_status, ['unpaid', 'partial'], true));
 
+        if ($this->scopedClientId && $canTakePayment && $due > 0) {
+            $default = $this->defaultMethod();
             if ($default) {
-                $this->pay($default->id, (float) $sale->total);
+                $this->pay($default->id, $due);
             }
         }
     }
@@ -45,29 +47,23 @@ class SaleShowPage extends Component
 
         $data = Validator::make(
             ['payments' => $this->cleanPayments()],
-            Rules::payments($this->scopedClientId, (float) $sale->total > 0 ? 'required' : 'sometimes'),
+            Rules::payments($this->scopedClientId, 'required'),
         )->validate();
 
         if ($this->attempt(fn() => $service->checkout($sale, auth()->user(), $data['payments'] ?? []))) {
             $this->reset('payments');
-            $this->toast('success', __('Sale :no completed.', ['no' => $sale->invoice_no]));
+            $this->toast('success', __('Payment recorded for :no.', ['no' => $sale->invoice_no]));
         }
     }
 
-    /* ---------------------------------------------------------------
-     | Void: ask first, then do it
-     * ------------------------------------------------------------- */
-
-    /** Step 1: check the reason, then ask */
     public function askVoid(): void
     {
         $this->guardOperator();
         $this->validate(['reason' => ['required', 'string', 'max:255']]);
 
-        $this->confirm('sale-show-void', __('Void this sale?'), __('Stock will be returned.'));
+        $this->confirm('sale-show-void', __('Void this sale?'), __('Stock will be returned.'), [], true);
     }
 
-    /** Step 2: runs only after the user confirms */
     #[On('sale-show-void')]
     public function voidSale(SaleService $service): void
     {
@@ -82,11 +78,6 @@ class SaleShowPage extends Component
         }
     }
 
-    /* ---------------------------------------------------------------
-     | Delete a held sale: ask first, then do it
-     * ------------------------------------------------------------- */
-
-    /** Step 1: ask */
     public function askDelete(): void
     {
         $this->guardOperator();
@@ -101,7 +92,6 @@ class SaleShowPage extends Component
         $this->confirm('sale-show-delete', __('Delete this held sale?'), $sale->invoice_no, [], true);
     }
 
-    /** Step 2: runs only after the user confirms */
     #[On('sale-show-delete')]
     public function delete(): void
     {
@@ -109,7 +99,7 @@ class SaleShowPage extends Component
         $sale = $this->findSale($this->saleId);
 
         if ($sale->status !== 'hold') {
-            $this->toast('error', __('Only held sales can be deleted. Void completed sales instead.'));
+            $this->toast('error', __('Only held sales can be deleted.'));
 
             return;
         }
@@ -122,13 +112,15 @@ class SaleShowPage extends Component
     public function render()
     {
         $sale = $this->saleQuery()->with(['customer', 'items', 'payments.paymentMethod'])->findOrFail($this->saleId);
+        $remainingDue = max(round((float) $sale->total - (float) $sale->paid_amount, 2), 0);
 
         return view('livewire.admin.sale.sale-show-page', [
             'sale' => $sale,
+            'remainingDue' => $remainingDue,
             'images' => $this->variantImages($sale->items->pluck('variant_id')),
             'movements' => $sale->stockMovements(),
             'cashier' => User::query()->whereKey($sale->created_by)->value('name_en'),
-            'summary' => $this->paymentSummary((float) $sale->total, $sale->currency, (float) $sale->exchange_rate),
+            'summary' => $this->paymentSummary($remainingDue, $sale->currency, (float) $sale->exchange_rate),
             'methods' => $this->paymentMethods(),
         ]);
     }
