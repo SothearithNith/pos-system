@@ -557,26 +557,35 @@
 
             <div class="min-h-0 flex-1 overflow-y-auto">
                 {{-- Customer & Group Discount --}}
-                <div class="p-3">
+                <div class="space-y-2 p-3">
                     @if ($selectedCustomer)
                         <div
                             class="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200/70 dark:bg-white/[0.04] dark:ring-white/10">
                             <div class="flex items-center gap-3 text-sm">
                                 <span
-                                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
+                                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full {{ $selectedCustomer->is_default ? 'bg-amber-500' : 'bg-indigo-600' }} text-xs font-bold text-white">
                                     {{ mb_strtoupper(mb_substr($selectedCustomer->name_en ?: '?', 0, 1)) }}
                                 </span>
                                 <span class="min-w-0 flex-1">
-                                    <span
-                                        class="block truncate font-semibold text-slate-900 dark:text-white">{{ $selectedCustomer->name_en }}</span>
+                                    <span class="flex items-center gap-1.5">
+                                        <span
+                                            class="truncate font-semibold text-slate-900 dark:text-white">{{ $selectedCustomer->name_en }}</span>
+                                        @if ($selectedCustomer->is_default)
+                                            <span
+                                                class="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                                                {{ __('Default') }}
+                                            </span>
+                                        @endif
+                                    </span>
                                     <span class="block truncate text-xs text-slate-500 dark:text-slate-400">
-                                        {{ collect([$selectedCustomer->group?->name_en, $selectedCustomer->phone])->filter()->join(' · ') }}
+                                        {{ collect([$selectedCustomer->group?->name_en, $selectedCustomer->phone])->filter()->join(' · ') ?:__('Walk-in') }}
                                     </span>
                                 </span>
                                 @if ($step === 'shop')
                                     <button type="button" wire:click="clearCustomer"
-                                        class="rounded-lg p-1.5 text-slate-400 hover:bg-white hover:text-rose-500 dark:hover:bg-white/10">
-                                        <i class="bi bi-x-lg"></i>
+                                        title="{{ __('Change customer') }}"
+                                        class="rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 transition hover:bg-white dark:text-indigo-400 dark:hover:bg-white/10">
+                                        {{ __('Change') }}
                                     </button>
                                 @endif
                             </div>
@@ -594,16 +603,20 @@
                                 </p>
                             @endif
                         </div>
-                    @elseif ($step === 'shop')
+                    @endif
+
+                    @if ($step === 'shop' && (!$selectedCustomer || $selectedCustomer->is_default))
                         <div class="relative">
                             <i
-                                class="bi bi-person-plus pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                            <input type="search" wire:model.live.debounce.300ms="customerSearch"
-                                placeholder="{{ __('Customer (name, phone, code)…') }}"
+                                class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                            <input type="search" wire:model.live.debounce.250ms="customerSearch"
+                                placeholder="{{ __('Search customer by name or phone…') }}"
                                 class="{{ $input }} pl-10">
                         </div>
+
                         @if ($customerResults->isNotEmpty())
-                            <div class="mt-1.5 overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-white/10">
+                            <div
+                                class="max-h-48 divide-y divide-slate-100 overflow-y-auto rounded-xl bg-white ring-1 ring-slate-200 dark:divide-white/5 dark:bg-slate-900 dark:ring-white/10">
                                 @foreach ($customerResults as $c)
                                     @php
                                         $g = $c->group;
@@ -621,23 +634,44 @@
                                         wire:click="selectCustomer('{{ $c->id }}')"
                                         class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition hover:bg-indigo-50 dark:hover:bg-white/10">
                                         <span class="min-w-0 flex-1">
-                                            <span
-                                                class="block truncate font-medium text-slate-800 dark:text-slate-100">{{ $c->name_en }}</span>
-                                            <span
-                                                class="block truncate text-xs text-slate-400">{{ collect([$g?->name_en, $c->phone])->filter()->join(' · ') }}</span>
+                                            <span class="flex items-center gap-1.5">
+                                                <span
+                                                    class="truncate font-medium text-slate-800 dark:text-slate-100">{{ $c->name_en }}</span>
+                                                @if ($c->is_default)
+                                                    <span
+                                                        class="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">{{ __('Default') }}</span>
+                                                @endif
+                                            </span>
+                                            <span class="block truncate text-xs text-slate-400">
+                                                {{ collect([$c->phone, $g?->name_en])->filter()->join(' · ') }}
+                                            </span>
                                         </span>
                                         @if ($cd)
                                             <span
-                                                class="shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">−{{ $off($cd[0], $cd[1]) }}</span>
+                                                class="shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                                                −{{ $off($cd[0], $cd[1]) }}
+                                            </span>
                                         @endif
                                     </button>
                                 @endforeach
                             </div>
+                        @elseif (trim($customerSearch) !== '')
+                            <p class="px-1 text-center text-xs text-slate-400">{{ __('No active customer found.') }}
+                            </p>
                         @endif
-                    @else
+
+                        @if (!$selectedCustomer && $defaultCustomer)
+                            <button type="button" wire:click="selectDefaultCustomer"
+                                class="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-50 py-1.5 text-xs font-semibold text-amber-700 transition hover:bg-amber-100 dark:bg-amber-500/15 dark:text-amber-300">
+                                <i class="bi bi-star-fill text-[10px]"></i> {{ __('Use default:') }}
+                                {{ $defaultCustomer->name_en }}
+                            </button>
+                        @endif
+                    @elseif (!$selectedCustomer)
                         <p class="px-1 text-xs text-slate-400">{{ __('Walk-in customer') }}</p>
                     @endif
                 </div>
+
 
                 {{-- Cart Items --}}
                 <div

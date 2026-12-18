@@ -51,12 +51,20 @@ class SaleFormPage extends Component
     public string $payMode = 'full';
 
     public ?string $stockNotice = null;
-
+    public function selectDefaultCustomer(): void
+    {
+        $this->customer_id = $this->customerQuery()
+            ->where('is_default', true)
+            ->value('id');
+        $this->customerSearch = '';
+    }
     public function mount($sale = null): void
     {
         $this->guardOperator();
 
         if (! $sale) {
+            $this->selectDefaultCustomer();
+
             return;
         }
 
@@ -256,8 +264,10 @@ class SaleFormPage extends Component
     {
         $this->reset('items', 'payments', 'coupon_code', 'discount', 'note');
         $this->payMode = 'full';
+        $this->selectDefaultCustomer();
         $this->resetValidation();
     }
+
 
     public function selectCustomer($id): void
     {
@@ -475,8 +485,10 @@ class SaleFormPage extends Component
     {
         return Customer::query()
             ->with('group:id,name_en,discount_type,discount_value,is_active')
-            ->where('client_id', $this->scopedClientId);
+            ->where('client_id', $this->scopedClientId)
+            ->where('is_active', true);
     }
+
 
     private function payload(bool $hold): array
     {
@@ -661,7 +673,8 @@ class SaleFormPage extends Component
             default => null,
         };
 
-        $customerLike = "%{$this->customerSearch}%";
+        $customerTerm = trim($this->customerSearch);
+        $customerLike = "%{$customerTerm}%";
 
         return view('livewire.admin.sale.sale-form-page', [
             'blocker' => $blocker,
@@ -677,14 +690,24 @@ class SaleFormPage extends Component
             'summary' => $summary,
             'methods' => $methods,
             'myShift' => $myShift,
-            'selectedCustomer' => $this->customer_id ? $this->customerQuery()->find($this->customer_id) : null,
-            'customerResults' => mb_strlen($this->customerSearch) >= 2
+            'defaultCustomer' => $this->customerQuery()->where('is_default', true)->first(['id', 'name_en', 'name_kh', 'phone']),
+            'selectedCustomer' => $this->customer_id
+                ? Customer::query()
+                ->with('group:id,name_en,discount_type,discount_value,is_active')
+                ->where('client_id', $this->scopedClientId)
+                ->find($this->customer_id)
+                : null,
+            'customerResults' => $customerTerm !== ''
                 ? $this->customerQuery()
                 ->where(fn($q) => $q
                     ->where('name_en', 'ilike', $customerLike)
+                    ->orWhere('name_kh', 'ilike', $customerLike)
                     ->orWhere('phone', 'ilike', $customerLike)
                     ->orWhere('code', 'ilike', $customerLike))
-                ->limit(6)->get()
+                ->orderByDesc('is_default')
+                ->orderBy('name_en')
+                ->limit(8)
+                ->get()
                 : collect(),
         ]);
     }
