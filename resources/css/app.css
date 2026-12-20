@@ -1,10 +1,295 @@
-@import 'tailwindcss';
+@import "tailwindcss";
+@import "sweetalert2/dist/sweetalert2.css" layer(components);
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans:
+        "Instrument Sans", ui-sans-serif, system-ui, sans-serif,
+        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+        "Noto Color Emoji";
 }
+
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* =====================================================================
+   Alerts (SweetAlert2): toast, dialog and confirm. Light + dark.
+   Written as plain CSS so it always wins over SweetAlert's own styles.
+   ===================================================================== */
+
+/* ---- theme tokens ---- */
+.swal2-popup.app-toast,
+.swal2-popup.app-modal {
+    --accent: #6366f1;
+    --surface: #ffffff;
+    --surface-2: #f1f5f9;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: rgba(15, 23, 42, 0.08);
+    --shadow:
+        0 18px 40px -12px rgba(15, 23, 42, 0.28),
+        0 4px 14px -6px rgba(15, 23, 42, 0.12);
+    font-family: inherit;
+}
+
+html.dark .swal2-popup.app-toast,
+html.dark .swal2-popup.app-modal {
+    --surface: #111827;
+    --surface-2: #1e293b;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: rgba(255, 255, 255, 0.1);
+    --shadow:
+        0 18px 40px -10px rgba(0, 0, 0, 0.75),
+        0 4px 14px -6px rgba(0, 0, 0, 0.6);
+}
+
+/* ---- type colors ---- */
+.swal2-popup.app-success {
+    --accent: #10b981;
+}
+.swal2-popup.app-error {
+    --accent: #f43f5e;
+}
+.swal2-popup.app-warning {
+    --accent: #f59e0b;
+}
+.swal2-popup.app-info {
+    --accent: #0ea5e9;
+}
+.swal2-popup.app-question {
+    --accent: #6366f1;
+}
+
+/* ---- backdrop: dialogs only ---- */
+.swal2-container:has(.app-modal).swal2-backdrop-show {
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+}
+html.dark .swal2-container:has(.app-modal).swal2-backdrop-show {
+    background: rgba(2, 6, 23, 0.7);
+}
+
+/* ---- toasts never get a backdrop, blur or shade ---- */
+.swal2-container:has(.app-toast),
+.swal2-container:has(.app-toast).swal2-backdrop-show {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* =====================================================================
+   TOAST
+   ===================================================================== */
+.swal2-popup.app-toast {
+    position: relative;
+    overflow: hidden;
+    min-width: 18rem;
+    max-width: min(26rem, calc(100vw - 2rem));
+    padding: 0.8rem 1rem 0.8rem 1.15rem;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 1rem;
+    box-shadow: var(--shadow);
+}
+
+/* colored accent bar on the left */
+.swal2-popup.app-toast::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+    background: var(--accent);
+}
+
+.swal2-popup.app-toast .swal2-icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    min-width: 2.4rem;
+    margin: 0 0.75rem 0 0;
+    border: 0;
+    border-radius: 0.8rem;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+    align-items: center;
+    justify-content: center;
+}
+
+.swal2-popup.app-toast .swal2-icon .swal2-icon-content {
+    font-size: 1.2rem;
+    line-height: 1;
+    color: var(--accent);
+}
+
+.swal2-popup.app-toast .swal2-title {
+    margin: 0;
+    padding: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.45;
+    text-align: left;
+    color: var(--text);
+}
+
+html[lang="km"] .swal2-popup.app-toast .swal2-title {
+    line-height: 1.8;
+}
+
+.swal2-popup.app-toast .swal2-timer-progress-bar-wrapper {
+    height: 3px;
+    padding: 0;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.swal2-popup.app-toast .swal2-timer-progress-bar {
+    height: 3px;
+    background: var(--accent);
+}
+
+/* slide in / out (replaces the default tilt) */
+@keyframes app-toast-in {
+    from {
+        opacity: 0;
+        transform: translateX(28px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+@keyframes app-toast-out {
+    from {
+        opacity: 1;
+        transform: none;
+    }
+    to {
+        opacity: 0;
+        transform: translateX(28px) scale(0.96);
+    }
+}
+.swal2-popup.app-toast.app-toast-in {
+    animation: app-toast-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.swal2-popup.app-toast.app-toast-out {
+    animation: app-toast-out 0.2s ease-in both;
+}
+
+/* =====================================================================
+   DIALOG / CONFIRM
+   ===================================================================== */
+.swal2-popup.app-modal {
+    width: min(26rem, calc(100vw - 2rem));
+    padding: 1.9rem 1.5rem 1.5rem;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 1.6rem;
+    box-shadow: var(--shadow);
+}
+
+.swal2-popup.app-modal .swal2-icon {
+    width: 4.25rem;
+    height: 4.25rem;
+    margin: 0 auto 1.1rem;
+    border: 0;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 8%, transparent);
+    color: var(--accent);
+    align-items: center;
+    justify-content: center;
+}
+
+.swal2-popup.app-modal .swal2-icon .swal2-icon-content {
+    font-size: 1.9rem;
+    line-height: 1;
+    color: var(--accent);
+}
+
+.swal2-popup.app-modal .swal2-title {
+    margin: 0 0 0.4rem;
+    padding: 0;
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.swal2-popup.app-modal .swal2-html-container {
+    margin: 0;
+    padding: 0;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--muted);
+}
+
+html[lang="km"] .swal2-popup.app-modal .swal2-html-container {
+    line-height: 1.9;
+}
+
+.swal2-popup.app-modal .swal2-actions {
+    width: 100%;
+    margin: 1.6rem 0 0;
+    gap: 0.65rem;
+}
+
+/* ---- buttons ---- */
+.swal2-popup .app-btn {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0.72rem 1.1rem;
+    border: 0;
+    border-radius: 0.9rem;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    cursor: pointer;
+    transition:
+        filter 0.15s,
+        transform 0.1s,
+        background 0.15s;
+}
+.swal2-popup .app-btn:active {
+    transform: scale(0.98);
+}
+.swal2-popup .app-btn:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent);
+    outline-offset: 2px;
+}
+
+.swal2-popup .app-btn--primary {
+    background: linear-gradient(135deg, #6366f1, #7c3aed);
+    color: #fff;
+    box-shadow: 0 8px 18px -8px rgba(99, 102, 241, 0.8);
+}
+.swal2-popup .app-btn--danger {
+    background: linear-gradient(135deg, #f43f5e, #e11d48);
+    color: #fff;
+    box-shadow: 0 8px 18px -8px rgba(244, 63, 94, 0.8);
+}
+.swal2-popup .app-btn--primary:hover,
+.swal2-popup .app-btn--danger:hover {
+    filter: brightness(1.08);
+}
+
+.swal2-popup .app-btn--ghost {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+.swal2-popup .app-btn--ghost:hover {
+    filter: brightness(0.97);
+}
+html.dark .swal2-popup .app-btn--ghost:hover {
+    filter: brightness(1.15);
+}
+
+/* Success checkmark has white mask pieces that show up in dark mode */
+.swal2-success-circular-line-left,
+.swal2-success-circular-line-right,
+.swal2-success-fix {
+    background-color: transparent !important;
+}

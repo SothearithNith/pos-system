@@ -116,6 +116,10 @@ trait InteractsWithSales
             ->all();
     }
 
+    /**
+     * Accepts toast('error', 'Message') and toast('Message', 'error').
+     * Dispatches the event that resources/js/alerts.js listens for.
+     */
     protected function toast(string $first, string $second = 'success'): void
     {
         $types = ['success', 'error', 'warning', 'info'];
@@ -127,11 +131,11 @@ trait InteractsWithSales
         }
 
         $this->dispatch('notify', type: $type, message: $message);
-        $this->dispatch('swal-toast', icon: $type, title: $message);
+        $this->dispatch('swal:toast', type: $type, message: $message);
     }
 
 
-    /** Shown after a redirect. The toast partial reads session('toast'). */
+    /** Shown after a redirect. The layout reads session('toast') into #flash-data. */
     protected function flashToast(string $message, string $type = 'success'): void
     {
         session()->flash('toast', ['type' => $type, 'message' => $message]);

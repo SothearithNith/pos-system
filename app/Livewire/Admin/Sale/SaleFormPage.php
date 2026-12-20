@@ -145,7 +145,7 @@ class SaleFormPage extends Component
         if ($variants->count() === 1) {
             $v = $variants->first();
             if ($this->availableStock($v->id) <= 0) {
-                $this->dispatch('swal-toast', icon: 'warning', title: __(':name is out of stock.', ['name' => $v->product->name_en]));
+                $this->toast('warning', __(':name is out of stock.', ['name' => $v->product->name_en]));
 
                 return;
             }
@@ -178,7 +178,7 @@ class SaleFormPage extends Component
 
         if ($variant) {
             if ($this->availableStock($variant->id) <= 0) {
-                $this->dispatch('swal-toast', icon: 'warning', title: __(':name is out of stock.', ['name' => $variant->product->name_en]));
+                $this->toast('warning', __(':name is out of stock.', ['name' => $variant->product->name_en]));
 
                 return;
             }
@@ -196,7 +196,7 @@ class SaleFormPage extends Component
         $v = $this->variantQuery()->find($variantId);
 
         if (! $v || $this->availableStock($v->id) <= 0) {
-            $this->dispatch('swal-toast', icon: 'warning', title: __('This item is out of stock.'));
+            $this->toast('warning', __('This item is out of stock.'));
 
             return;
         }
@@ -505,7 +505,7 @@ class SaleFormPage extends Component
                 : __('This item is out of stock.');
 
             $this->stockNotice = $message;
-            $this->dispatch('swal-toast', icon: 'warning', title: $message);
+            $this->toast('warning', $message);
 
             return max(1, $max);
         }
@@ -590,7 +590,7 @@ class SaleFormPage extends Component
         try {
             return Validator::make($payload, $rules, $request->messages())->validate();
         } catch (\Illuminate\Validation\ValidationException $e) {
-            $this->dispatch('swal-toast', icon: 'error', title: $e->validator->errors()->first());
+            $this->toast('error', $e->validator->errors()->first());
 
             throw $e;
         }
