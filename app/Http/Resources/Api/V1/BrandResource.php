@@ -11,9 +11,15 @@ class BrandResource extends JsonResource
     public function toArray(Request $request): array
     {
         $imageService = app(ImageUploadService::class);
+
+        $logoUrl = $this->logo
+            ? $imageService->url($this->logo)
+            : $this->logo_url;
+
         return [
             'id' => $this->id,
-            'client_id' => $this->whenLoaded('client', function () use ($imageService) {
+
+            'client' => $this->whenLoaded('client', function () use ($imageService) {
                 return [
                     'id' => $this->client->id,
                     'name_en' => $this->client->name_en,
@@ -22,11 +28,17 @@ class BrandResource extends JsonResource
                     'logo_url' => $imageService->url($this->client->logo),
                 ];
             }),
+
             'name_en' => $this->name_en,
             'name_kh' => $this->name_kh,
+
             'logo' => $this->logo,
-            'logo_url' => $imageService->url($this->logo),
-            'is_active' => $this->is_active
+            'logo_url' => $this->logo_url,
+
+            // Final image URL for frontend display.
+            'logo_display' => $logoUrl,
+
+            'is_active' => $this->is_active,
         ];
     }
 }

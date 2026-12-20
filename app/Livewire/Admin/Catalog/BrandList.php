@@ -116,25 +116,60 @@ class BrandList extends Component
         $ownerId = $this->ownerId();
 
         return [
-            'client_id' => ['nullable', 'integer', Rule::exists('clients', 'id')],
+            'client_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('clients', 'id'),
+            ],
+
             'name_en' => [
                 'required',
                 'string',
                 'max:255',
                 Rule::unique('brands', 'name_en')
-                    ->where(fn($q) => $ownerId ? $q->where('client_id', $ownerId) : $q->whereNull('client_id'))
+                    ->where(fn($q) => $ownerId
+                        ? $q->where('client_id', $ownerId)
+                        : $q->whereNull('client_id'))
                     ->ignore($this->editingId),
+
                 function (string $attribute, mixed $value, \Closure $fail) use ($ownerId) {
-                    if ($ownerId && Brand::whereNull('client_id')->where('name_en', $value)->exists()) {
+                    if (
+                        $ownerId &&
+                        Brand::whereNull('client_id')
+                        ->where('name_en', $value)
+                        ->exists()
+                    ) {
                         $fail(__('This brand is already available as a default brand.'));
                     }
                 },
             ],
+
             'name_kh' => ['nullable', 'string', 'max:255'],
-            'logoMode' => ['required', Rule::in(['upload', 'url'])],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'logo_link' => ['nullable', 'url', 'max:2048'],
-            'is_active' => ['required', 'boolean'],
+
+            'logoMode' => [
+                'required',
+                Rule::in(['upload', 'url']),
+            ],
+
+            'logo' => [
+                'nullable',
+                'required_if:logoMode,upload',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
+            ],
+
+            'logo_link' => [
+                'nullable',
+                'required_if:logoMode,url',
+                'url',
+                'max:2048',
+            ],
+
+            'is_active' => [
+                'required',
+                'boolean',
+            ],
         ];
     }
 
@@ -180,18 +215,21 @@ class BrandList extends Component
         $brand = $this->findManageable($id);
 
         $this->resetForm();
+
         $this->editingId = $brand->id;
         $this->client_id = (string) ($brand->client_id ?? '');
         $this->name_en = (string) $brand->name_en;
         $this->name_kh = (string) $brand->name_kh;
         $this->is_active = (bool) $brand->is_active;
 
-        if ($this->isExternalUrl($brand->logo)) {
+        if ($brand->logo_url) {
             $this->logoMode = 'url';
-            $this->logo_link = $brand->logo;
+            $this->logo_link = $brand->logo_url;
         } else {
             $this->logoMode = 'upload';
-            $this->existingLogo = $brand->logo ? app(ImageUploadService::class)->url($brand->logo) : null;
+            $this->existingLogo = $brand->logo
+                ? app(ImageUploadService::class)->url($brand->logo)
+                : null;
         }
 
         $this->showForm = true;
@@ -213,7 +251,9 @@ class BrandList extends Component
 
     public function save(ImageUploadService $imageService): void
     {
-        $existing = $this->editingId ? $this->findManageable($this->editingId) : null;
+        $existing = $this->editingId
+            ? $this->findManageable($this->editingId)
+            : null;
 
         if ($existing) {
             $this->client_id = (string) ($existing->client_id ?? '');
@@ -230,31 +270,56 @@ class BrandList extends Component
             ->except(['logo', 'logoMode', 'logo_link'])
             ->map(fn($v) => $v === '' ? null : $v)
             ->all();
-        $data['client_id'] = $data['client_id'] !== null ? (int) $data['client_id'] : null;
+
+        $data['client_id'] = $data['client_id'] !== null
+            ? (int) $data['client_id']
+            : null;
 
         $oldFileToDelete = null;
 
         if ($this->logoMode === 'url') {
-            $data['logo'] = trim($this->logo_link) ?: null;
-            if ($existing && $existing->logo && ! $this->isExternalUrl($existing->logo)) {
+
+            // Store external URL separately.
+            $data['logo_url'] = trim($this->logo_link) ?: null;
+
+            // Remove previously uploaded image.
+            if ($existing && $existing->logo) {
                 $oldFileToDelete = $existing->logo;
             }
+
+            $data['logo'] = null;
         } else {
+
+            $data['logo_url'] = null;
+
             if ($this->logo) {
-                if ($existing && $existing->logo && ! $this->isExternalUrl($existing->logo)) {
+
+                if ($existing && $existing->logo) {
                     $oldFileToDelete = $existing->logo;
                 }
-                $data['logo'] = $imageService->upload($this->logo, self::LOGO_DIR);
+
+                $data['logo'] = $imageService->upload(
+                    $this->logo,
+                    self::LOGO_DIR
+                );
             } elseif ($existing && $this->remove_logo) {
-                if ($existing->logo && ! $this->isExternalUrl($existing->logo)) {
+
+                if ($existing->logo) {
                     $oldFileToDelete = $existing->logo;
                 }
+
+                $data['logo'] = null;
+            } elseif ($existing) {
+                // Preserve existing uploaded logo.
+                unset($data['logo']);
+            } else {
                 $data['logo'] = null;
             }
         }
 
         if ($existing) {
             unset($data['client_id']);
+
             $existing->update($data);
 
             if ($oldFileToDelete) {
@@ -264,11 +329,17 @@ class BrandList extends Component
             $message = __('Brand updated successfully.');
         } else {
             Brand::create($data);
+
             $message = __('Brand created successfully.');
         }
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+
+        $this->dispatch(
+            'notify',
+            type: 'success',
+            message: $message
+        );
     }
 
     public function toggleStatus(int $id): void

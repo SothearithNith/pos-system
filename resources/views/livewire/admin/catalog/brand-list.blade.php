@@ -1,10 +1,7 @@
 @php
     $img = app(\App\Services\ImageUploadService::class);
-    $logoUrl = fn($path) => !$path
-        ? null
-        : (\Illuminate\Support\Str::startsWith($path, ['http://', 'https://'])
-            ? $path
-            : $img->url($path));
+
+    $logoUrl = fn($logo, $logoUrl = null) => $logo ? $img->url($logo) : ($logoUrl ?: null);
     $isPlatform = !$this->scopedClientId;
     $canManage = fn($s) => $isPlatform || (int) $s->client_id === $this->scopedClientId;
     $cols = 4;
@@ -214,7 +211,7 @@
                                     $n++;
                                     $manage = $canManage($brand);
                                     $isDefault = $brand->client_id === null;
-                                    $bLogo = $logoUrl($brand->logo);
+                                    $bLogo = $logoUrl($brand->logo, $brand->logo_url);
                                 @endphp
                                 <tr wire:key="brand-{{ $brand->id }}"
                                     class="transition hover:bg-slate-50/80 dark:hover:bg-white/[0.03]">

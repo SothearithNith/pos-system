@@ -27,7 +27,6 @@ return new class extends Migration
             $t->string('name_kh')->nullable();
             $t->string('logo')->nullable();
             $t->text('logo_url')->nullable();
-            $t->text('logo_link')->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
 

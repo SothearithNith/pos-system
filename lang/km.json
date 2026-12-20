@@ -727,5 +727,13 @@
     "Payment added.": "ការទូទាត់ត្រូវបានបន្ថែម។",
     "Search product name, SKU, or scan barcode…": "ស្វែងរកឈ្មោះផលិតផល លេខកូដផលិតផល (SKU) ឬស្កេនបាកូដ…",
     "Search customer by name or phone…": "ស្វែងរកអតិថិជនតាមឈ្មោះ ឬលេខទូរសព្ទ…",
-    "Order discount": "ការបញ្ចុះតម្លៃលើការបញ្ជាទិញ"
+    "Order discount": "ការបញ្ចុះតម្លៃលើការបញ្ជាទិញ",
+    "Payment History": "ប្រវត្តិការទូទាត់",
+    "Complete Held Sale": "បញ្ចប់ការលក់ដែលបានរក្សាទុក",
+    "Remaining Due": "ចំនួនទឹកប្រាក់ដែលនៅសល់ត្រូវបង់",
+    "Paid so far": "បានបង់រួចរាល់ហើយរហូតមកដល់ពេលនេះ",
+    "Edit held sale": "កែប្រែការលក់ដែលបានផ្អាក",
+    "Save hold": "រក្សាទុក",
+    "Order note (optional)": "កំណត់ចំណាំសម្រាប់ការបញ្ជាទិញ (ស្រេចចិត្ត)",
+    "Discounts, Coupon & Note": "ការបញ្ចុះតម្លៃ គូប៉ុង & កំណត់ចំណាំ"
 }
