@@ -179,10 +179,11 @@ class PurchaseService
 
             $paid = round((float) $p->paid_amount + $amountBase, 2);
 
-            $p->update([
+            // forceFill: save these even if they are missing from Purchase::$fillable
+            $p->forceFill([
                 'paid_amount'    => $paid,
                 'payment_status' => $paid >= (float) $p->total ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),
-            ]);
+            ])->save();
 
             return $p;
         });
