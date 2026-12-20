@@ -720,5 +720,9 @@
     "Used when transferring stock between locations": "ប្រើនៅពេលផ្ទេរទំនិញរវាងទីតាំងនានា",
     "Used on supplier purchase orders": "ប្រើលើការបញ្ជាទិញពីអ្នកផ្គត់ផ្គង់",
     "Purchase saved successfully.": "ការទិញត្រូវបានរក្សាទុកដោយជោគជ័យ។",
-    "Search size, color, SKU, or barcode…": "ស្វែងរកតាមទំហំ ពណ៌ លេខកូដផលិតផល (SKU) ឬបាកូដ…"
+    "Search size, color, SKU, or barcode…": "ស្វែងរកតាមទំហំ ពណ៌ លេខកូដផលិតផល (SKU) ឬបាកូដ…",
+    "Out": "អស់",
+    "options": "ជម្រើស",
+    "Organize your products into main and sub-categories.": "រៀបចំផលិតផលរបស់អ្នកទៅជាប្រភេទមេ និងប្រភេទរង។",
+    "Payment added.": "ការទូទាត់ត្រូវបានបន្ថែម។"
 }

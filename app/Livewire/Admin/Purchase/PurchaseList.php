@@ -298,9 +298,10 @@ class PurchaseList extends Component
         return true;
     }
 
+    /** Styled toast (resources/js/alerts.js). $type: success | error | warning | info */
     private function toast(string $message, string $type = 'success'): void
     {
-        $this->dispatch('notify', message: $message, type: $type);
+        $this->dispatch('swal:toast', type: $type, message: $message);
     }
 
     public function render()
