@@ -9,13 +9,13 @@ use App\Services\PurchaseService;
 use App\Support\Rules;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
-use Illuminate\Support\Str;
 
 #[Layout('layouts.app')]
 #[Title('Purchase Orders')]
@@ -25,6 +25,7 @@ class PurchaseList extends Component
 
     // ---- Filters ----
     public string $search = '';
+    public string $variantSearch = '';
     public string $status = '';
     public string $paymentStatus = '';
     public int $perPage = 10;
@@ -43,9 +44,42 @@ class PurchaseList extends Component
     // ---- Payment ----
     public array $payment = [];
 
-    /* ---------------------------------------------------------------- */
-    /*  Scope                                                            */
-    /* ---------------------------------------------------------------- */
+    // Add near the top properties:
+    public string $receiveItemSearch = '';
+
+    // Add helper method:
+    public function filteredReceiveItems()
+    {
+        $items = $this->current?->items ?? collect();
+        $term = mb_strtolower(trim($this->receiveItemSearch));
+
+        if ($term === '') {
+            return $items;
+        }
+
+        return $items->filter(function ($item) use ($term) {
+            $v = $item->variant;
+            $p = $v?->product;
+
+            $haystack = implode(' ', array_filter([
+                $item->sku ?? null,
+                $item->product_name_en ?? null,
+                $item->product_name_kh ?? null,
+                $item->variant_name_en ?? null,
+                $item->variant_name_kh ?? null,
+                $v?->sku ?? null,
+                $v?->code ?? null,
+                $v?->barcode ?? null,
+                $v?->name_en ?? null,
+                $v?->name_kh ?? null,
+                $v?->name ?? null,
+                $p?->name_en ?? null,
+                $p?->name_kh ?? null,
+            ]));
+
+            return str_contains(mb_strtolower($haystack), $term);
+        });
+    }
 
     /** null = platform user (view only, a purchase must belong to a client) */
     #[Computed]
@@ -149,6 +183,7 @@ class PurchaseList extends Component
         return $resolve($variant?->image_url, $variant?->image_link)
             ?: $resolve($variant?->product?->image_url, $variant?->product?->image_link);
     }
+
     public function invoiceUrl(?Purchase $p): ?string
     {
         return $p?->invoice_file ? app(ImageUploadService::class)->url($p->invoice_file) : null;
@@ -168,7 +203,7 @@ class PurchaseList extends Component
 
     public function updated($property): void
     {
-        if (in_array($property, ['search', 'status', 'paymentStatus', 'perPage', 'from', 'to'])) {
+        if (in_array($property, ['search', 'variantSearch', 'status', 'paymentStatus', 'perPage', 'from', 'to'])) {
             $this->resetPage();
         }
     }
@@ -191,6 +226,7 @@ class PurchaseList extends Component
         $p = $this->findOwn($id);
         $this->attempt(fn() => $service->cancel($p), __('Purchase cancelled.'));
     }
+
     public function delete(int $id, ImageUploadService $uploads): void
     {
         $p = $this->findOwn($id);
@@ -218,21 +254,40 @@ class PurchaseList extends Component
 
         $this->closeModal();
         $this->purchaseId = $p->id;
-        $this->receiveQty = $p->items->mapWithKeys(fn($i) => [$i->id => $i->quantity - $i->received_qty])->all();
+        $this->receiveItemSearch = '';
+        $this->receiveQty = $p->items->mapWithKeys(fn($i) => [$i->id => 0])->all();
         $this->modal = 'receive';
     }
 
+    public function fillRemainingForMatching(): void
+    {
+        foreach ($this->filteredReceiveItems() as $item) {
+            $left = max(0, (int) $item->quantity - (int) $item->received_qty);
+            $this->receiveQty[$item->id] = $left;
+        }
+    }
+    public function clearReceiveQuantities(): void
+    {
+        foreach (array_keys($this->receiveQty) as $itemId) {
+            $this->receiveQty[$itemId] = 0;
+        }
+    }
     public function receive(PurchaseService $service): void
     {
         $p = $this->findOwn($this->purchaseId);
         $this->validate(['receiveQty.*' => ['required', 'integer', 'min:0']]);
 
+        // If searching variants, only receive from the matching variants unless user clears search
+        $allowedIds = trim($this->receiveItemSearch) !== ''
+            ? $this->filteredReceiveItems()->pluck('id')->flip()
+            : null;
+
         $lines = collect($this->receiveQty)
+            ->filter(fn($qty, $itemId) => $allowedIds === null || $allowedIds->has((int) $itemId))
             ->map(fn($qty, $itemId) => ['item_id' => (int) $itemId, 'quantity' => (int) $qty])
             ->filter(fn($l) => $l['quantity'] > 0)
             ->values()->all();
 
-        // an empty array stays empty, so the service answers "Nothing to receive."
         if ($this->attempt(fn() => $service->receive($p, $lines, auth()->id()), __('Stock received.'))) {
             $this->closeModal();
         }
@@ -277,7 +332,9 @@ class PurchaseList extends Component
 
     public function closeModal(): void
     {
-        $this->reset(['modal', 'purchaseId', 'receiveQty', 'payment']);
+        $this->receiveItemSearch = '';
+        $this->reset(['modal', 'purchaseId', 'receiveQty', 'payment', 'receiveItemSearch']);
+
         $this->resetValidation();
         unset($this->current);
     }
@@ -307,6 +364,8 @@ class PurchaseList extends Component
     public function render()
     {
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $term = trim($this->search);
+        $variantTerm = trim($this->variantSearch);
 
         $purchases = $this->dated()
             ->with(['supplier', 'location', 'items.variant.product'])->withCount('items')
@@ -314,10 +373,33 @@ class PurchaseList extends Component
             ->withSum('items as received_total', 'received_qty')
             ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
             ->when($this->paymentStatus !== '', fn($q) => $q->where('payment_status', $this->paymentStatus))
-            ->when($this->search !== '', fn($q) => $q->where(fn($w) => $w
-                ->where('purchase_no', $like, "%{$this->search}%")
-                ->orWhere('supplier_invoice_no', $like, "%{$this->search}%")
-                ->orWhereHas('supplier', fn($s) => $s->where('name_en', $like, "%{$this->search}%"))))
+            ->when($term !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('purchase_no', $like, "%{$term}%")
+                ->orWhere('supplier_invoice_no', $like, "%{$term}%")
+                ->orWhereHas('supplier', fn($s) => $s->where('name_en', $like, "%{$term}%"))))
+            ->when($variantTerm !== '', function ($q) use ($like, $variantTerm) {
+                $pattern = "%{$variantTerm}%";
+
+                $q->whereHas('items', function ($itemQuery) use ($like, $pattern) {
+                    $itemQuery->where(function ($sub) use ($like, $pattern) {
+                        $sub->where('sku', $like, $pattern)
+                            ->orWhere('product_name_en', $like, $pattern)
+                            ->orWhere('product_name_kh', $like, $pattern)
+                            ->orWhere('variant_name_en', $like, $pattern)
+                            ->orWhere('variant_name_kh', $like, $pattern)
+                            ->orWhereHas('variant', function ($v) use ($like, $pattern) {
+                                $v->where('sku', $like, $pattern)
+                                    ->orWhere('barcode', $like, $pattern)
+                                    ->orWhere('name_en', $like, $pattern)
+                                    ->orWhere('name_kh', $like, $pattern)
+                                    ->orWhereHas('product', function ($p) use ($like, $pattern) {
+                                        $p->where('name_en', $like, $pattern)
+                                            ->orWhere('name_kh', $like, $pattern);
+                                    });
+                            });
+                    });
+                });
+            })
             ->latest()
             ->paginate($this->perPage);
 

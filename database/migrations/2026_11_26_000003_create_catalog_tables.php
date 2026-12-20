@@ -84,7 +84,7 @@ return new class extends Migration
             $t->decimal('price', 12, 2);
             $t->decimal('cost_price', 12, 2)->default(0); // default purchase cost
             $t->string('image_url')->nullable();
-            $t->string('image_link')->nullable();
+            $t->text('image_link')->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
 
