@@ -61,7 +61,11 @@ class SaleService
                 'location_id' => $locationId,
                 'customer_id' => $customer?->id,
                 'cash_shift_id' => $shift->id,
-                'invoice_no' => CodeGenerator::generate($user->client_id, 'invoice', 'INV'),
+                'invoice_no' => CodeGenerator::generate(
+                    clientId: (int) $user->client_id,
+                    type: 'invoice',
+                    prefix: 'INV',
+                ),
                 'currency' => $data['currency'] ?? 'USD',
                 'exchange_rate' => $rate,
                 'subtotal' => $subtotal,

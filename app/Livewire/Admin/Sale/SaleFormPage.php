@@ -44,7 +44,8 @@ class SaleFormPage extends Component
     public string $currency = 'USD';
     public $exchange_rate = 1;
     public string $coupon_code = '';
-    public array $discount = ['type' => '', 'value' => ''];
+    // CHANGED 1: default type is percent. An empty value means "no discount".
+    public array $discount = ['type' => 'percent', 'value' => ''];
     public string $note = '';
     public array $items = [];
 
@@ -89,7 +90,10 @@ class SaleFormPage extends Component
         if ($sale->discount_source === 'promotion') {
             $this->coupon_code = (string) Discount::query()->whereKey($sale->discount_id)->value('code');
         } elseif ($sale->discount_source === 'manual') {
-            $this->discount = ['type' => $sale->discount_type, 'value' => (float) $sale->discount_value];
+            $this->discount = [
+                'type' => $sale->discount_type ?: 'percent',
+                'value' => (float) $sale->discount_value,
+            ];
         }
 
         $this->items = $sale->items->map(fn($i) => [
@@ -99,7 +103,8 @@ class SaleFormPage extends Component
             'variant' => $i->variant_name_en,
             'price' => (float) $i->unit_price,
             'quantity' => (int) $i->quantity,
-            'discount_type' => $i->discount_type ?? '',
+            // CHANGED 2: default type is percent
+            'discount_type' => $i->discount_type ?: 'percent',
             'discount_value' => $i->discount_type ? (float) $i->discount_value : '',
         ])->values()->all();
     }
@@ -216,7 +221,8 @@ class SaleFormPage extends Component
             'variant' => $v->name_en,
             'price' => (float) $v->price,
             'quantity' => 1,
-            'discount_type' => '',
+            // CHANGED 3: default type is percent, empty value = no discount
+            'discount_type' => 'percent',
             'discount_value' => '',
         ];
     }
@@ -265,6 +271,7 @@ class SaleFormPage extends Component
     #[On('sale-form-clear')]
     public function clearCart(): void
     {
+        // reset('discount') goes back to the default: percent, empty value
         $this->reset('items', 'payments', 'coupon_code', 'discount', 'note');
         $this->payMode = 'full';
         $this->selectDefaultCustomer();
@@ -542,20 +549,30 @@ class SaleFormPage extends Component
 
     private function payload(bool $hold): array
     {
+        // CHANGED 4: a discount counts only when its value is greater than 0
+        $orderValue = (float) ($this->discount['value'] ?: 0);
+
         return [
             'hold' => $hold,
             'customer_id' => $this->customer_id ?: null,
             'currency' => strtoupper($this->currency),
             'exchange_rate' => $this->exchange_rate,
             'coupon_code' => trim($this->coupon_code) ?: null,
-            'discount' => $this->discount['type'] ? $this->discount : null,
+            'discount' => ($this->discount['type'] && $orderValue > 0)
+                ? ['type' => $this->discount['type'], 'value' => $orderValue]
+                : null,
             'note' => $this->note ?: null,
-            'items' => array_map(fn($i) => [
-                'variant_id' => $i['variant_id'],
-                'quantity' => $i['quantity'],
-                'discount_type' => $i['discount_type'] ?: null,
-                'discount_value' => $i['discount_type'] && $i['discount_value'] !== '' ? $i['discount_value'] : null,
-            ], $this->items),
+            'items' => array_map(function ($i) {
+                $value = (float) ($i['discount_value'] ?: 0);
+                $has = $i['discount_type'] && $value > 0;
+
+                return [
+                    'variant_id' => $i['variant_id'],
+                    'quantity' => $i['quantity'],
+                    'discount_type' => $has ? $i['discount_type'] : null,
+                    'discount_value' => $has ? $value : null,
+                ];
+            }, $this->items),
         ];
     }
 

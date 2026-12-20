@@ -403,7 +403,7 @@
                         <i
                             class="bi bi-upc-scan pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg text-slate-400"></i>
                         <input type="search" wire:model.live.debounce.300ms="productSearch"
-                            wire:keydown.enter="scan" autofocus
+                            wire:keydown.enter="scan" autofocus id=""
                             placeholder="{{ __('Search product name, SKU, or scan barcode…') }}"
                             class="{{ $input }} !bg-white py-3 pl-12 text-sm shadow-sm dark:!bg-slate-900">
                     </div>
@@ -551,8 +551,10 @@
                 @endif
             </div>
 
+
+            @php $fixedLabel = $code === 'USD' ? $symbol : $code; @endphp
+
             <div class="min-h-0 flex-1 overflow-y-auto">
-                {{-- Customer & Group Discount --}}
                 <div class="space-y-2 p-3">
                     @if ($selectedCustomer)
                         <div
@@ -672,7 +674,8 @@
                 <div
                     class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/10">
                     @forelse ($items as $k => $item)
-                        <div wire:key="line-{{ $item['variant_id'] }}" x-data="{ disc: @js($item['discount_type'] !== '') }" class="p-3">
+                        @php $hasItemDiscount = (float) ($item['discount_value'] ?: 0) > 0; @endphp
+                        <div wire:key="line-{{ $item['variant_id'] }}" x-data="{ disc: @js($hasItemDiscount) }" class="p-3">
                             <div class="flex gap-3">
                                 @if ($images[$item['variant_id']] ?? null)
                                     <img src="{{ $images[$item['variant_id']] }}" alt=""
@@ -709,7 +712,7 @@
                                             </div>
                                             <button type="button" @click="disc = !disc"
                                                 title="{{ __('Item discount') }}"
-                                                class="ml-auto rounded-lg px-2 py-1.5 text-xs {{ $item['discount_type'] ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' : 'text-slate-400 hover:bg-slate-100 hover:text-indigo-500 dark:hover:bg-white/10' }}">
+                                                class="ml-auto rounded-lg px-2 py-1.5 text-xs {{ $hasItemDiscount ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300' : 'text-slate-400 hover:bg-slate-100 hover:text-indigo-500 dark:hover:bg-white/10' }}">
                                                 <i class="bi bi-tag"></i>
                                             </button>
                                             <button type="button" wire:click="removeItem({{ $k }})"
@@ -723,17 +726,26 @@
                                     @endif
                                 </div>
                             </div>
+
+                            {{-- Item discount: [ % | $ ] + value (percent by default, empty value = no discount) --}}
                             @if ($step === 'shop')
-                                <div x-show="disc" x-cloak class="mt-2 grid grid-cols-2 gap-2">
-                                    <select wire:model.live="items.{{ $k }}.discount_type"
-                                        class="{{ $input }} py-1.5 text-xs">
-                                        <option value="">{{ __('No discount') }}</option>
-                                        <option value="percent">{{ __('Percent (%)') }}</option>
-                                        <option value="fixed">{{ __('Fixed ($)') }}</option>
-                                    </select>
+                                <div x-show="disc" x-cloak class="mt-2 flex items-center gap-2">
+                                    <div class="inline-flex shrink-0 rounded-xl bg-slate-100 p-0.5 dark:bg-white/10">
+                                        @foreach (['percent' => '%', 'fixed' => $fixedLabel] as $t => $label)
+                                            <button type="button"
+                                                wire:key="idt-{{ $item['variant_id'] }}-{{ $t }}"
+                                                wire:click="$set('items.{{ $k }}.discount_type', '{{ $t }}')"
+                                                title="{{ $t === 'percent' ? __('Percent (%)') : __('Fixed ($)') }}"
+                                                class="min-w-9 rounded-[10px] px-2.5 py-1.5 text-xs font-bold transition {{ $item['discount_type'] === $t ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white' }}">
+                                                {{ $label }}
+                                            </button>
+                                        @endforeach
+                                    </div>
                                     <input type="number" min="0" step="0.01"
+                                        @if ($item['discount_type'] === 'percent') max="100" @endif
                                         wire:model.live.debounce.400ms="items.{{ $k }}.discount_value"
-                                        placeholder="0.00" class="{{ $input }} py-1.5 text-xs">
+                                        placeholder="0.00"
+                                        class="{{ $input }} min-w-0 flex-1 py-1.5 text-xs">
                                 </div>
                             @endif
                         </div>
@@ -750,9 +762,10 @@
                     @endforelse
                 </div>
 
-                {{-- Discounts (Coupon, Fixed/%, Note) --}}
+                {{-- Discounts (Coupon, Order discount, Note) --}}
                 @if ($step === 'shop')
-                    <div x-data="{ open: @js($coupon_code !== '' || $discount['type'] !== '' || $note !== '') }" class="border-t border-slate-100 p-3 dark:border-white/10">
+                    @php $hasOrderDiscount = (float) ($discount['value'] ?: 0) > 0; @endphp
+                    <div x-data="{ open: @js($coupon_code !== '' || $hasOrderDiscount || $note !== '') }" class="border-t border-slate-100 p-3 dark:border-white/10">
                         <button type="button" @click="open = !open"
                             class="flex w-full items-center justify-between text-xs font-semibold text-indigo-600 dark:text-indigo-400">
                             <span><i
@@ -767,16 +780,30 @@
                                     placeholder="{{ __('Coupon code') }}"
                                     class="{{ $input }} pl-9 uppercase">
                             </div>
-                            <div class="grid grid-cols-2 gap-2">
-                                <select wire:model.live="discount.type" class="{{ $input }}">
-                                    <option value="">{{ __('Order discount') }}</option>
-                                    <option value="fixed">{{ __('Fixed ($)') }}</option>
-                                    <option value="percent">{{ __('Percent (%)') }}</option>
-                                </select>
-                                <input type="number" min="0" step="0.01"
-                                    wire:model.live.debounce.400ms="discount.value"
-                                    placeholder="{{ __('Value') }}" class="{{ $input }}">
+
+                            {{-- Order discount: [ % | $ ] + value --}}
+                            <div>
+                                <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                                    {{ __('Order discount') }}</p>
+                                <div class="flex items-center gap-2">
+                                    <div class="inline-flex shrink-0 rounded-xl bg-slate-100 p-0.5 dark:bg-white/10">
+                                        @foreach (['percent' => '%', 'fixed' => $fixedLabel] as $t => $label)
+                                            <button type="button" wire:key="odt-{{ $t }}"
+                                                wire:click="$set('discount.type', '{{ $t }}')"
+                                                title="{{ $t === 'percent' ? __('Percent (%)') : __('Fixed ($)') }}"
+                                                class="min-w-9 rounded-[10px] px-3 py-2 text-xs font-bold transition {{ $discount['type'] === $t ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white' }}">
+                                                {{ $label }}
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                    <input type="number" min="0" step="0.01"
+                                        @if ($discount['type'] === 'percent') max="100" @endif
+                                        wire:model.live.debounce.400ms="discount.value"
+                                        placeholder="{{ __('Value') }}"
+                                        class="{{ $input }} min-w-0 flex-1">
+                                </div>
                             </div>
+
                             <textarea wire:model="note" rows="2" placeholder="{{ __('Order note (optional)') }}"
                                 class="{{ $input }} resize-none"></textarea>
                         </div>
@@ -784,7 +811,6 @@
                 @endif
             </div>
 
-            {{-- Totals & Actions --}}
             <div
                 class="space-y-3 border-t-2 border-dashed border-slate-200 bg-slate-50/80 p-4 dark:border-white/15 dark:bg-white/[0.03]">
                 @if ($quoteError)

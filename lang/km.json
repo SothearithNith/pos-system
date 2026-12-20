@@ -724,5 +724,8 @@
     "Out": "អស់",
     "options": "ជម្រើស",
     "Organize your products into main and sub-categories.": "រៀបចំផលិតផលរបស់អ្នកទៅជាប្រភេទមេ និងប្រភេទរង។",
-    "Payment added.": "ការទូទាត់ត្រូវបានបន្ថែម។"
+    "Payment added.": "ការទូទាត់ត្រូវបានបន្ថែម។",
+    "Search product name, SKU, or scan barcode…": "ស្វែងរកឈ្មោះផលិតផល លេខកូដផលិតផល (SKU) ឬស្កេនបាកូដ…",
+    "Search customer by name or phone…": "ស្វែងរកអតិថិជនតាមឈ្មោះ ឬលេខទូរសព្ទ…",
+    "Order discount": "ការបញ្ចុះតម្លៃលើការបញ្ជាទិញ"
 }
