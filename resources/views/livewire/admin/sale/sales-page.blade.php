@@ -145,7 +145,7 @@
                 <div class="relative flex-1">
                     <i
                         class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                    <input type="search" wire:model.live.debounce.300ms="search"
+                    <input type="search" wire:model.live.debounce.300ms="search" id=""
                         placeholder="{{ __('Search by invoice, customer or phone…') }}"
                         class="{{ $input }} pl-10">
                 </div>
