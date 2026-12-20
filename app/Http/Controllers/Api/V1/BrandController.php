@@ -29,7 +29,8 @@ class BrandController extends Controller
 
     public function store(BrandRequest $request, ImageUploadService $img)
     {
-        $data =  $request->validated();
+        $data = $request->validated();
+
         if ($request->hasFile('logo')) {
             $data['logo'] = $img->upload(
                 $request->file('logo'),
@@ -37,36 +38,56 @@ class BrandController extends Controller
             );
         }
 
+        unset($data['remove_logo']);
+
         $brand = Brand::create($data);
+
         $brand->load('client');
-        return (new BrandResource($brand))->additional(['message' => 'Brands created successfully.']);
+
+        return (new BrandResource($brand))->additional([
+            'message' => 'Brand created successfully.',
+        ]);
     }
 
     public function show(Brand $brand)
     {
         $brand->load('client');
-        return (new BrandResource($brand))->additional(['message' => 'Brand retrieved successfully with ID ' . $brand->id . ' .']);
+
+        return (new BrandResource($brand))->additional([
+            'message' => 'Brand retrieved successfully.',
+        ]);
     }
 
-    public function update(BrandRequest $request, Brand $brand, ImageUploadService $img)
-    {
+    public function update(
+        BrandRequest $request,
+        Brand $brand,
+        ImageUploadService $img
+    ) {
         $data = $request->validated();
+
         $oldLogo = null;
 
         if ($request->hasFile('logo')) {
             $oldLogo = $brand->logo;
+
             $data['logo'] = $img->upload(
                 $request->file('logo'),
                 'brands/logos'
             );
+
+            // Uploaded image takes priority.
+            $data['logo_url'] = null;
         } elseif ($request->boolean('remove_logo')) {
             $oldLogo = $brand->logo;
+
             $data['logo'] = null;
+            $data['logo_url'] = null;
         }
 
         unset($data['remove_logo']);
 
         $brand->update($data);
+
         if ($oldLogo) {
             $img->delete($oldLogo);
         }
@@ -103,9 +124,8 @@ class BrandController extends Controller
 
         $brand->load('client');
 
-        return (new BrandResource($brand))
-            ->additional([
-                'message' => "Brands {$status} successfully.",
-            ]);
+        return (new BrandResource($brand))->additional([
+            'message' => "Brand {$status} successfully.",
+        ]);
     }
 }

@@ -762,7 +762,6 @@
                     @endforelse
                 </div>
 
-                {{-- Discounts (Coupon, Order discount, Note) --}}
                 @if ($step === 'shop')
                     @php $hasOrderDiscount = (float) ($discount['value'] ?: 0) > 0; @endphp
                     <div x-data="{ open: @js($coupon_code !== '' || $hasOrderDiscount || $note !== '') }" class="border-t border-slate-100 p-3 dark:border-white/10">
@@ -780,8 +779,7 @@
                                     placeholder="{{ __('Coupon code') }}"
                                     class="{{ $input }} pl-9 uppercase">
                             </div>
-
-                            {{-- Order discount: [ % | $ ] + value --}}
+ 
                             <div>
                                 <p class="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                                     {{ __('Order discount') }}</p>

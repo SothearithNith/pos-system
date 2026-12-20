@@ -16,10 +16,12 @@ class BrandRequest extends FormRequest
     public function rules(): array
     {
         $isPost = $this->isMethod('post');
-        $brandId = $this->route('brand');
-        $brandId = $brandId instanceof Model
-            ? $brandId->getKey()
-            : $brandId;
+
+        $brand = $this->route('brand');
+
+        $brandId = $brand instanceof Model
+            ? $brand->getKey()
+            : $brand;
 
         return [
             'name_en' => [
@@ -36,10 +38,34 @@ class BrandRequest extends FormRequest
                     })
                     ->ignore($brandId),
             ],
+
             'name_kh' => ['nullable', 'string'],
-            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'client_id' => ['nullable', 'integer', 'exists:clients,id'],
-            'is_active' => [$isPost ? 'required' : 'sometimes', 'boolean'],
+
+            'logo' => [
+                'nullable',
+                'image',
+                'mimes:jpg,jpeg,png,webp',
+                'max:5120',
+            ],
+
+            'logo_url' => [
+                'nullable',
+                'url',
+                'max:2048',
+            ],
+
+            'remove_logo' => ['sometimes', 'boolean'],
+
+            'client_id' => [
+                'nullable',
+                'integer',
+                'exists:clients,id',
+            ],
+
+            'is_active' => [
+                $isPost ? 'required' : 'sometimes',
+                'boolean',
+            ],
         ];
     }
 }

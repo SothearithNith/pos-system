@@ -13,6 +13,7 @@ class Brand extends Model
         'name_en',
         'name_kh',
         'logo',
+        'logo_url',
         'is_active'
     ];
 
