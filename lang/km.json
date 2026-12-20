@@ -735,5 +735,14 @@
     "Edit held sale": "កែប្រែការលក់ដែលបានផ្អាក",
     "Save hold": "រក្សាទុក",
     "Order note (optional)": "កំណត់ចំណាំសម្រាប់ការបញ្ជាទិញ (ស្រេចចិត្ត)",
-    "Discounts, Coupon & Note": "ការបញ្ចុះតម្លៃ គូប៉ុង & កំណត់ចំណាំ"
+    "Discounts, Coupon & Note": "ការបញ្ចុះតម្លៃ គូប៉ុង & កំណត់ចំណាំ",
+    "Manage your catalog, variants, services, and combo sets.": "គ្រប់គ្រងកាតាឡុក វ៉ារ្យ៉ង់ សេវាកម្ម និងឈុតរួមបញ្ចូលគ្នារបស់អ្នក។",
+    "Receive stock": "ទទួលទំនិញចូលស្តុក",
+    "Enter the quantity that arrived for each product.": "សូមបញ្ចូលបរិមាណដែលបានមកដល់សម្រាប់ផលិតផលនីមួយៗ។",
+    "Enter arrived qty for the variants received now; leave others at 0.": "បញ្ចូលចំនួនមកដល់សម្រាប់វ៉ារ្យ៉ង់ដែលបានទទួលឥឡូវនេះ។ ទុកអ្នកដទៃនៅ 0 ។",
+    "Search variant, SKU, or item that arrived…": "ស្វែងរកប្រភេទរង (variant) លេខកូដផលិតផល (SKU) ឬទំនិញដែលបានមកដល់…",
+    "Reset to 0": "កំណត់ឡើងវិញទៅ ០",
+    "Fill remaining": "បំពេញផ្នែកដែលនៅសល់",
+    "Partial receive: only matching variants shown will be received.": "ការទទួលដោយផ្នែក៖ មានតែប្រភេទរង (variants) ដែលបង្ហាញថាត្រូវគ្នាទេ ទើបត្រូវបានទទួល។",
+    "No matching items in this purchase.": "មិនមានធាតុដែលត្រូវគ្នានៅក្នុងការទិញនេះទេ។"
 }

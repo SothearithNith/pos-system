@@ -463,12 +463,11 @@
         @endif
     </div>
 
-    {{-- Modal: View / Receive / Pay --}}
     @if ($modal)
-        <div class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 backdrop-blur-sm sm:items-center sm:p-4"
+        <div class="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4 pt-6 backdrop-blur-sm sm:pt-10"
             wire:key="modal-{{ $modal }}">
             <div role="dialog" aria-modal="true"
-                class="relative flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:rounded-3xl {{ $modal === 'pay' ? 'max-w-lg' : 'max-w-4xl' }}">
+                class="relative flex max-h-[88vh] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:rounded-3xl {{ $modal === 'pay' ? 'max-w-lg' : 'max-w-4xl' }}">
 
                 {{-- Modal Header --}}
                 <div
@@ -647,8 +646,50 @@
                             </div>
                         </section>
                     @elseif ($modal === 'receive')
+                        @php $receiveItems = $this->filteredReceiveItems(); @endphp
+
                         <div class="space-y-2.5">
-                            @foreach ($this->current->items as $item)
+                            <div class="flex flex-wrap items-center gap-2">
+                                <div class="relative min-w-0 flex-1">
+                                    <i
+                                        class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
+                                    <input type="search" wire:model.live.debounce.200ms="receiveItemSearch" id=""
+                                        placeholder="{{ __('Search variant, SKU, or item that arrived…') }}"
+                                        class="{{ $input }} pl-9">
+                                </div>
+                                @if ($receiveItemSearch !== '')
+                                    <button type="button" wire:click="$set('receiveItemSearch', '')"
+                                        class="{{ $soft }} px-3 py-2.5" title="{{ __('Clear search') }}">
+                                        <i class="bi bi-x-lg"></i>
+                                    </button>
+                                @endif
+                            </div>
+
+                            <div
+                                class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                <span>
+                                    @if (trim($receiveItemSearch) !== '')
+                                        {{ __('Partial receive: only matching variants shown will be received.') }}
+                                    @else
+                                        {{ __('Enter arrived qty for the variants received now; leave others at 0.') }}
+                                    @endif
+                                </span>
+                                <div class="flex items-center gap-2">
+                                    <button type="button" wire:click="fillRemainingForMatching"
+                                        class="rounded-lg bg-indigo-100 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 transition-colors duration-200 hover:bg-indigo-200 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/30">
+                                        {{ __('Fill remaining') }}
+                                    </button>
+
+                                    <button type="button" wire:click="clearReceiveQuantities"
+                                        class="rounded-lg bg-rose-100 px-2.5 py-1 text-[11px] font-semibold text-rose-700 transition-colors duration-200 hover:bg-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/30">
+                                        {{ __('Reset to 0') }}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            @forelse ($receiveItems as $item)
                                 @php
                                     [$vTitle, $vSub] = $names($item->variant);
                                     $left = $item->quantity - $item->received_qty;
@@ -683,7 +724,12 @@
                                         @enderror
                                     </div>
                                 </div>
-                            @endforeach
+                            @empty
+                                <div
+                                    class="rounded-2xl bg-slate-50 px-4 py-8 text-center text-xs text-slate-400 dark:bg-white/[0.03]">
+                                    {{ __('No matching items in this purchase.') }}
+                                </div>
+                            @endforelse
                         </div>
                     @else
                         <div
@@ -740,6 +786,8 @@
         </div>
     @endif
 
+
+
     {{-- Confirmation Dialog --}}
     <div x-show="box" x-cloak x-transition.opacity @keydown.escape.window="box = null"
         class="fixed inset-0 z-[55] flex items-center justify-center p-4">
@@ -786,12 +834,4 @@
         </figure>
     </div>
 
-    {{-- Toast --}}
-    {{-- <div x-show="toast" x-cloak x-transition
-        class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
-        <i class="bi"
-            :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
-                'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
-        <span x-text="toast?.message"></span>
-    </div> --}}
 </div>
