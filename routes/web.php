@@ -33,6 +33,7 @@ use App\Livewire\Admin\Setting\Clients\ClientList;
 use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
+use App\Livewire\Admin\Setting\System\SettingPage;
 use App\Livewire\Admin\Setting\Users\UserList;
 
 // Locale switching
@@ -230,9 +231,9 @@ Route::middleware(['auth'])
                     ->middleware('permission:roles.view')
                     ->name('roles');
 
-                // Route::get('/system-configuration', SystemConfigurationList::class)
-                //     ->middleware('permission:system-configuration.view')
-                //     ->name('system-configuration');
+                Route::get('/system-configuration', SettingPage::class)
+                    ->middleware('permission:system-configuration.view')
+                    ->name('system-configuration');
             });
 
         // ---------- Logout ----------
