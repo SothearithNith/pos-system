@@ -715,7 +715,7 @@
                                         </p>
                                     </div>
                                     <div class="w-28">
-                                        <input type="number" min="0" max="{{ $left }}"
+                                        <input type="number" min="0" max="{{ $left }}" id=""
                                             wire:model="receiveQty.{{ $item->id }}"
                                             class="{{ $input }} text-center font-semibold tabular-nums"
                                             @disabled($left <= 0)>

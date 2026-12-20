@@ -744,5 +744,20 @@
     "Reset to 0": "កំណត់ឡើងវិញទៅ ០",
     "Fill remaining": "បំពេញផ្នែកដែលនៅសល់",
     "Partial receive: only matching variants shown will be received.": "ការទទួលដោយផ្នែក៖ មានតែប្រភេទរង (variants) ដែលបង្ហាញថាត្រូវគ្នាទេ ទើបត្រូវបានទទួល។",
-    "No matching items in this purchase.": "មិនមានធាតុដែលត្រូវគ្នានៅក្នុងការទិញនេះទេ។"
+    "No matching items in this purchase.": "មិនមានធាតុដែលត្រូវគ្នានៅក្នុងការទិញនេះទេ។",
+    "Nothing to receive.": "គ្មានអ្វីត្រូវទទួលបានទេ។",
+    "Cannot receive more than ordered": "មិនអាចទទួលលើសពីចំនួនដែលបានបញ្ជាទិញនោះទេ",
+    "Period": "រយៈពេល",
+    "Search by code or name…": "ស្វែងរកតាមលេខកូដ ឬឈ្មោះ…",
+    "Usage": "ការប្រើប្រាស់",
+    "off the price": "បញ្ចុះតម្លៃ",
+    "Search by product name, SKU or barcode…": "ស្វែងរកតាមឈ្មោះផលិតផល SKU ឬបាកូដ…",
+    "Selected products": "ផលិតផលដែលបានជ្រើសរើស",
+    "Automatic": "ស្វ័យប្រវត្តិ",
+    "Clear all": "លុបទាំងអស់",
+    "Edit discount": "កែសម្រួលការបញ្ចុះតម្លៃ",
+    "Search product name (EN / KH)…": "ស្វែងរកឈ្មោះផលិតផល (អង់គ្លេស / ខ្មែរ)…",
+    "Variants / Items": "ប្រភេទផ្សេងៗ / មុខទំនិញ",
+    "Create your first stock check to get started.": "បង្កើតការត្រួតពិនិត្យស្តុកលើកដំបូងរបស់អ្នក ដើម្បីចាប់ផ្តើម។",
+    "Search check number or note…": "ស្វែងរកលេខមូលប្បទានប័ត្រ ឬកំណត់ចំណាំ…","Your counts will be saved and stock at Main Warehouse will be updated.":"ទិន្នន័យរាប់របស់អ្នកនឹងត្រូវបានរក្សាទុក ហើយស្តុកនៅឃ្លាំងមេនឹងត្រូវបានធ្វើបច្ចុប្បន្នភាព។"
 }

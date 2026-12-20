@@ -35,12 +35,9 @@
     ];
 @endphp
 
-<div class="space-y-6" x-data="{ preview: null }">
-
-    {{-- Header --}}
+<div class="space-y-6" x-data="{ preview: null }"> 
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">{{ __('Products') }}</h1>
             <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
                 {{ $isPlatform
                     ? __('Manage standard items, services, and combos across all clients.')
@@ -128,7 +125,7 @@
             <div class="relative flex-1">
                 <i
                     class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                <input type="search" wire:model.live.debounce.300ms="search"
+                <input type="search" wire:model.live.debounce.300ms="search" id=""
                     placeholder="{{ __('Search product name (EN / KH)…') }}" class="{{ $input }} pl-10">
             </div>
 
