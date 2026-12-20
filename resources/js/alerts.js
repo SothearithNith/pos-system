@@ -2,37 +2,45 @@ import Swal from "sweetalert2";
 
 window.Swal = Swal;
 
-const isDark = () => document.documentElement.classList.contains("dark");
+// Bootstrap Icons (already loaded in the layout)
+const ICONS = {
+    success: "bi-check-lg",
+    error: "bi-x-lg",
+    warning: "bi-exclamation-lg",
+    info: "bi-info-lg",
+    question: "bi-question-lg",
+};
 
-// Matches the app theme (light / dark) at the moment the alert opens.
-const colors = () =>
-    isDark()
-        ? { background: "#0f172a", color: "#e2e8f0" }
-        : { background: "#ffffff", color: "#0f172a" };
+const known = (type) => (ICONS[type] ? type : "info");
+const iconHtml = (type) => `<i class="bi ${ICONS[known(type)]}"></i>`;
 
-const modalBase = () => ({
-    ...colors(),
-    confirmButtonColor: "#4f46e5",
-    cancelButtonColor: "#64748b",
+const modal = ({ type = "info", icon = type, danger = false } = {}) => ({
+    buttonsStyling: false,
+    iconHtml: iconHtml(icon),
     customClass: {
-        popup: "!rounded-3xl",
-        confirmButton: "!rounded-xl !px-5 !py-2.5 !font-semibold",
-        cancelButton: "!rounded-xl !px-5 !py-2.5 !font-semibold",
+        popup: `app-modal app-${known(type)}`,
+        confirmButton: `app-btn ${danger ? "app-btn--danger" : "app-btn--primary"}`,
+        cancelButton: "app-btn app-btn--ghost",
     },
 });
 
 /** Small message in the top-right corner. Good for "saved", "created", "deleted". */
-export function toast(type, message) {
+export function toast(type = "success", message = "") {
+    type = known(type);
+
     Swal.fire({
-        ...colors(),
         toast: true,
+        backdrop: false,
         position: "top-end",
         icon: type,
+        iconHtml: iconHtml(type),
         title: message,
         showConfirmButton: false,
         timer: 3500,
         timerProgressBar: true,
-        customClass: { popup: "!rounded-2xl" },
+        showClass: { popup: "app-toast-in" },
+        hideClass: { popup: "app-toast-out" },
+        customClass: { popup: `app-toast app-${type}` },
         didOpen: (el) => {
             el.addEventListener("mouseenter", Swal.stopTimer);
             el.addEventListener("mouseleave", Swal.resumeTimer);
@@ -48,25 +56,30 @@ export function alertBox({
     confirmText = "OK",
 }) {
     Swal.fire({
-        ...modalBase(),
-        icon: type,
+        ...modal({ type }),
+        icon: known(type),
         title,
         text,
         confirmButtonText: confirmText,
     });
 }
+
 /** Ask first, then dispatch a Livewire event if the user agrees. */
 export async function confirmAction({
     title = "",
     text = "",
-    callback, // was "event"
+    callback,
     params = {},
     confirmText = "Yes",
     cancelText = "Cancel",
     danger = false,
 }) {
     const result = await Swal.fire({
-        ...modalBase(),
+        ...modal({
+            type: danger ? "error" : "warning",
+            icon: "warning",
+            danger,
+        }),
         icon: "warning",
         title,
         text,
@@ -75,25 +88,31 @@ export async function confirmAction({
         focusCancel: danger,
         confirmButtonText: confirmText,
         cancelButtonText: cancelText,
-        confirmButtonColor: danger ? "#e11d48" : "#4f46e5",
     });
 
     if (result.isConfirmed && callback) {
-        window.Livewire.dispatch(callback, params); // was "event"
+        window.Livewire.dispatch(callback, params);
     }
 }
 
 // Livewire 3/4 puts named dispatch params directly on event.detail (older versions wrap them in an array).
-const payload = (e) => (Array.isArray(e.detail) ? e.detail[0] : e.detail) ?? {};
+const eventPayload = (e) =>
+    (Array.isArray(e.detail) ? e.detail[0] : e.detail) ?? {};
 
 window.addEventListener("swal:toast", (e) => {
-    const d = payload(e);
+    const d = eventPayload(e);
     toast(d.type ?? "success", d.message ?? "");
 });
-window.addEventListener("swal:alert", (e) => alertBox(payload(e)));
-window.addEventListener("swal:confirm", (e) => confirmAction(payload(e)));
+window.addEventListener("swal:alert", (e) => alertBox(eventPayload(e)));
+window.addEventListener("swal:confirm", (e) => confirmAction(eventPayload(e)));
 
-// Messages flashed with session()->flash('success', '...') before a redirect.
+// Legacy event name used by older components: { icon, title }
+window.addEventListener("swal-toast", (e) => {
+    const d = eventPayload(e);
+    toast(d.icon ?? "warning", d.title ?? "");
+});
+
+// Messages flashed with session()->flash(...) before a redirect.
 function readFlash() {
     const el = document.getElementById("flash-data");
     if (!el || el.dataset.done) return;

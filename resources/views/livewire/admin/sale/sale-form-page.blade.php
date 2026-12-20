@@ -273,7 +273,7 @@
                         <div class="relative">
                             <i
                                 class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                            <input type="search" wire:model.live.debounce.250ms="variantSearch"
+                            <input type="search" wire:model.live.debounce.250ms="variantSearch" id=""
                                 placeholder="{{ __('Search size, color, SKU, or barcode…') }}"
                                 class="{{ $input }} pl-10">
                         </div>
@@ -330,7 +330,8 @@
                                         </div>
                                     @endif
 
-                                    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+                                    <div
+                                        class="mt-3 mb-3 ml-2 mr-2 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
                                         @foreach ($groupVariants as $v)
                                             @php
                                                 $inCart =
@@ -891,29 +892,3 @@
         </div>
     @endif
 </div>
-
-@script
-    <script>
-        const Toast = Swal.mixin({
-            toast: true,
-            position: 'top-end',
-            showConfirmButton: false,
-            timer: 3000,
-            timerProgressBar: true,
-            didOpen: (toast) => {
-                toast.onmouseenter = Swal.stopTimer;
-                toast.onmouseleave = Swal.resumeTimer;
-            }
-        });
-
-        $wire.on('swal-toast', ({
-            icon = 'warning',
-            title = ''
-        }) => {
-            Toast.fire({
-                icon,
-                title
-            });
-        });
-    </script>
-@endscript

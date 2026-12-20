@@ -114,7 +114,7 @@
 </head>
 
 <body class="bg-[#EEF1F6] text-slate-800 dark:bg-[#0B0F17] dark:text-slate-200 antialiased transition-colors"
-    style="font-family: 'Plus Jakarta Sans', 'Noto Sans Khmer', sans-serif;"> 
+    style="font-family: 'Plus Jakarta Sans', 'Noto Sans Khmer', sans-serif;">
     <div x-data="{
         sidebarOpen: false,
         collapsed: document.documentElement.dataset.collapsed === '1',
@@ -217,6 +217,26 @@
             </main>
         </div>
     </div>
+
+    {{-- Messages flashed before a redirect (read by resources/js/alerts.js) --}}
+    @php
+        $flash = collect(['success', 'error', 'warning', 'info'])
+            ->filter(fn($t) => session()->has($t) && is_string(session($t)))
+            ->map(fn($t) => ['type' => $t, 'message' => session($t)])
+            ->values()
+            ->all();
+
+        $flashed = session('toast');
+        if (is_array($flashed) && !empty($flashed['message'])) {
+            $flash[] = [
+                'type' => $flashed['type'] ?? 'success',
+                'message' => $flashed['message'],
+            ];
+        }
+    @endphp
+    @if ($flash)
+        <div id="flash-data" class="hidden" data-flash="{{ json_encode($flash) }}"></div>
+    @endif
 
     @livewireScripts
     @stack('scripts')
