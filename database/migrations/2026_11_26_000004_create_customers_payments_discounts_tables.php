@@ -44,7 +44,11 @@ return new class extends Migration
             $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
             $t->string('type', 30);
             $t->unsignedBigInteger('last_number')->default(0);
-
+            $t->string('pattern', 120)->nullable();
+            $t->string('prefix', 20)->nullable();
+            $t->unsignedTinyInteger('pad_length')->default(4);
+            $t->string('reset_period', 16)->default('never');
+            $t->string('period_key', 10)->nullable();
             $t->primary(['client_id', 'type']);
         });
 
@@ -60,7 +64,7 @@ return new class extends Migration
             $t->string('address')->nullable();
             $t->date('birthday')->nullable();
             $t->text('note')->nullable();
-            $t->boolean('is_default')->default(false); 
+            $t->boolean('is_default')->default(false);
             // personal discount (overrides group discount when set)
             $t->string('discount_type', 10)->nullable();   // percent | fixed
             $t->decimal('discount_value', 12, 2)->default(0);
