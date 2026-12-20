@@ -562,7 +562,7 @@
                                 <div class="relative">
                                     <i
                                         class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                                    <input type="search" wire:model.live.debounce.250ms="productSearch"
+                                    <input type="search" wire:model.live.debounce.250ms="productSearch" id=""
                                         placeholder="{{ __('Search by product name, SKU or barcode…') }}"
                                         class="{{ $input }} pl-10" autocomplete="off">
 
