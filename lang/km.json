@@ -782,5 +782,14 @@
     "Counting started. Enter what you find on the shelf.": "ការរាប់បានចាប់ផ្តើមហើយ។ សូមបញ្ចូលអ្វីដែលអ្នកបានរកឃើញនៅលើធ្នើ។",
     "Cancel this stock check?": "លុបចោលការពិនិត្យមើលស្តុកនេះឬ?",
     "Counts will not be applied to stock. This cannot be undone.": "ចំនួនទាំងនេះនឹងមិនត្រូវបានបញ្ចូលទៅក្នុងស្តុកទេ។ សកម្មភាពនេះមិនអាចត្រឡប់ក្រោយវិញបានទេ។",
-    "Save": "រក្សារ","All items":"ទំនិញទាំងអស់"
+    "Save": "រក្សារ",
+    "All items": "ទំនិញទាំងអស់",
+    "Scan barcode or search product, SKU, color, size…": "ស្កេនបាកូដ ឬស្វែងរកផលិតផល, SKU, ពណ៌, ទំហំ…",
+    "Enter: next · =: same as system · ↑↓: move · Ctrl+S: save · Autosaves every minute": "Enter៖ បន្ទាប់ · =៖ ដូចគ្នានឹងប្រព័ន្ធ · ↑↓៖ ផ្លាស់ទី · Ctrl+S៖ រក្សាទុក · រក្សាទុកដោយស្វ័យប្រវត្តិរៀងរាល់មួយនាទី",
+    "counted": "បានរាប់",
+    "Draft saved :time": "សេចក្តីព្រាងត្រូវបានរក្សាទុក :time",
+    "Save & exit": "រក្សាទុក និងចេញ",
+    "Stock check completed. Stock levels have been updated.": "ការពិនិត្យស្តុកត្រូវបានបញ្ចប់។ កម្រិតស្តុកត្រូវបានធ្វើបច្ចុប្បន្នភាពហើយ។",
+    "Start": "ចាប់ផ្ដើម",
+    "Every item at :loc will be listed with its system quantity so your team can enter what they count.": "រាល់ទំនិញនៅទីតាំង :loc នឹងត្រូវបានបង្ហាញរួមជាមួយបរិមាណដែលមានក្នុងប្រព័ន្ធ ដើម្បីឱ្យក្រុមការងាររបស់អ្នកអាចបញ្ចូលចំនួនដែលពួកគេបានរាប់ជាក់ស្តែង។"
 }

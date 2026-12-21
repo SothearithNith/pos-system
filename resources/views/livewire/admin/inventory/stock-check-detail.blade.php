@@ -223,7 +223,7 @@
 
         <div x-ref="list" class="scroll-mt-4 space-y-3">
             <div class="flex flex-col gap-2 sm:flex-row">
-                <input type="search" data-search wire:model.live.debounce.300ms="search"
+                <input type="search" data-search wire:model.live.debounce.300ms="search" id=""
                     @if ($counting) @keydown.enter.prevent="$wire.set('search', $el.value).then(() => $nextTick(() => focusInput(inputs()[0])))" @endif
                     class="{{ $input }} flex-1"
                     placeholder="{{ __('Scan barcode or search product, SKU, color, size…') }}">

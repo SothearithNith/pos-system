@@ -815,6 +815,6 @@ class StockCheckDetail extends Component
         }
 
         return view('livewire.admin.inventory.stock-check-detail')
-            ->title(__('Stock Check') . ' ' . $this->stockCheck->check_no);
+            ->title('Stock Check' . ' ' . $this->stockCheck->check_no);
     }
 }
