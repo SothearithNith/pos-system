@@ -56,7 +56,10 @@ class CodeNumberingTab extends Component
 
     public function mount(): void
     {
-        abort_unless($this->scopedClientId, 403);
+        if (!auth()->user()->hasRole('Master Admin')) {
+            abort_unless($this->scopedClientId, 403);
+        }
+
         $this->loadRows();
     }
 

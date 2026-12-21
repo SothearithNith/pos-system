@@ -29,7 +29,10 @@ class ExchangeRateTab extends Component
 
     public function mount(): void
     {
-        abort_unless($this->scopedClientId, 403);
+        abort_unless(
+            auth()->user()->hasRole('Master Admin') || $this->scopedClientId,
+            403
+        );
 
         $client = DB::table('clients')->where('id', $this->scopedClientId)->first();
         if (! $client) {
