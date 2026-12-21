@@ -37,7 +37,6 @@ class SaleService
         }
     }
 
-    /** Create a completed sale (full, partial, or due) or a held one ("hold": true). Stock is deducted immediately for both. */
     public function create(User $user, array $data): Sale
     {
         return DB::transaction(function () use ($user, $data) {
@@ -46,7 +45,7 @@ class SaleService
             $rate = (float) ($data['exchange_rate'] ?? 1);
             $rate = $rate > 0 ? $rate : 1.0;
 
-            $customer = isset($data['customer_id']) ? Customer::with('group')->find($data['customer_id']) : null;
+            $customer = $this->resolveCustomer($user, $data);
 
             $lines = $this->buildLines($locationId, $data['items']);
             $subtotal = round(collect($lines)->sum('line_total'), 2);
@@ -92,7 +91,8 @@ class SaleService
             $this->deductStockForSale($sale, $user->id);
 
             if (! $hold) {
-                $this->finalizePaymentAndStats($sale, $user, $data['payments'] ?? []);
+                $payments = $this->paymentsFor($data['pay_mode'] ?? 'full', $total, $data['payments'] ?? []);
+                $this->finalizePaymentAndStats($sale, $user, $payments);
             }
 
             return $sale->refresh();
@@ -103,7 +103,7 @@ class SaleService
     public function quote(User $user, array $data, ?int $locationId = null): array
     {
         $locationId ??= $this->openShift($user)->register->location_id;
-        $customer = isset($data['customer_id']) ? Customer::with('group')->find($data['customer_id']) : null;
+        $customer = $this->resolveCustomer($user, $data);
 
         $lines = $this->buildLines($locationId, $data['items']);
         $subtotal = round(collect($lines)->sum('line_total'), 2);
@@ -190,10 +190,9 @@ class SaleService
         });
     }
 
-    /** hold -> completed (stock was already deducted on hold; records payment & completes) */
-    public function checkout(Sale $sale, User $user, array $payments = []): Sale
+    public function checkout(Sale $sale, User $user, array $payments = [], string $payMode = 'full'): Sale
     {
-        return DB::transaction(function () use ($sale, $user, $payments) {
+        return DB::transaction(function () use ($sale, $user, $payments, $payMode) {
             $s = Sale::withoutGlobalScopes()->whereKey($sale->id)->lockForUpdate()->first();
 
             if ($s->status !== 'hold') {
@@ -204,6 +203,8 @@ class SaleService
             if ($shift->register->location_id !== $s->location_id) {
                 throw new StockException("Open a shift at this sale's location first.");
             }
+
+            $payments = $this->paymentsFor($payMode, (float) $s->total, $payments);
 
             $s->update(['cash_shift_id' => $shift->id]);
             $this->finalizePaymentAndStats($s, $user, $payments);
@@ -380,21 +381,35 @@ class SaleService
 
     private function restoreStockForSale(Sale $sale, int $userId, string $notePrefix): void
     {
-        $movements = $sale->stockMovements()->where('type', 'sale');
+        $net = [];
 
-        foreach ($movements as $m) {
+        foreach ($sale->stockMovements() as $m) {
+            if (! $m->variant_id) {
+                continue;
+            }
+
             $qty = abs((int) ($m->quantity ?? $m->qty ?? 0));
-            if ($qty <= 0 || ! $m->variant_id) {
+
+            if ($m->type === 'sale') {
+                $net[$m->variant_id]['qty'] = ($net[$m->variant_id]['qty'] ?? 0) + $qty;
+                $net[$m->variant_id]['cost'] = (float) ($m->unit_cost ?? 0);
+            } elseif ($m->type === 'sale_void') {
+                $net[$m->variant_id]['qty'] = ($net[$m->variant_id]['qty'] ?? 0) - $qty;
+            }
+        }
+
+        foreach ($net as $variantId => $row) {
+            if (($row['qty'] ?? 0) <= 0) {
                 continue;
             }
 
             $this->stock->move(
                 clientId: $sale->client_id,
                 locationId: $sale->location_id,
-                variantId: $m->variant_id,
+                variantId: $variantId,
                 type: 'sale_void',
-                qty: $qty,
-                unitCost: (float) ($m->unit_cost ?? 0),
+                qty: $row['qty'],
+                unitCost: (float) ($row['cost'] ?? 0),
                 refType: 'sales',
                 refId: (string) $sale->id,
                 note: $notePrefix,
@@ -402,8 +417,6 @@ class SaleService
             );
         }
     }
-
-
     private function variantCost(int $locationId, string $variantId, float $fallback = 0): float
     {
         $avg = (float) Stock::withoutGlobalScopes()
@@ -821,5 +834,35 @@ class SaleService
             ->where('status', 'open')
             ->first()
             ?? throw new StockException('Open a cash shift before selling.');
+    }
+
+    /** customer_id absent => default customer (web page default); null => walk-in */
+    private function resolveCustomer(User $user, array $data): ?Customer
+    {
+        if (array_key_exists('customer_id', $data)) {
+            return $data['customer_id'] ? Customer::with('group')->find($data['customer_id']) : null;
+        }
+
+        return Customer::with('group')
+            ->where('client_id', $user->client_id)
+            ->where('is_default', true)
+            ->where('is_active', true)
+            ->first();
+    }
+
+    /** Same rule as the web page: no payment + not Due + total > 0 => error */
+    private function paymentsFor(string $payMode, float $total, array $payments): array
+    {
+        if ($payMode === 'due') {
+            return [];
+        }
+
+        $paid = collect($payments)->sum(fn($p) => (float) ($p['amount'] ?? 0));
+
+        if ($total > 0 && $paid <= 0) {
+            throw new StockException('Enter a payment amount or switch to Pay Later (Due).');
+        }
+
+        return $payments;
     }
 }

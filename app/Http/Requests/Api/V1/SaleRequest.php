@@ -19,6 +19,7 @@ class SaleRequest extends FormRequest
 
         $rules = [
             'hold' => ['sometimes', 'boolean'],
+            'pay_mode' => ['sometimes', Rule::in(['full', 'partial', 'due'])],
             'customer_id' => ['nullable', Rule::exists('customers', 'id')->where('client_id', $clientId)],
             'currency' => ['sometimes', 'string', 'size:3'],
             'exchange_rate' => ['sometimes', 'numeric', 'gt:0'],
@@ -39,8 +40,9 @@ class SaleRequest extends FormRequest
             'items.*.discount_value' => ['nullable', 'numeric', 'min:0'],
         ];
 
-        // Payments are optional (omitted or empty [] for Hold and Due sales)
-        if ($this->filled('payments')) {
+        $skipPayments = $this->boolean('hold') || $this->input('pay_mode') === 'due';
+
+        if (! $skipPayments && $this->filled('payments')) {
             $rules = [...$rules, ...Rules::payments($clientId, 'sometimes')];
         } else {
             $rules['payments'] = ['sometimes', 'nullable', 'array'];
@@ -81,6 +83,39 @@ class SaleRequest extends FormRequest
             'items.*.discount_type.in' => 'The item discount type must be percent or fixed.',
             'items.*.discount_value.numeric' => 'The item discount value must be a number.',
             'items.*.discount_value.min' => 'The item discount value must be at least 0.',
+            'pay_mode.in' => 'The pay mode must be full, partial or due.',
         ];
+    }
+    protected function prepareForValidation(): void
+    {
+        $merge = [];
+
+        // Same as web payload(): a discount only counts when value > 0
+        if (is_array($discount = $this->input('discount'))) {
+            $value = (float) ($discount['value'] ?? 0);
+            $merge['discount'] = (! empty($discount['type']) && $value > 0)
+                ? ['type' => $discount['type'], 'value' => $value]
+                : null;
+        }
+
+        if (is_array($items = $this->input('items'))) {
+            $merge['items'] = array_map(function ($i) {
+                if (! is_array($i)) {
+                    return $i;
+                }
+                $value = (float) ($i['discount_value'] ?? 0);
+                $has = ! empty($i['discount_type']) && $value > 0;
+                $i['discount_type'] = $has ? $i['discount_type'] : null;
+                $i['discount_value'] = $has ? $value : null;
+
+                return $i;
+            }, $items);
+        }
+
+        if ($this->has('currency')) {
+            $merge['currency'] = strtoupper((string) $this->input('currency'));
+        }
+
+        $this->merge($merge);
     }
 }

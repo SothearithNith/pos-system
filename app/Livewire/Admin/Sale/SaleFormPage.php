@@ -359,6 +359,7 @@ class SaleFormPage extends Component
 
         $data = $this->validatedPayload($hold || $isDue);
         $data['hold'] = $hold;
+        $data['pay_mode'] = $isDue ? 'due' : $this->payMode;
 
         if ($isDue) {
             $data['payments'] = [];
@@ -382,7 +383,7 @@ class SaleFormPage extends Component
 
                 return $hold
                     ? $updated
-                    : $service->checkout($updated, auth()->user(), $data['payments'] ?? []);
+                    : $service->checkout($updated, auth()->user(), $data['payments'] ?? [], $data['pay_mode']); // NEW arg
             }
 
             return $service->create(auth()->user(), $data);
@@ -679,21 +680,19 @@ class SaleFormPage extends Component
             'hasMore' => $products->count() > $this->limit,
         ];
     }
-    #[On('sale-show-delete')]
-    public function delete(SaleService $service): void
+    #[On('sales-delete')]
+    public function delete($id, SaleService $service): void
     {
         $this->guardOperator();
-        $sale = $this->findSale($this->saleId);
+        $sale = $this->findSale($id);
 
         if ($sale->status !== 'hold') {
             $this->toast('error', __('Only held sales can be deleted.'));
-
             return;
         }
 
         if ($this->attempt(fn() => $service->deleteHold($sale, auth()->user()))) {
-            $this->flashToast(__('Held sale deleted and stock returned.'));
-            $this->redirectRoute('admin.sales', navigate: true);
+            $this->toast('success', __('Held sale deleted and stock returned.'));
         }
     }
 
