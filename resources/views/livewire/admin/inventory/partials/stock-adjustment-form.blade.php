@@ -108,7 +108,7 @@
                                 @disabled($variants->where('added', false)->isEmpty())><i class="bi bi-check2-all"></i> {{ __('Add all') }}</button>
                         </div>
                         <input type="search" wire:model.live.debounce.250ms="variantSearch" @keydown.enter.prevent
-                            class="{{ $input }}" placeholder="{{ __('Filter by SKU, barcode, color or size…') }}">
+                            class="{{ $input }}" placeholder="{{ __('Filter by SKU, barcode, color or size…') }}" id="">
                         <div class="grid max-h-56 grid-cols-2 gap-2 lg:grid-cols-4 overflow-y-auto p-0.5">
                             @forelse ($variants as $v)
                                 <button type="button" wire:key="v-{{ $v['variant_id'] }}"
