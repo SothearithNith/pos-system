@@ -321,6 +321,7 @@ Route::prefix('v1')->group(function () {
         // ---------------- Sales ----------------
         Route::controller(SaleController::class)->prefix('sales')->group(function () {
             Route::get('/', 'index')->middleware('permission:sales.view');
+            Route::post('/quote', 'quote')->middleware('permission:sales.create');
             Route::post('/', 'store')->middleware('permission:sales.create');
             Route::get('/{sale}', 'show')->middleware('permission:sales.view');
             Route::put('/{sale}/update', 'update')->middleware('permission:sales.create');
