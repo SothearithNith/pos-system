@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\System;
 
+use App\Models\Role;
 use Livewire\Component;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -20,6 +21,7 @@ class SettingPage extends Component
     }
     public function render()
     {
+
         return view('livewire.admin.setting.system.setting-page');
     }
 }

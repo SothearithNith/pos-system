@@ -31,18 +31,18 @@ class RoleSeeder extends Seeder
         'suppliers' => ['view', 'create', 'update', 'delete'],
 
         // inventory
-        'stocks'            => ['view', 'create', 'update'],                          // create = opening stock, update = min_quantity
-        'stock-movements'   => ['view'],
-        'stock-checks'      => ['view', 'create', 'update', 'delete', 'approve'],     // start / counts / cancel = update, complete = approve
+        'stocks' => ['view', 'create', 'update'],                          // create = opening stock, update = min_quantity
+        'stock-movements' => ['view'],
+        'stock-checks' => ['view', 'create', 'update', 'delete', 'approve'],     // start / counts / cancel = update, complete = approve
         'stock-adjustments' => ['view', 'create', 'update', 'delete', 'approve'],     // cancel = update
-        'stock-transfers'   => ['view', 'create', 'update', 'delete', 'receive'],     // ship / cancel = update
+        'stock-transfers' => ['view', 'create', 'update', 'delete', 'receive'],     // ship / cancel = update
 
         // catalog (variants use the products.* permissions)
-        'products'   => ['view', 'create', 'update', 'delete'],
-        'brands'     => ['view', 'create', 'update', 'delete'],
+        'products' => ['view', 'create', 'update', 'delete'],
+        'brands' => ['view', 'create', 'update', 'delete'],
         'categories' => ['view', 'create', 'update', 'delete'],
-        'colors'     => ['view', 'manage'],   // shared lists, managed by the platform
-        'sizes'      => ['view', 'manage'],
+        'colors' => ['view', 'manage'],   // shared lists, managed by the platform
+        'sizes'  => ['view', 'manage'],
 
         // customers
         'customers'       => ['view', 'create', 'update', 'delete'],
@@ -63,10 +63,10 @@ class RoleSeeder extends Seeder
         'branches'             => ['view', 'create', 'update', 'delete'],
         'stock-locations'      => ['view', 'create', 'update', 'delete'],
         'payment-methods'      => ['view', 'create', 'update', 'delete'],
-        'users'                => ['view', 'create', 'update', 'delete'],
-        'roles'                => ['view', 'create', 'update', 'delete'],
+        'users' => ['view', 'create', 'update', 'delete'],
+        'roles'  => ['view', 'create', 'update', 'delete'],
         'system-configuration' => ['view', 'update'],
-        'clients'              => ['view', 'create', 'update', 'delete'],   // lives under Settings in the menu
+        'clients' => ['view', 'create', 'update', 'delete'],   // lives under Settings in the menu
     ];
 
     /**
