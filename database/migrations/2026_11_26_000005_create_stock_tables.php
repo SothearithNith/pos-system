@@ -84,6 +84,7 @@ return new class extends Migration
             $t->foreignId('location_id')->constrained('stock_locations')->cascadeOnDelete();
             $t->string('check_no');
             $t->string('status', 20)->default('draft');       // draft | counting | completed | cancelled
+            $t->json('matched_counts')->nullable();
             // when a check is completed, differences are posted through a stock_adjustment (reason 'stock_count')
             $t->text('note')->nullable();
             $t->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();

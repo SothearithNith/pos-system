@@ -1,29 +1,30 @@
 <?php
 
-// app/Livewire/Admin/Inventory/StockCheckDetail.php
-
 namespace App\Livewire\Admin\Inventory;
 
 use App\Exceptions\StockException;
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Stock;
 use App\Models\StockCheck;
 use App\Services\ImageUploadService;
 use App\Services\StockService;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
 #[Layout('layouts.app')]
 class StockCheckDetail extends Component
 {
-    private const VARIANT_WITH = ['variant.product', 'variant.color', 'variant.size'];
+    use WithAlerts;
 
-    /** columns that may hold the stored image path, first filled one wins */
-    private const IMAGE_COLUMNS = ['image', 'image_url'];
+    private const VARIANT_WITH = ['variant.product', 'variant.color', 'variant.size'];
 
     public const PER_PAGE = [25, 50, 100];
 
@@ -50,19 +51,34 @@ class StockCheckDetail extends Component
     public bool $editingNote = false;
 
     public bool $showComplete = false;
-    public ?string $confirm = null; // start | cancel | match
+
+    /** last successful draft save, shown in the action bar */
+    public ?string $savedAt = null;
 
     public function mount(StockCheck $stockCheck): void
     {
         $this->stockCheck = $stockCheck->load('location');
         $this->headerNote = (string) $stockCheck->note;
         $this->loadEntries();
+
+        // resuming a draft: show when it was last saved
+        if ($this->isCounting()) {
+            $last = $this->stockCheck->items()->max('updated_at');
+
+            // matching counts live on the check itself, not in the items table
+            if ($this->matchedCounts() !== []) {
+                $last = max($last ? Carbon::parse($last) : null, $this->stockCheck->updated_at);
+            }
+
+            $this->savedAt = $last ? Carbon::parse($last)->format('d M · H:i') : null;
+        }
     }
 
     public function updatedSearch(): void
     {
         $this->page = 1;
     }
+
     public function updatedFilter(): void
     {
         $this->page = 1;
@@ -98,6 +114,7 @@ class StockCheckDetail extends Component
     {
         $this->gotoPage($this->page + 1);
     }
+
     public function previousPage(): void
     {
         $this->gotoPage($this->page - 1);
@@ -108,10 +125,9 @@ class StockCheckDetail extends Component
      | --------------------------------------------------------------- */
 
     /**
-     * counting  -> every variant of the location (live from `stocks`) with saved differences merged in
-     * otherwise -> only the stored difference rows
-     *
-     * Sorted by product, then SKU, so the variants of a product stay together.
+     * counting  -> every variant of the location (live from `stocks`) with saved counts merged in
+     *              (differences from `stock_check_items`, matches from `stock_checks.matched_counts`)
+     * otherwise -> only the stored rows
      */
     #[Computed]
     public function lines(): Collection
@@ -130,8 +146,11 @@ class StockCheckDetail extends Component
             ->get()
             ->keyBy('variant_id');
 
-        $lines = $stocks->map(function ($stock) use ($stored) {
-            $row = $stored->get($stock->variant_id);
+        $matched = $this->matchedCounts();
+
+        $lines = $stocks->map(function ($stock) use ($stored, $matched) {
+            $row = $stored->get($stock->variant_id)
+                ?? $this->matchedRow($matched[$stock->variant_id] ?? null);
 
             return $this->line($stock->variant_id, $stock->variant, $row?->system_qty ?? $stock->quantity, $row, $stock);
         });
@@ -141,6 +160,33 @@ class StockCheckDetail extends Component
             ->map(fn($row) => $this->line($row->variant_id, $row->variant, $row->system_qty, $row));
 
         return $this->sortLines($lines->concat($extra));
+    }
+
+    /** draft counts that equal the system qty: [variant_id => ['qty' => int, 'note' => ?string]] */
+    private function matchedCounts(): array
+    {
+        $raw = $this->stockCheck->getAttribute('matched_counts');
+
+        if (is_string($raw)) {
+            $raw = json_decode($raw, true);
+        }
+
+        return is_array($raw) ? $raw : [];
+    }
+
+    /** a saved match, shaped like a stock_check_items row */
+    private function matchedRow(?array $match): ?object
+    {
+        if ($match === null) {
+            return null;
+        }
+
+        return (object) [
+            'system_qty' => (int) $match['qty'],
+            'counted_qty' => (int) $match['qty'],
+            'difference_qty' => 0,
+            'note' => $match['note'] ?? null,
+        ];
     }
 
     /** product name -> product id -> sku */
@@ -157,64 +203,49 @@ class StockCheckDetail extends Component
         $productImage = $this->imageUrl($product);
         $ownImage = $this->imageUrl($variant);
 
+        $meta = collect([$variant?->color?->name_en, $variant?->size?->name_en])->filter()->implode(' · ');
+
         return [
-            'variant_id'     => $variantId,
-            // a line without a product is its own group
-            'product_id'     => (string) ($product?->getKey() ?? "variant-{$variantId}"),
-            'sku'            => (string) ($variant?->sku ?? '—'),
-            'name'           => $product?->name_en ?? $variant?->sku ?? __('Unknown product'),
-            'name_kh'        => $product?->name_kh,
-            'meta'           => collect([$variant?->color?->name_en, $variant?->size?->name_en])->filter()->implode(' · '),
-            'color_code'     => $variant?->color?->code,
-            'image'          => $ownImage ?? $productImage,   // variant image, product image as fallback
-            'own_image'      => $ownImage !== null,
-            'product_image'  => $productImage ?? $ownImage,
-            'system_qty'     => (int) $systemQty,
-            'counted_qty'    => $row?->counted_qty,
+            'variant_id' => $variantId,
+            'product_id' => (string) ($product?->getKey() ?? "variant-{$variantId}"),
+            'sku' => (string) ($variant?->sku ?? '—'),
+            'barcode' => (string) ($variant?->barcode ?? ''),
+            'name' => $product?->name_en ?? $variant?->sku ?? __('Unknown product'),
+            'name_kh' => $product?->name_kh,
+            'meta' => $meta !== '' ? $meta : (string) ($variant?->name_en ?? ''),
+            'color_code' => $variant?->color?->code,
+            'image' => $ownImage ?? $productImage,   // variant image, product image as fallback
+            'product_image' => $productImage ?? $ownImage,
+            'system_qty' => (int) $systemQty,
+            'counted_qty' => $row?->counted_qty,
             'difference_qty' => (int) ($row?->difference_qty ?? 0),
-            'note'           => $row?->note,
-            'min_quantity'   => $stock?->min_quantity,
-            'avg_cost'       => $stock ? (float) $stock->avg_cost : null,
+            'note' => $row?->note,
+            'min_quantity' => $stock?->min_quantity,
+            'avg_cost' => $stock ? (float) $stock->avg_cost : null,
         ];
     }
 
-    /* ---------- images ---------- */
+    /* ---------- images (Product and Variant: image_url = stored path, image_link = external URL) ---------- */
 
-    /** stored path, read from the raw attributes so accessors cannot interfere */
-    private function rawImage($model): ?string
+    private function imageUrl($model): ?string
     {
         if (! $model) {
             return null;
         }
 
-        $attributes = $model->getAttributes();
+        $path = trim((string) ($model->getRawOriginal('image_url') ?? ''));
 
-        foreach (self::IMAGE_COLUMNS as $column) {
-            $path = $attributes[$column] ?? null;
-
-            if (is_string($path) && trim($path) !== '') {
-                return trim($path);
+        if ($path !== '') {
+            if (str_starts_with($path, 'http')) {
+                return $path;
             }
+
+            return app(ImageUploadService::class)->url($path) ?: Storage::url($path);
         }
 
-        return null;
-    }
+        $link = trim((string) ($model->getRawOriginal('image_link') ?? ''));
 
-    /** full URL of a model's image, or null */
-    private function imageUrl($model): ?string
-    {
-        $path = $this->rawImage($model);
-
-        if (! $path) {
-            return null;
-        }
-
-        if (str_starts_with($path, 'http')) {
-            return $path;
-        }
-
-        // same service as the API, with Storage as a safety net
-        return app(ImageUploadService::class)->url($path) ?: Storage::url($path);
+        return $link !== '' ? $link : null;
     }
 
     private function isCounting(): bool
@@ -253,7 +284,7 @@ class StockCheckDetail extends Component
             'net' => 0,
             'plus' => 0,
             'minus' => 0,
-            'value' => 0.0
+            'value' => 0.0,
         ];
 
         foreach ($this->lines as $line) {
@@ -288,7 +319,7 @@ class StockCheckDetail extends Component
         $q = mb_strtolower(trim($this->search));
 
         return $this->lines->filter(function (array $l) use ($q) {
-            if ($q !== '' && ! str_contains(mb_strtolower("{$l['sku']} {$l['name']} {$l['name_kh']} {$l['meta']}"), $q)) {
+            if ($q !== '' && ! str_contains(mb_strtolower("{$l['sku']} {$l['barcode']} {$l['name']} {$l['name_kh']} {$l['meta']}"), $q)) {
                 return false;
             }
 
@@ -301,10 +332,7 @@ class StockCheckDetail extends Component
         })->values();
     }
 
-    /**
-     * Per product (inside the current search / filter):
-     * product_id => ['total' => n, 'counted' => n, 'diff' => n]
-     */
+    /** product_id => ['total' => n, 'counted' => n, 'diff' => n] (inside the current search / filter) */
     #[Computed]
     public function groupStats(): array
     {
@@ -335,6 +363,22 @@ class StockCheckDetail extends Component
         return $this->filteredLines->forPage($this->page, $this->perPage)->values();
     }
 
+    /** paginator over the in-memory lines, for <x-pill-pagination> */
+    #[Computed]
+    public function paginator(): LengthAwarePaginator
+    {
+        return new LengthAwarePaginator(
+            $this->pageLines,
+            $this->filteredLines->count(),
+            $this->perPage,
+            $this->page,
+            [
+                'path'  => route('admin.stock-checks.show', $this->stockCheck),
+                'query' => array_filter(['search' => $this->search, 'filter' => $this->filter !== 'all' ? $this->filter : null]),
+            ],
+        );
+    }
+
     #[Computed]
     public function differencePreview(): Collection
     {
@@ -358,48 +402,219 @@ class StockCheckDetail extends Component
     }
 
     /* ---------------------------------------------------------------
+     |  Confirm dialogs (SweetAlert via WithAlerts)
+     | --------------------------------------------------------------- */
+
+    public function askStart(): void
+    {
+        $this->confirm(
+            'stock-check-start',
+            __('Start counting?'),
+            __('Every item at this location will be listed with its system quantity.'),
+            [],
+            false,
+            __('Start counting'),
+        );
+    }
+
+    public function askCancel(): void
+    {
+        $this->confirm(
+            'stock-check-cancel',
+            __('Cancel this stock check?'),
+            __('Counts will not be applied to stock. This cannot be undone.'),
+            [],
+            true,
+            __('Yes, cancel it'),
+        );
+    }
+
+    public function askMatch(): void
+    {
+        if (! $this->guardCounting()) {
+            return;
+        }
+
+        $n = $this->filteredLines->filter(fn($l) => $this->qtyOf($l) === null)->count();
+
+        if ($n === 0) {
+            $this->toast('info', __('Everything in this list is already counted.'));
+            return;
+        }
+
+        $this->confirm(
+            'stock-check-match',
+            __('Mark uncounted items as matching?'),
+            trans_choice(
+                'The uncounted item in this list will get its system quantity as the counted quantity. Only do this if you checked it.|The :n uncounted items in this list will get their system quantity as the counted quantity. Only do this if you checked them.',
+                $n,
+                ['n' => number_format($n)],
+            ),
+            [],
+            false,
+            __('Mark as matching'),
+        );
+    }
+
+    /** called by the page when the user clicks a link while there are unsaved counts */
+    public function askLeave(string $url): void
+    {
+        $this->confirm(
+            'stock-check-leave',
+            __('Leave without saving?'),
+            __('You have unsaved counts. They will be lost if you leave this page.'),
+            ['url' => $url],
+            true,
+            __('Leave page'),
+        );
+    }
+
+    /* ---------------------------------------------------------------
      |  Actions
      | --------------------------------------------------------------- */
 
+    #[On('stock-check-start')]
     public function start(StockService $service): void
     {
-        $this->confirm = null;
-
         try {
             $service->startCheck($this->stockCheck);
         } catch (StockException $e) {
-            $this->notify('error', $e->getMessage());
+            $this->toast('error', $e->getMessage());
             return;
         }
 
         $this->refreshCheck();
         $this->loadEntries();
-        $this->notify('success', __('Counting started. Enter what you find on the shelf.'));
+        $this->toast('success', __('Counting started. Enter what you find on the shelf.'));
     }
 
-    public function save(StockService $service): void
+    #[On('stock-check-leave')]
+    public function leave(string $url): void
     {
-        if (! $this->guardCounting() || ! $this->validateEntries()) {
+        // same site only
+        if (! str_starts_with($url, url('/'))) {
+            $this->toast('error', __('This link cannot be opened.'));
             return;
         }
 
-        $items = $this->payload();
+        $this->js('window.__scSkipGuard = true; Livewire.navigate(' . json_encode($url) . ');');
+    }
 
-        if ($items === []) {
-            $this->notify('warning', __('Enter at least one counted quantity before saving.'));
-            return;
+    /** "Save draft": keep status = counting, stay on the page */
+    public function save(): void
+    {
+        $this->persist(false);
+    }
+
+    /** "Save & exit": save the draft, then go back to the list */
+    public function saveAndExit()
+    {
+        if (! $this->persist(false, true)) {
+            return null;
+        }
+
+        $this->toast('info', __('Draft saved (:done of :total counted). You can continue later.', [
+            'done' => number_format($this->stats['counted']),
+            'total' => number_format($this->stats['total']),
+        ]));
+
+        return $this->redirectRoute('admin.stock-checks', navigate: true);
+    }
+
+    /** called by the page every minute while there are unsaved changes; no toast, no page jumps */
+    public function autosave(): void
+    {
+        $this->persist(true);
+    }
+
+    private function persist(bool $silent, bool $quiet = false): bool
+    {
+        if (! $this->guardCounting() || ! $this->validateEntries(! $silent)) {
+            return false;
         }
 
         try {
-            $service->saveCounts($this->stockCheck, $items);
+            DB::transaction(function () {
+                $this->deleteClearedCounts();
+                $this->saveDraftRows();
+            });
         } catch (StockException $e) {
-            $this->notify('error', $e->getMessage());
-            return;
+            $this->toast('error', $e->getMessage());
+            return false;
         }
 
+        $this->savedAt = now()->format('H:i');
         $this->refreshCheck();
         $this->dispatch('counts-saved');
-        $this->notify('success', trans_choice(':n count saved.|:n counts saved.', count($items), ['n' => count($items)]));
+
+        if (! $silent && ! $quiet) {
+            $this->toast('success', __('Draft saved (:done of :total counted). You can continue later.', [
+                'done' => number_format($this->stats['counted']),
+                'total' => number_format($this->stats['total']),
+            ]));
+        }
+
+        return true;
+    }
+
+    /**
+     * Draft save, so nothing is lost when the user leaves:
+     * differences -> stock_check_items
+     * matches     -> stock_checks.matched_counts (no item row)
+     */
+    private function saveDraftRows(): void
+    {
+        $lines = $this->lines->keyBy('variant_id');
+        $matched = [];
+
+        foreach ($this->payload() as $item) {
+            $line = $lines->get($item['variant_id']);
+
+            if (! $line) {
+                continue;
+            }
+
+            if ($item['counted_qty'] === $line['system_qty']) {
+                $matched[$item['variant_id']] = ['qty' => $item['counted_qty'], 'note' => $item['note']];
+                continue;
+            }
+
+            $this->stockCheck->items()->updateOrCreate(
+                ['variant_id' => $item['variant_id']],
+                [
+                    'system_qty' => $line['system_qty'],
+                    'counted_qty' => $item['counted_qty'],
+                    'difference_qty' => $item['counted_qty'] - $line['system_qty'],
+                    'note' => $item['note'],
+                ],
+            );
+        }
+
+        // remove rows that had a difference before and match now
+        if ($matched !== []) {
+            $this->stockCheck->items()->whereIn('variant_id', array_keys($matched))->delete();
+        }
+
+        // touch() also saves the filled attribute and updates updated_at
+        $this->stockCheck
+            ->forceFill(['matched_counts' => $matched !== [] ? json_encode($matched) : null])
+            ->touch();
+    }
+
+    /** counts the user emptied after an earlier save are removed from the draft */
+    private function deleteClearedCounts(): void
+    {
+        $valid = $this->lines->pluck('variant_id')->flip();
+
+        $cleared = collect($this->entries)
+            ->filter(fn($e, $id) => $valid->has($id) && (! isset($e['qty']) || $e['qty'] === ''))
+            ->keys()
+            ->map(fn($id) => (string) $id)
+            ->all();
+
+        if ($cleared !== []) {
+            $this->stockCheck->items()->whereIn('variant_id', $cleared)->delete();
+        }
     }
 
     public function askComplete(): void
@@ -413,25 +628,27 @@ class StockCheckDetail extends Component
 
     public function complete(StockService $service): void
     {
-        abort_unless($this->canApprove, 403, 'User does not have the right permissions.');
+        if (! $this->canApprove) {
+            $this->showComplete = false;
+            $this->toast('error', __('You do not have permission to complete a stock check.'));
+            return;
+        }
 
         if (! $this->guardCounting() || ! $this->validateEntries()) {
             $this->showComplete = false;
             return;
         }
 
-        $items = $this->payload();
-
         try {
-            DB::transaction(function () use ($service, $items) {
-                if ($items !== []) {
-                    $service->saveCounts($this->stockCheck, $items);
-                }
+            DB::transaction(function () use ($service) {
+                $this->deleteClearedCounts();
+                $this->saveDraftRows();
                 $service->completeCheck($this->stockCheck, auth()->id());
+                $this->stockCheck->forceFill(['matched_counts' => null])->save();
             });
         } catch (StockException $e) {
             $this->showComplete = false;
-            $this->notify('error', $e->getMessage());
+            $this->toast('error', $e->getMessage());
             return;
         }
 
@@ -441,31 +658,30 @@ class StockCheckDetail extends Component
         $this->page = 1;
         $this->refreshCheck();
         $this->dispatch('counts-saved');
-        $this->notify('success', __('Stock check completed. Stock levels have been updated.'));
+        $this->toast('success', __('Stock check completed. Stock levels have been updated.'));
     }
 
+    #[On('stock-check-cancel')]
     public function cancel(): void
     {
-        $this->confirm = null;
         $this->stockCheck->refresh();
 
         if (! in_array($this->stockCheck->status, ['draft', 'counting'], true)) {
-            $this->notify('error', __('Only draft or counting stock checks can be cancelled.'));
+            $this->toast('error', __('Only draft or counting stock checks can be cancelled.'));
             return;
         }
 
-        $this->stockCheck->update(['status' => 'cancelled']);
+        $this->stockCheck->forceFill(['status' => 'cancelled', 'matched_counts' => null])->save();
         $this->entries = [];
         $this->refreshCheck();
         $this->dispatch('counts-saved');
-        $this->notify('success', __('Stock check cancelled.'));
+        $this->toast('success', __('Stock check :no cancelled.', ['no' => $this->stockCheck->check_no]));
     }
 
     /** fill every *uncounted* line of the current filter/search with its system quantity */
+    #[On('stock-check-match')]
     public function matchVisible(): void
     {
-        $this->confirm = null;
-
         if (! $this->guardCounting()) {
             return;
         }
@@ -480,7 +696,7 @@ class StockCheckDetail extends Component
 
         $this->forgetComputed();
         $this->dispatch('counts-dirty');
-        $this->notify('success', trans_choice(':n item marked as matching. Remember to save.|:n items marked as matching. Remember to save.', $n, ['n' => $n]));
+        $this->toast('success', trans_choice(':n item marked as matching. Remember to save.|:n items marked as matching. Remember to save.', $n, ['n' => $n]));
     }
 
     public function saveNote(): void
@@ -488,14 +704,14 @@ class StockCheckDetail extends Component
         $this->stockCheck->refresh();
 
         if (! in_array($this->stockCheck->status, ['draft', 'counting'], true)) {
-            $this->notify('error', __('A completed or cancelled stock check cannot be edited.'));
+            $this->toast('error', __('A completed or cancelled stock check cannot be edited.'));
             return;
         }
 
         $this->validate(['headerNote' => ['nullable', 'string', 'max:1000']]);
         $this->stockCheck->update(['note' => trim($this->headerNote) ?: null]);
         $this->editingNote = false;
-        $this->notify('success', __('Note updated.'));
+        $this->toast('success', __('Note updated.'));
     }
 
     /* ---------------------------------------------------------------
@@ -524,16 +740,16 @@ class StockCheckDetail extends Component
         return collect($this->entries)
             ->filter(fn($e, $id) => $valid->has($id) && isset($e['qty']) && $e['qty'] !== '')
             ->map(fn($e, $id) => [
-                'variant_id'  => (string) $id,
+                'variant_id' => (string) $id,
                 'counted_qty' => (int) $e['qty'],
-                'note'        => filled($e['note'] ?? null) ? mb_substr(trim($e['note']), 0, 255) : null,
+                'note' => filled($e['note'] ?? null) ? mb_substr(trim($e['note']), 0, 255) : null,
             ])
             ->values()
             ->all();
     }
 
-    /** cheap manual validation (fast for thousands of rows); jumps to the first bad row */
-    private function validateEntries(): bool
+    /** cheap manual validation (fast for thousands of rows); optionally jumps to the first bad row */
+    private function validateEntries(bool $navigate = true): bool
     {
         $this->resetErrorBag();
         $firstBad = null;
@@ -553,12 +769,14 @@ class StockCheckDetail extends Component
             return true;
         }
 
-        $this->reset('search', 'filter');
-        $this->forgetComputed();
-        $index = $this->filteredLines->search(fn($l) => $l['variant_id'] === $firstBad);
-        $this->page = $index === false ? 1 : intdiv($index, $this->perPage) + 1;
+        if ($navigate) {
+            $this->reset('search', 'filter');
+            $this->forgetComputed();
+            $index = $this->filteredLines->search(fn($l) => $l['variant_id'] === $firstBad);
+            $this->page = $index === false ? 1 : intdiv($index, $this->perPage) + 1;
 
-        $this->notify('error', __('Some counts are not valid. Please fix the highlighted rows.'));
+            $this->toast('error', __('Some counts are not valid. Please fix the highlighted rows.'));
+        }
 
         return false;
     }
@@ -568,7 +786,7 @@ class StockCheckDetail extends Component
         $this->stockCheck->refresh();
 
         if (! $this->isCounting()) {
-            $this->notify('error', __('This stock check is no longer in "counting" status.'));
+            $this->toast('error', __('This stock check is no longer in "counting" status.'));
             $this->refreshCheck();
             return false;
         }
@@ -585,12 +803,7 @@ class StockCheckDetail extends Component
 
     private function forgetComputed(): void
     {
-        unset($this->stats, $this->filteredLines, $this->groupStats, $this->pageLines, $this->differencePreview);
-    }
-
-    private function notify(string $type, string $message): void
-    {
-        $this->dispatch('notify', type: $type, message: $message);
+        unset($this->stats, $this->filteredLines, $this->groupStats, $this->pageLines, $this->differencePreview, $this->paginator);
     }
 
     public function render()
@@ -598,7 +811,7 @@ class StockCheckDetail extends Component
         // keep the page inside range after counts / filters change
         if ($this->page > $this->lastPage()) {
             $this->page = $this->lastPage();
-            unset($this->pageLines);
+            unset($this->pageLines, $this->paginator);
         }
 
         return view('livewire.admin.inventory.stock-check-detail')

@@ -5,6 +5,7 @@
 namespace App\Livewire\Admin\Inventory;
 
 use App\Exceptions\StockException;
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\StockCheck;
 use App\Models\StockLocation;
 use App\Services\CodeGenerator;
@@ -22,7 +23,7 @@ use Livewire\WithPagination;
 #[Title('Stock Check')]
 class StockCheckList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     public const PER_PAGE = [10, 15, 25, 50];
     public const PERIODS = ['day', 'week', 'month', 'custom'];
@@ -343,7 +344,7 @@ class StockCheckList extends Component
         $this->closeConfirm();
 
         if (! $check) {
-            $this->notify('error', __('This stock check no longer exists.'));
+            $this->toast('error', __('This stock check no longer exists.'));
             return null;
         }
 
@@ -363,7 +364,7 @@ class StockCheckList extends Component
                         throw new StockException(__('Only draft or counting stock checks can be cancelled.'));
                     }
                     $check->update(['status' => 'cancelled']);
-                    $this->notify('success', __('Stock check :no cancelled.', ['no' => $check->check_no]));
+                    $this->toast('success', __('Stock check :no cancelled.', ['no' => $check->check_no]));
                     break;
 
                 case 'delete':
@@ -372,11 +373,11 @@ class StockCheckList extends Component
                     }
                     $no = $check->check_no;
                     $check->delete(); // items cascade
-                    $this->notify('success', __('Stock check :no deleted.', ['no' => $no]));
+                    $this->toast('success', __('Stock check :no deleted.', ['no' => $no]));
                     break;
             }
         } catch (StockException $e) {
-            $this->notify('error', $e->getMessage());
+            $this->toast('error', $e->getMessage());
         }
 
         unset($this->checks, $this->statusCounts);
