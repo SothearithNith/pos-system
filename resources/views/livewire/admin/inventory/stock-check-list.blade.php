@@ -1,4 +1,3 @@
-{{-- resources/views/livewire/admin/inventory/stock-check-list.blade.php --}}
 @php
     $input =
         'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 transition focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:placeholder:text-slate-500 dark:focus:bg-slate-800';
@@ -98,8 +97,6 @@
 
 <div class="space-y-5" x-data="{ top() { this.$refs.list?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }">
     @include('livewire.admin.inventory.partials.toast')
-
-    {{-- Header --}}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500 dark:text-slate-400">
             {{ __('Count what is on the shelf, compare it with the system and fix the differences.') }}</p>
@@ -108,7 +105,6 @@
         </button>
     </div>
 
-    {{-- Summary tiles --}}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         @foreach ($tiles as [$text, $value, $icon, $tone])
             <div
@@ -166,13 +162,9 @@
                 <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }} pl-10"
                     placeholder="{{ __('Search check number or note…') }}">
             </div>
-            <select wire:model.live="locationId" aria-label="{{ __('Location') }}"
-                class="{{ $input }} lg:w-56">
-                <option value="">{{ __('All locations') }}</option>
-                @foreach ($this->locations as $l)
-                    <option value="{{ $l->id }}">{{ $l->name_en }}</option>
-                @endforeach
-            </select>
+            <div class="sm:w-52">
+                <x-searchable-select wire:model.live="locationId" :options="$this->locations" :placeholder="__('Location')" />
+            </div>
             @if ($filtered)
                 <button type="button" wire:click="clearFilters" class="{{ $soft }}"><i class="bi bi-x-lg"></i>
                     {{ __('Clear') }}</button>
@@ -405,55 +397,8 @@
                     </div>
                 @endforeach
             </div>
-
-            {{-- Pagination --}}
-            <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 lg:flex-row">
-                <p class="text-xs text-slate-500">
-                    {{ __('Showing :from–:to of :total checks', ['from' => $checks->firstItem(), 'to' => $checks->lastItem(), 'total' => $checks->total()]) }}
-                </p>
-
-                <div class="flex flex-wrap items-center justify-center gap-3">
-                    @if ($last > 1)
-                        <nav class="flex items-center gap-1" aria-label="{{ __('Pagination') }}">
-                            <button type="button" wire:click="previousPage" @click="top()"
-                                @disabled($cur <= 1) aria-label="{{ __('Previous page') }}"
-                                class="{{ $pageBtn }} text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 dark:text-slate-300 dark:ring-white/10 dark:hover:bg-white/10"><i
-                                    class="bi bi-chevron-left"></i></button>
-
-                            <div class="hidden items-center gap-1 sm:flex">
-                                @foreach ($pageList($cur, $last) as $pg)
-                                    @if ($pg === '…')
-                                        <span class="px-1 text-xs text-slate-400">…</span>
-                                    @else
-                                        <button type="button" wire:key="pg-{{ $pg }}"
-                                            wire:click="gotoPage({{ $pg }})" @click="top()"
-                                            @if ($pg === $cur) aria-current="page" @endif
-                                            class="{{ $pageBtn }} {{ $pg === $cur ? 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/30' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10' }}">{{ $pg }}</button>
-                                    @endif
-                                @endforeach
-                            </div>
-
-                            <span
-                                class="px-2 text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300 sm:hidden">
-                                {{ __('Page :cur of :last', ['cur' => $cur, 'last' => $last]) }}
-                            </span>
-
-                            <button type="button" wire:click="nextPage" @click="top()" @disabled($cur >= $last)
-                                aria-label="{{ __('Next page') }}"
-                                class="{{ $pageBtn }} text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100 dark:text-slate-300 dark:ring-white/10 dark:hover:bg-white/10"><i
-                                    class="bi bi-chevron-right"></i></button>
-                        </nav>
-                    @endif
-
-                    <select wire:model.live="perPage" aria-label="{{ __('Checks per page') }}"
-                        class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs ring-1 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-white/10">
-                        @foreach (\App\Livewire\Admin\Inventory\StockCheckList::PER_PAGE as $size)
-                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+            <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
+                <x-pill-pagination :paginator="$checks" />
             </div>
         @endif
     </div>
@@ -487,15 +432,7 @@
                         <label for="newLocationId"
                             class="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">
                             {{ __('Location') }} <span class="text-rose-500">*</span></label>
-                        <select id="newLocationId" wire:model="newLocationId"
-                            class="{{ $input }} @error('newLocationId') ring-rose-400 dark:ring-rose-500/60 @enderror">
-                            <option value="">{{ __('Select a location…') }}</option>
-                            @foreach ($this->locations as $l)
-                                <option value="{{ $l->id }}">
-                                    {{ $l->name_en }}{{ $l->name_kh ? ' / ' . $l->name_kh : '' }}{{ $l->code ? ' (' . $l->code . ')' : '' }}
-                                </option>
-                            @endforeach
-                        </select>
+                        <x-searchable-select wire:model="newLocationId" :options="$this->locations" :placeholder="__('Select a location…')" />
                         @error('newLocationId')
                             <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}
                             </p>

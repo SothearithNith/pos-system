@@ -35,7 +35,7 @@
 
     {{-- Right: Results count (+ optional per-page selector) --}}
     <div class="flex items-center gap-3 pr-1">
-        <p class="text-sm font-medium tabular-nums text-slate-600 dark:text-slate-300">
+        <p class="text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300">
             {{ __('Showing :to of :total results', [
                 'to' => number_format((int) ($paginator->lastItem() ?? 0)),
                 'total' => number_format((int) $paginator->total()),
