@@ -15,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class StockCheckController extends Controller
 {
@@ -48,12 +49,12 @@ class StockCheckController extends Controller
         $user = $request->user();
 
         $check = StockCheck::create([
-            'client_id'   => $user->client_id,
+            'client_id' => $user->client_id,
             'location_id' => $data['location_id'],
-            'check_no'    => CodeGenerator::generate($user->client_id, 'stock_check', 'CHK'),
-            'status'      => 'draft',
-            'note'        => $data['note'] ?? null,
-            'created_by'  => $user->id,
+            'check_no' => CodeGenerator::generate($user->client_id, 'stock_check', 'CHK'),
+            'status' => 'draft',
+            'note' => $data['note'] ?? null,
+            'created_by' => $user->id,
         ]);
 
         return $this->present($check)->response()->setStatusCode(201);
@@ -62,7 +63,7 @@ class StockCheckController extends Controller
     /** PUT /stock-checks/{id}: note only */
     public function update(StockCheckRequest $request, StockCheck $stockCheck): StockCheckResource
     {
-        if (! in_array($stockCheck->status, ['draft', 'counting'])) {
+        if (! in_array($stockCheck->status, ['draft', 'counting'], true)) {
             throw new StockException('A completed or cancelled stock check cannot be edited.');
         }
 
@@ -73,7 +74,7 @@ class StockCheckController extends Controller
 
     public function destroy(StockCheck $stockCheck): JsonResponse
     {
-        if (! in_array($stockCheck->status, ['draft', 'cancelled'])) {
+        if (! in_array($stockCheck->status, ['draft', 'cancelled'], true)) {
             throw new StockException('Only draft or cancelled stock checks can be deleted.');
         }
 
@@ -82,69 +83,139 @@ class StockCheckController extends Controller
         return response()->json(['message' => 'Stock check deleted successfully.']);
     }
 
-    /**
-     * ENDPOINT 1: POST /stock-checks/{id}/start
-     * Starts the check and returns EVERY variant of the location with its system quantity, in one request.
-     */
+    /** POST /stock-checks/{id}/start */
     public function start(StockCheck $stockCheck): StockCheckResource
     {
         return $this->present($this->service->startCheck($stockCheck));
     }
-
-    /**
-     * ENDPOINT 2: PUT /stock-checks/{id}/counts
-     * Saves staff counts. Only variants with a difference are stored in stock_check_items.
-     * Optional "complete": true posts the differences to stock (needs stock-checks.approve).
-     */
     public function saveCounts(Request $request, StockCheck $stockCheck): StockCheckResource
     {
+        $needsItems = ! $request->boolean('complete') && ! $request->boolean('match_uncounted');
+
         $data = $request->validate([
-            'items'               => ['required', 'array', 'min:1'],
-            'items.*.variant_id'  => ['required', 'uuid', Rules::variant($request->user()->client_id), 'distinct'],
-            'items.*.counted_qty' => ['required', 'integer', 'min:0'],
-            'items.*.note'        => ['nullable', 'string', 'max:255'],
-            'complete'            => ['sometimes', 'boolean'],
+            'items' => [Rule::requiredIf($needsItems), 'array'],
+            'items.*.variant_id' => ['required', 'uuid', Rules::variant($request->user()->client_id), 'distinct'],
+            'items.*.counted_qty' => ['present', 'nullable', 'integer', 'min:0', 'max:9999999'],
+            'items.*.note' => ['nullable', 'string', 'max:255'],
+            'match_uncounted' => ['sometimes', 'boolean'],
+            'complete' => ['sometimes', 'boolean'],
         ]);
 
         if ($request->boolean('complete')) {
-            abort_unless(
-                $request->user()->can('stock-checks.approve'),
-                403,
-                'User does not have the right permissions.'
-            );
+            abort_unless($request->user()->can('stock-checks.approve'), 403, 'User does not have the right permissions.');
         }
 
         DB::transaction(function () use ($request, $stockCheck, $data) {
-            $this->service->saveCounts($stockCheck, $data['items']);
+            $this->saveDraft($stockCheck, $data['items'] ?? [], $request->boolean('match_uncounted'));
 
             if ($request->boolean('complete')) {
-                $this->service->completeCheck($stockCheck, $request->user()->id);
+                $this->finish($stockCheck, $request->user()->id);
             }
         });
 
         return $this->present($stockCheck->fresh());
     }
 
-    /** POST /stock-checks/{id}/complete (same as "complete": true) */
+    /** POST /stock-checks/{id}/complete */
     public function complete(Request $request, StockCheck $stockCheck): StockCheckResource
     {
-        return $this->present($this->service->completeCheck($stockCheck, $request->user()->id));
+        DB::transaction(fn() => $this->finish($stockCheck, $request->user()->id));
+
+        return $this->present($stockCheck->fresh());
     }
 
     public function cancel(StockCheck $stockCheck): StockCheckResource
     {
-        if (! in_array($stockCheck->status, ['draft', 'counting'])) {
+        if (! in_array($stockCheck->status, ['draft', 'counting'], true)) {
             throw new StockException('Only draft or counting stock checks can be cancelled.');
         }
 
-        $stockCheck->update(['status' => 'cancelled']);
+        $stockCheck->forceFill(['status' => 'cancelled', 'matched_counts' => null])->save();
 
         return $this->present($stockCheck);
     }
 
+    private function finish(StockCheck $check, $userId): void
+    {
+        $this->service->completeCheck($check, $userId);
+
+        $check->refresh()->forceFill(['matched_counts' => null])->save();
+    }
+
+    private function saveDraft(StockCheck $stockCheck, array $items, bool $matchUncounted): void
+    {
+        // lock so two devices cannot overwrite each other's matched_counts
+        $check = StockCheck::whereKey($stockCheck->getKey())->lockForUpdate()->firstOrFail();
+
+        if ($check->status !== 'counting') {
+            throw new StockException("Cannot save counts: {$check->check_no} (id {$check->id}) has status \"{$check->status}\", not \"counting\".");
+        }
+
+        $rows = $check->items()->get()->keyBy('variant_id');
+        $stock = Stock::where('location_id', $check->location_id)->pluck('quantity', 'variant_id');
+        $matched = $this->matchedCounts($check);
+        $cleared = [];
+
+        foreach ($items as $item) {
+            $id = $item['variant_id'];
+            $row = $rows->get($id);
+            $old = $matched[$id] ?? null;
+            unset($matched[$id]);
+
+            if ($item['counted_qty'] === null) {
+                $row?->delete();
+                $rows->forget($id);
+                $cleared[] = $id;
+                continue;
+            }
+
+            $qty = (int) $item['counted_qty'];
+            $system = (int) ($row?->system_qty ?? $old['qty'] ?? $stock->get($id, 0));
+            $note = array_key_exists('note', $item) ? $item['note'] : ($row?->note ?? $old['note'] ?? null);
+
+            if ($qty === $system) {
+                $matched[$id] = ['qty' => $qty, 'note' => $note];
+                $row?->delete();
+                $rows->forget($id);
+                continue;
+            }
+
+            $rows->put($id, $check->items()->updateOrCreate(
+                ['variant_id' => $id],
+                [
+                    'system_qty' => $system,
+                    'counted_qty' => $qty,
+                    'difference_qty' => $qty - $system,
+                    'note' => $note,
+                ],
+            ));
+        }
+
+        if ($matchUncounted) {
+            foreach ($stock as $id => $quantity) {
+                if (! $rows->has($id) && ! isset($matched[$id]) && ! in_array($id, $cleared)) {
+                    $matched[$id] = ['qty' => (int) $quantity, 'note' => null];
+                }
+            }
+        }
+
+        $check->forceFill(['matched_counts' => $matched !== [] ? json_encode($matched) : null])->touch();
+    }
+
+    private function matchedCounts(StockCheck $check): array
+    {
+        $raw = $check->getAttribute('matched_counts');
+
+        if (is_string($raw)) {
+            $raw = json_decode($raw, true);
+        }
+
+        return is_array($raw) ? $raw : [];
+    }
+
     /**
-     * draft / counting: every variant of the location (live from `stocks`), with any saved difference merged in.
-     * completed / cancelled: only the stored difference rows.
+     * counting: every variant of the location with saved counts merged in.
+     * otherwise: only the stored difference rows.
      */
     private function present(StockCheck $check): StockCheckResource
     {
@@ -154,10 +225,10 @@ class StockCheckController extends Controller
 
         $lines = $check->status === 'counting'
             ? $this->liveLines($check, $stored)
-            : $this->storedLines($stored);
+            : $stored->map(fn($row) => $this->storedLine($row));
 
         $check->loadCount('items');
-        $check->setAttribute('lines', $lines);
+        $check->setAttribute('lines', $this->sortLines($lines));
 
         return new StockCheckResource($check);
     }
@@ -166,45 +237,55 @@ class StockCheckController extends Controller
     {
         $stocks = Stock::with(self::VARIANT_WITH)
             ->where('location_id', $check->location_id)
-            ->get();
+            ->get()
+            ->keyBy('variant_id');
 
-        $lines = $stocks->map(function ($stock) use ($stored) {
+        $matched = $this->matchedCounts($check);
+
+        $lines = $stocks->map(function ($stock) use ($stored, $matched) {
             $row = $stored->get($stock->variant_id);
+            $match = $row ? null : ($matched[$stock->variant_id] ?? null);
 
             return [
-                'variant'        => $stock->variant,
-                'system_qty'     => $row?->system_qty ?? $stock->quantity,
-                'counted_qty'    => $row?->counted_qty,
-                'difference_qty' => $row?->difference_qty ?? 0,
-                'note'           => $row?->note,
-                'min_quantity'   => $stock->min_quantity,
-                'avg_cost'       => $stock->avg_cost,
+                'variant' => $stock->variant,
+                'system_qty' => (int) ($row?->system_qty ?? $match['qty'] ?? $stock->quantity),
+                'counted_qty' => $row?->counted_qty ?? $match['qty'] ?? null,
+                'difference_qty' => (int) ($row?->difference_qty ?? 0),
+                'note' => $row?->note ?? $match['note'] ?? null,
+                'min_quantity' => $stock->min_quantity,
+                'avg_cost' => $stock->avg_cost,
             ];
         });
 
         // counted variants that have no stock row (system 0)
-        $extra = $stored->reject(fn($row) => $stocks->contains('variant_id', $row->variant_id))
+        $extra = $stored->reject(fn($row) => $stocks->has($row->variant_id))
             ->map(fn($row) => $this->storedLine($row));
 
-        return $lines->concat($extra)->sortBy(fn($l) => $l['variant']->sku)->values();
+        return $lines->values()->concat($extra->values());
     }
 
-    private function storedLines(Collection $stored): Collection
+    /** same order as the web: product name -> product id -> sku */
+    private function sortLines(Collection $lines): Collection
     {
-        return $stored->map(fn($row) => $this->storedLine($row))
-            ->sortBy(fn($l) => $l['variant']->sku)->values();
+        $key = fn($l) => [
+            mb_strtolower((string) $l['variant']->product?->name_en),
+            (string) $l['variant']->product?->getKey(),
+            (string) $l['variant']->sku,
+        ];
+
+        return $lines->sort(fn($a, $b) => $key($a) <=> $key($b))->values();
     }
 
     private function storedLine($row): array
     {
         return [
-            'variant'        => $row->variant,
-            'system_qty'     => $row->system_qty,
-            'counted_qty'    => $row->counted_qty,
-            'difference_qty' => $row->difference_qty,
-            'note'           => $row->note,
-            'min_quantity'   => null,
-            'avg_cost'       => null,
+            'variant' => $row->variant,
+            'system_qty' => (int) $row->system_qty,
+            'counted_qty' => $row->counted_qty,
+            'difference_qty' => (int) $row->difference_qty,
+            'note' => $row->note,
+            'min_quantity' => null,
+            'avg_cost' => null,
         ];
     }
 }
