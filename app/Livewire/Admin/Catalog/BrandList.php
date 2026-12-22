@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Catalog;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Brand;
 use App\Models\Client;
 use App\Services\ImageUploadService;
@@ -20,7 +21,7 @@ use Livewire\WithPagination;
 #[Title('Brand')]
 class BrandList extends Component
 {
-    use WithFileUploads, WithPagination;
+    use WithFileUploads, WithPagination, WithAlerts;
 
     private const LOGO_DIR = 'brands/logos';
 
@@ -334,12 +335,7 @@ class BrandList extends Component
         }
 
         $this->closeForm();
-
-        $this->dispatch(
-            'notify',
-            type: 'success',
-            message: $message
-        );
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -347,7 +343,7 @@ class BrandList extends Component
         $brand = $this->findManageable($id);
         $brand->update(['is_active' => ! $brand->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $brand->is_active
+        $this->toast('success', $brand->is_active
             ? __('Brand activated successfully.')
             : __('Brand deactivated successfully.'));
     }
@@ -367,7 +363,7 @@ class BrandList extends Component
             $brand->delete();
         } catch (QueryException) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This brand is still in use and cannot be deleted.'));
+            $this->toast('error', __('This brand is still in use and cannot be deleted.'));
             return;
         }
 
@@ -376,7 +372,7 @@ class BrandList extends Component
         }
 
         $this->confirmingDeleteId = null;
-        $this->dispatch('notify', type: 'success', message: __('Brand deleted successfully.'));
+        $this->toast('success', __('Brand deleted successfully.'));
     }
 
     private function resetForm(): void
