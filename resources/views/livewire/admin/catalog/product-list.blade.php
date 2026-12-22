@@ -35,7 +35,7 @@
     ];
 @endphp
 
-<div class="space-y-6" x-data="{ preview: null }"> 
+<div class="space-y-6" x-data="{ preview: null }">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
@@ -598,7 +598,7 @@
                                             </div>
                                         </div>
                                         @error('v_image')
-                                            <p class="text-xs text-rose-500">{{ $message }}</p>
+                                            <p class="text-xs text-rose-500">{{ __($message) }}</p>
                                         @enderror
                                     @else
                                         <div
@@ -618,7 +618,7 @@
                                             placeholder="https://..." aria-label="{{ __('Variant image URL') }}"
                                             class="{{ $input }} py-1.5 text-xs">
                                         @error('v_image_link')
-                                            <p class="text-xs text-rose-500">{{ $message }}</p>
+                                            <p class="text-xs text-rose-500">{{ __($message) }}</p>
                                         @enderror
                                     @endif
 
@@ -637,7 +637,7 @@
                                         <input type="text" wire:model.live.debounce.300ms="v_sku"
                                             class="{{ $input }} font-mono" placeholder="sku-01">
                                         @error('v_sku')
-                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                                         @enderror
                                     </div>
                                     <div>
@@ -645,7 +645,7 @@
                                         <input type="text" wire:model="v_barcode" @disabled(!$variantId && count($v_size_ids) > 1)
                                             class="{{ $input }} font-mono">
                                         @error('v_barcode')
-                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                                         @enderror
                                     </div>
                                     <div>
@@ -654,7 +654,7 @@
                                         <input type="text" wire:model.live.debounce.300ms="v_name_en"
                                             class="{{ $input }}">
                                         @error('v_name_en')
-                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                                         @enderror
                                     </div>
                                     <div>
@@ -673,7 +673,7 @@
                                             wire:model.live.debounce.300ms="v_price"
                                             class="{{ $input }} tabular-nums">
                                         @error('v_price')
-                                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                                         @enderror
                                     </div>
                                     <div>
@@ -712,11 +712,16 @@
 
                             <div
                                 class="flex items-center justify-between border-t border-slate-100 pt-4 dark:border-white/10">
-                                <label class="flex cursor-pointer items-center gap-2">
-                                    <input type="checkbox" wire:model="v_is_active"
-                                        class="h-4 w-4 rounded border-slate-300 text-indigo-600">
-                                    <span
-                                        class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Active') }}</span>
+                                <label class="inline-flex cursor-pointer items-center gap-3">
+                                    <input type="checkbox" wire:model="v_is_active" class="peer sr-only">
+
+                                    <div
+                                        class="relative h-6 w-11 rounded-full bg-slate-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-indigo-600 peer-checked:after:translate-x-5 peer-focus-visible:ring-4 peer-focus-visible:ring-indigo-500/20 dark:bg-slate-600 dark:peer-checked:bg-indigo-500">
+                                    </div>
+
+                                    <span class="text-sm font-medium text-slate-700 dark:text-slate-200">
+                                        {{ __('Active') }}
+                                    </span>
                                 </label>
                                 <div class="flex gap-2">
                                     <button type="button" wire:click="resetVariantForm"

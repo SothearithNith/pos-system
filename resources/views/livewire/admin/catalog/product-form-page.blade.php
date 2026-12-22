@@ -89,14 +89,14 @@
                         <input id="name_en" type="text" wire:model="name_en" class="{{ $input }}"
                             placeholder="{{ __('e.g. Classic T-Shirt') }}" autofocus>
                         @error('name_en')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                         @enderror
                     </div>
                     <div>
                         <label for="name_kh" class="{{ $label }}">{{ __('Name (Khmer)') }}</label>
                         <input id="name_kh" type="text" wire:model="name_kh" class="{{ $input }}">
                         @error('name_kh')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                         @enderror
                     </div>
                 </div>
@@ -106,7 +106,7 @@
                     <textarea id="description" rows="3" wire:model="description" class="{{ $input }} resize-none"
                         placeholder="{{ __('Short description (optional)') }}"></textarea>
                     @error('description')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
             </section>
@@ -134,7 +134,7 @@
                     <div class="relative">
                         <i
                             class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                        <input type="search" wire:model.live.debounce.300ms="variantSearch"
+                        <input type="search" wire:model.live.debounce.300ms="variantSearch" id=""
                             placeholder="{{ __('Search product name or SKU to add…') }}"
                             class="{{ $input }} pl-10" @disabled($isPlatform && $client_id === '')>
                     </div>
@@ -207,7 +207,8 @@
                                                            ? 'bg-indigo-50 text-indigo-700 ring-indigo-300 dark:bg-indigo-500/20 dark:text-indigo-200 dark:ring-indigo-500/40'
                                                            : 'bg-white text-slate-700 ring-slate-200/80 hover:bg-indigo-50/50 hover:ring-indigo-300 dark:bg-slate-800/80 dark:text-slate-200 dark:ring-white/10 dark:hover:bg-white/10' }}">
                                                 @if ($hex)
-                                                    <span class="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15"
+                                                    <span
+                                                        class="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-black/15"
                                                         style="background-color: {{ $hex }}"></span>
                                                 @endif
 
@@ -292,7 +293,7 @@
                     @endif
 
                     @error('comboItems')
-                        <p class="text-xs text-rose-500">{{ $message }}</p>
+                        <p class="text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </section>
             @endif
@@ -351,7 +352,7 @@
                         </div>
                     </div>
                     @error('image')
-                        <p class="text-xs text-rose-500">{{ $message }}</p>
+                        <p class="text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 @else
                     <div class="space-y-3">
@@ -374,7 +375,7 @@
                                 placeholder="https://example.com/product.jpg" aria-label="{{ __('Image URL') }}"
                                 class="{{ $input }}">
                             @error('image_link')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                             @enderror
                         </div>
                     </div>
@@ -400,7 +401,7 @@
                         <x-searchable-select wire:model.live="client_id" :options="$this->clientOptions" subLabelKey="name_kh"
                             :placeholder="__('Select client')" :disabled="(bool) $editingId" />
                         @error('client_id')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                         @enderror
                     </div>
                 @endif
@@ -410,7 +411,7 @@
                     <x-searchable-select wire:model="category_id" :options="$formCategories" :placeholder="__('None')"
                         :disabled="$isPlatform && $client_id === ''" />
                     @error('category_id')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
 
@@ -418,7 +419,7 @@
                     <label class="{{ $label }}">{{ __('Brand') }}</label>
                     <x-searchable-select wire:model="brand_id" :options="$formBrands" :placeholder="__('None')" :disabled="$isPlatform && $client_id === ''" />
                     @error('brand_id')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
 
@@ -432,7 +433,7 @@
                             class="{{ $input }} pl-8 tabular-nums" placeholder="0.00">
                     </div>
                     @error('base_price')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
 

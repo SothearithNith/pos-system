@@ -295,7 +295,6 @@
                 </table>
             </div>
 
-            {{-- Mobile Cards --}}
             <div
                 class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/10 md:hidden">
                 @foreach ($sales as $sale)
@@ -327,8 +326,7 @@
                     </a>
                 @endforeach
             </div>
-
-            {{-- Pill Pagination Footer --}}
+ 
             <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
                 <x-pill-pagination :paginator="$sales" />
             </div>

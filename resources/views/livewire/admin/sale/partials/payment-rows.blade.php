@@ -100,21 +100,21 @@
                 @endif
                 @foreach ($quick as $q)
                     <button type="button" wire:click="setAmount(0, {{ $q }})"
-                        class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-300 dark:ring-white/10">
+                        class="rounded-lg px-3 py-1.5 text-xs font-semibold bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10 dark:hover:bg-slate-800 transition-colors">
                         {{ $symbol }}{{ $q }}
                     </button>
                 @endforeach
             </div>
 
             @if (!$selected?->is_cash)
-                <input type="text" wire:model="payments.0.reference_no" maxlength="100"
+                <input type="text" wire:model="payments.0.reference_no" maxlength="100" id=""
                     placeholder="{{ __('Reference (optional)') }}" class="{{ $field }}">
             @endif
 
             <div x-show="more" x-cloak class="grid grid-cols-2 gap-2">
-                <input type="text" maxlength="3" wire:model.live.debounce.500ms="payments.0.currency"
+                <input type="text" maxlength="3" wire:model.live.debounce.500ms="payments.0.currency" id=""
                     placeholder="{{ $cur }}" class="{{ $field }} uppercase">
-                <input type="number" step="any" wire:model.live.debounce.500ms="payments.0.exchange_rate"
+                <input type="number" step="any" wire:model.live.debounce.500ms="payments.0.exchange_rate" id=""
                     placeholder="{{ __('Rate') }}" class="{{ $field }}">
             </div>
         </div>
