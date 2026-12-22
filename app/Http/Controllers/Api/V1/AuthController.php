@@ -99,7 +99,7 @@ class AuthController extends Controller
     {
         $prefix = 'pos:' . Str::uuid();
         $accessExpires = now()->addMinutes(self::ACCESS_MINUTES);
-        $refreshExpires = now()->addDays(self::REFRESH_MINUTES);
+        $refreshExpires = now()->addMinutes(self::REFRESH_MINUTES);
 
         $access = $user->createToken($prefix . ':access', ['access'], $accessExpires);
         $refresh = $user->createToken($prefix . ':refresh', ['refresh'], $refreshExpires);
