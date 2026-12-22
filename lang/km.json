@@ -855,5 +855,14 @@
     "Cash register activated.": "ម៉ាស៊ីនគិតលុយត្រូវបានបើកដំណើរការ។",
     "Cash register deactivated.": "ម៉ាស៊ីនគិតលុយត្រូវបានបិទដំណើរការ។",
     "This register has shifts. Deactivate it instead.": "ម៉ាស៊ីនគិតលុយនេះមានវេនការងារ។ សូមបិទដំណើរការវាជំនួសវិញ។",
-    "Cash register deleted.": "ម៉ាស៊ីនគិតលុយត្រូវបានលុបចេញ។"
+    "Cash register deleted.": "ម៉ាស៊ីនគិតលុយត្រូវបានលុបចេញ។",
+    "This cash register is no longer available.": "ម៉ាស៊ីនគិតលុយនេះលែងមានទៀតហើយ។",
+    "Shift opened.": "វេនការងារបានចាប់ផ្តើម។",
+    "This shift is already closed.": "វេននេះត្រូវបានបិទរួចហើយ។",
+    "Only the cashier of this shift or a manager can close it.": "មានតែបុគ្គលិកគិតលុយនៃវេននេះ ឬអ្នកគ្រប់គ្រងប៉ុណ្ណោះ ទើបអាចបិទវាបាន។",
+    "Cannot close shift: :n held sale(s) still open. Complete or delete them first.": "មិនអាចបិទវេនការងារបានទេ :n មានប្រតិបត្តិការលក់ដែលនៅបើកចំហ។ សូមបញ្ចប់ ឬលុបប្រតិបត្តិការទាំងនោះជាមុនសិន។",
+    "Shift closed.": "វេនការងារបានបញ្ចប់។",
+    "The cash register field is required.": "ម៉ាស៊ីនគិតលុយគឺជាផ្នែកដែលតម្រូវឱ្យបំពេញ។",
+    "The opening cash field is required.": "បញ្ចូលទឹកប្រាក់ដើមគឺចាំបាច់ត្រូវបំពេញ។",
+    "The POS PIN field is required.": "បញ្ចូល POS PIN គឺចាំបាច់ត្រូវបំពេញ។"
 }

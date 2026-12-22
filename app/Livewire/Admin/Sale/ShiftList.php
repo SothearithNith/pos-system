@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Sale;
 
 use App\Exceptions\StockException;
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\CashRegister;
 use App\Models\CashShift;
 use App\Models\Client;
@@ -27,7 +28,7 @@ use Livewire\WithPagination;
 #[Title('Shifts')]
 class ShiftList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     /** Roles that may close any open shift (everyone else: only their own). */
     private const MANAGER_ROLES = ['Platform Admin', 'Admin'];
@@ -77,10 +78,6 @@ class ShiftList extends Component
             $this->from = $this->to = now()->toDateString();
         }
     }
-
-    /* ----------------------------------------------------------------- */
-    /* Scope helpers                                                     */
-    /* ----------------------------------------------------------------- */
 
     #[Computed]
     public function scopedClientId(): ?int
@@ -209,13 +206,11 @@ class ShiftList extends Component
     public function resetFilters(): void
     {
         $this->reset('search', 'status', 'clientFilter', 'registerFilter', 'cashierFilter');
+
         $this->from = $this->to = now()->toDateString();
+
         $this->resetPage();
     }
-
-    /* ----------------------------------------------------------------- */
-    /* Open shift                                                        */
-    /* ----------------------------------------------------------------- */
 
     public function startOpen(): void
     {
@@ -281,18 +276,18 @@ class ShiftList extends Component
                 $data['openNote'] ?: null,
             );
         } catch (StockException $e) {
-            $this->notify($e->getMessage(), 'error');
+            $this->toast($e->getMessage(), 'error');
 
             return;
         } catch (ModelNotFoundException) {
-            $this->notify(__('This cash register is no longer available.'), 'error');
+            $this->toast(__('This cash register is no longer available.'), 'error');
 
             return;
         }
 
         $this->closeOpenModal();
         $this->resetPage();
-        $this->notify(__('Shift opened.'));
+        $this->toast('sucees', __('Shift opened.'));
     }
 
     /* ----------------------------------------------------------------- */
@@ -306,20 +301,20 @@ class ShiftList extends Component
         $shift = $this->findShift($id);
 
         if ($shift->status !== 'open') {
-            $this->notify(__('This shift is already closed.'), 'error');
+            $this->toast(__('This shift is already closed.'), 'error');
 
             return;
         }
 
         if (! $this->canClose($shift)) {
-            $this->notify(__('Only the cashier of this shift or a manager can close it.'), 'error');
+            $this->toast(__('Only the cashier of this shift or a manager can close it.'), 'error');
 
             return;
         }
 
         $holds = $this->holdCountForShift($shift->id);
         if ($holds > 0) {
-            $this->notify(
+            $this->toast(
                 __('Cannot close shift: :n held sale(s) still open. Complete or delete them first.', ['n' => $holds]),
                 'error'
             );
@@ -357,7 +352,7 @@ class ShiftList extends Component
         $holds = $this->holdCountForShift($target->id);
         if ($holds > 0) {
             $this->closingId = null;
-            $this->notify(
+            $this->toast(
                 __('Cannot close shift: :n held sale(s) still open. Complete or delete them first.', ['n' => $holds]),
                 'error'
             );
@@ -373,14 +368,14 @@ class ShiftList extends Component
             );
         } catch (StockException $e) {
             $this->closingId = null;
-            $this->notify($e->getMessage(), 'error');
+            $this->toast($e->getMessage(), 'error');
 
             return;
         }
 
         $this->closingId = null;
         $this->viewingId = $shift->id;
-        $this->notify(__('Shift closed.'));
+        $this->toast('suceess', __('Shift closed.'));
     }
 
     /* ----------------------------------------------------------------- */
@@ -397,10 +392,6 @@ class ShiftList extends Component
         $this->viewingId = null;
     }
 
-    private function notify(string $message, string $type = 'success'): void
-    {
-        $this->dispatch('notify', type: $type, message: $message);
-    }
 
     /* ----------------------------------------------------------------- */
 

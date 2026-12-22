@@ -14,9 +14,11 @@ use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
-    private const ACCESS_MINUTES = 60;   // short-lived: used on every API call
-    private const REFRESH_DAYS   = 30;   // long-lived: only used on POST /refresh
+    // private const ACCESS_MINUTES = 60;   // short-lived: used on every API call
+    // private const REFRESH_DAYS   = 30;   // long-lived: only used on POST /refresh
 
+    private const ACCESS_MINUTES  = 1; // Access token expires in 1 minute
+    private const REFRESH_MINUTES = 1; // Refresh token expires in 1 minute
     public function login(LoginRequest $request): JsonResponse
     {
         $user = User::with('client')->where('username', $request->username)->first();
@@ -97,7 +99,7 @@ class AuthController extends Controller
     {
         $prefix = 'pos:' . Str::uuid();
         $accessExpires = now()->addMinutes(self::ACCESS_MINUTES);
-        $refreshExpires = now()->addDays(self::REFRESH_DAYS);
+        $refreshExpires = now()->addDays(self::REFRESH_MINUTES);
 
         $access = $user->createToken($prefix . ':access', ['access'], $accessExpires);
         $refresh = $user->createToken($prefix . ':refresh', ['refresh'], $refreshExpires);
