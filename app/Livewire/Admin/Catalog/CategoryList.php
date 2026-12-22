@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Catalog;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Category;
 use App\Models\Client;
 use Illuminate\Database\QueryException;
@@ -18,7 +19,7 @@ use Livewire\WithPagination;
 #[Title('Category')]
 class CategoryList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -50,11 +51,6 @@ class CategoryList extends Component
     public bool $is_active = true;
 
     public ?int $confirmingDeleteId = null;
-
-    /* ---------------------------------------------------------------
-     | Scope: users bound to a client only see/manage that client's
-     | categories. Users without a client (platform) see everything.
-     * ------------------------------------------------------------- */
 
     #[Computed]
     public function scopedClientId(): ?int
@@ -101,11 +97,6 @@ class CategoryList extends Component
             : Client::query()->whereIn('id', Category::query()->select('client_id'))->orderBy('name_en')->get(['id', 'name_en']);
     }
 
-    /**
-     * Parent choices for the form: categories of the chosen client, shown as a
-     * path ("Drinks › Coffee"). When editing, the category itself and all of its
-     * descendants are left out so a category can never be moved under itself.
-     */
     #[Computed]
     public function parentOptions()
     {
@@ -325,7 +316,7 @@ class CategoryList extends Component
         }
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success',   $message);
     }
 
     public function toggleStatus(int $id): void
@@ -333,7 +324,7 @@ class CategoryList extends Component
         $category = $this->findAuthorized($id);
         $category->update(['is_active' => ! $category->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $category->is_active
+        $this->toast('success', $category->is_active
             ? __('Category activated successfully.')
             : __('Category deactivated successfully.'));
     }
@@ -350,7 +341,7 @@ class CategoryList extends Component
 
         if ($category->children()->exists()) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This category has sub-categories. Move or delete them first.'));
+            $this->toast('error', __('This category has sub-categories. Move or delete them first.'));
             return;
         }
 
@@ -358,12 +349,12 @@ class CategoryList extends Component
             $category->delete();
         } catch (QueryException) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This category is still in use and cannot be deleted.'));
+            $this->toast('error', __('This category is still in use and cannot be deleted.'));
             return;
         }
 
         $this->confirmingDeleteId = null;
-        $this->dispatch('notify', type: 'success', message: __('Category deleted successfully.'));
+        $this->toast('success', __('Category deleted successfully.'));
     }
 
     private function resetForm(): void
@@ -371,10 +362,6 @@ class CategoryList extends Component
         $this->reset(['editingId', 'client_id', 'parent_id', 'name_en', 'name_kh', 'is_active']);
         $this->resetValidation();
     }
-
-    /* ---------------------------------------------------------------
-     | Rendering
-     * ------------------------------------------------------------- */
 
     public function render()
     {
@@ -425,9 +412,6 @@ class CategoryList extends Component
             return view('livewire.admin.catalog.category-list', compact('categories', 'groups', 'stats', 'isGrouped', 'mode'));
         }
 
-        /* ---- Tree mode: paginate main categories, show their whole subtree ---- */
-
-        // Light map of every category in scope (id, parent, client) to walk the tree.
         $all = (clone $base)
             ->when($isGrouped && $this->clientFilter !== '', fn($q) => $q->where('client_id', (int) $this->clientFilter))
             ->get(['id', 'parent_id', 'client_id'])

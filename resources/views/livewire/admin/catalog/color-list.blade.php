@@ -387,24 +387,8 @@
                     </div>
                 @endforeach
             </div>
-
-            {{-- Footer --}}
-            <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                    {{ __('Showing :from–:to of :total', ['from' => $colors->firstItem(), 'to' => $colors->lastItem(), 'total' => $colors->total()]) }}
-                </p>
-                <div class="flex items-center gap-3">
-                    @if ($colors->hasPages())
-                        <div>{{ $colors->links() }}</div>
-                    @endif
-                    <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
-                        class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10">
-                        @foreach ([10, 25, 50] as $pageSize)
-                            <option value="{{ $pageSize }}">{{ $pageSize }} / {{ __('page') }}</option>
-                        @endforeach
-                    </select>
-                </div>
+            <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
+                <x-pill-pagination :paginator="$colors" />
             </div>
         @endif
     </div>

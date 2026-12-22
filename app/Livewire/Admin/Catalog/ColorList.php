@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Catalog;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\Color;
 use Illuminate\Database\QueryException;
@@ -17,7 +18,7 @@ use Livewire\WithPagination;
 #[Title('Color')]
 class ColorList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -234,7 +235,7 @@ class ColorList extends Component
         }
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -242,7 +243,7 @@ class ColorList extends Component
         $color = $this->findManageable($id);
         $color->update(['is_active' => ! $color->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $color->is_active
+        $this->toast('success', $color->is_active
             ? __('Color activated successfully.')
             : __('Color deactivated successfully.'));
     }
@@ -261,12 +262,12 @@ class ColorList extends Component
             $color->delete();
         } catch (QueryException) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This color is still in use and cannot be deleted.'));
+            $this->toast('error', __('This color is still in use and cannot be deleted.'));
             return;
         }
 
         $this->confirmingDeleteId = null;
-        $this->dispatch('notify', type: 'success', message: __('Color deleted successfully.'));
+        $this->toast('success', __('Color deleted successfully.'));
     }
 
     /** "ff0000" -> "#FF0000"; hex codes are upper-cased, anything else is kept as typed. */
@@ -314,7 +315,7 @@ class ColorList extends Component
                     ->orWhere('name_kh', 'ilike', $term)
                     ->orWhere('code', 'ilike', $term));
             })
-            ->orderByRaw('client_id is not null') // default colors first
+            // ->orderByRaw('client_id is not null') // default colors first
             ->when(
                 $isGrouped,
                 fn($q) => $q
