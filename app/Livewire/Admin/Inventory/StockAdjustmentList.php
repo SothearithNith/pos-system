@@ -32,7 +32,6 @@ class StockAdjustmentList extends Component
     use WithAlerts, WithPagination;
 
     public const PER_PAGE = [10, 15, 25, 50];
-    public const PERIODS = ['all', 'day', 'week', 'month', 'custom'];
     private const APPROVE_PERMISSION = 'stock-adjustments.approve';
     private const MANUAL_REASONS = ['damaged', 'expired', 'lost', 'found', 'other'];
     private const VARIANT_WITH = ['product', 'color', 'size'];
@@ -46,10 +45,6 @@ class StockAdjustmentList extends Component
     public string $locationId = '';
     #[Url(except: '')]
     public string $reason = '';
-    #[Url(except: 'day')]
-    public string $period = 'day';
-    #[Url(except: '')]
-    public string $anchor = '';
     #[Url(as: 'from', except: '')]
     public string $dateFrom = '';
     #[Url(as: 'to', except: '')]
@@ -68,86 +63,64 @@ class StockAdjustmentList extends Component
     public array $items = []; // keyed by variant_id
     public ?string $viewId = null;
 
-    /* ---------- filters ---------- */
-
     public function updated(string $property): void
     {
         if (! in_array($this->perPage, self::PER_PAGE, true)) {
             $this->perPage = 15;
         }
-        if (! in_array($this->period, self::PERIODS, true)) {
-            $this->period = 'day';
-        }
-        if (in_array($property, ['search', 'status', 'locationId', 'reason', 'period', 'anchor', 'dateFrom', 'dateTo', 'perPage'], true)) {
+
+        if (in_array($property, [
+            'search',
+            'status',
+            'locationId',
+            'reason',
+            'dateFrom',
+            'dateTo',
+            'perPage',
+        ], true)) {
             $this->resetPage();
         }
     }
 
     public function clearFilters(): void
     {
-        $this->reset('search', 'status', 'locationId', 'reason', 'period', 'anchor', 'dateFrom', 'dateTo');
+        $this->reset(
+            'search',
+            'status',
+            'locationId',
+            'reason',
+            'dateFrom',
+            'dateTo',
+        );
+
         $this->resetPage();
-    }
-
-    public function setPeriod(string $period): void
-    {
-        $this->period = in_array($period, self::PERIODS, true) ? $period : 'day';
-        $this->reset('anchor', 'dateFrom', 'dateTo');
-        $this->resetPage();
-    }
-
-    public function shift(int $direction): void
-    {
-        $step = $direction < 0 ? -1 : 1;
-        $date = match ($this->period) {
-            'day'   => $this->anchorDate()->addDays($step),
-            'week'  => $this->anchorDate()->addWeeks($step),
-            'month' => $this->anchorDate()->addMonthsNoOverflow($step),
-            default => null,
-        };
-
-        if ($date) {
-            $this->anchor = $date->isToday() ? '' : $date->toDateString();
-            $this->resetPage();
-        }
     }
 
     private function parseDate(string $value): ?CarbonImmutable
     {
         try {
-            return $value === '' ? null : (CarbonImmutable::createFromFormat('!Y-m-d', $value) ?: null);
+            return $value === ''
+                ? null
+                : CarbonImmutable::createFromFormat('!Y-m-d', $value);
         } catch (\Throwable) {
             return null;
         }
     }
 
-    private function anchorDate(): CarbonImmutable
-    {
-        return $this->parseDate($this->anchor) ?? CarbonImmutable::today();
-    }
-
     #[Computed]
     public function range(): ?array
     {
-        $d = $this->anchorDate();
+        $from = $this->parseDate($this->dateFrom)?->startOfDay();
+        $to = $this->parseDate($this->dateTo)?->endOfDay();
 
-        if ($this->period === 'custom') {
-            $from = $this->parseDate($this->dateFrom)?->startOfDay();
-            $to = $this->parseDate($this->dateTo)?->endOfDay();
-
-            if ($from && $to && $from->greaterThan($to)) {
-                [$from, $to] = [$to->startOfDay(), $from->endOfDay()];
-            }
-
-            return $from || $to ? [$from, $to] : null;
+        if ($from && $to && $from->greaterThan($to)) {
+            [$from, $to] = [
+                $to->startOfDay(),
+                $from->endOfDay(),
+            ];
         }
 
-        return match ($this->period) {
-            'day'   => [$d->startOfDay(), $d->endOfDay()],
-            'week'  => [$d->startOfWeek(), $d->endOfWeek()],
-            'month' => [$d->startOfMonth(), $d->endOfMonth()],
-            default => null,
-        };
+        return $from || $to ? [$from, $to] : null;
     }
 
     #[Computed]
@@ -196,15 +169,29 @@ class StockAdjustmentList extends Component
     private function scoped($query)
     {
         return $query
-            ->when($this->locationId !== '', fn($q) => $q->where('location_id', $this->locationId))
-            ->when($this->reason !== '', fn($q) => $q->where('reason', $this->reason))
+            ->when(
+                $this->locationId !== '',
+                fn($q) => $q->where('location_id', $this->locationId)
+            )
+            ->when(
+                $this->reason !== '',
+                fn($q) => $q->where('reason', $this->reason)
+            )
             ->when($this->range, function ($q, $range) {
                 [$from, $to] = $range;
+
                 if ($from) {
-                    $q->whereRaw('COALESCE(approved_at, created_at) >= ?', [$from->toDateTimeString()]);
+                    $q->whereRaw(
+                        'COALESCE(approved_at, created_at) >= ?',
+                        [$from->toDateTimeString()]
+                    );
                 }
+
                 if ($to) {
-                    $q->whereRaw('COALESCE(approved_at, created_at) <= ?', [$to->toDateTimeString()]);
+                    $q->whereRaw(
+                        'COALESCE(approved_at, created_at) <= ?',
+                        [$to->toDateTimeString()]
+                    );
                 }
             });
     }
@@ -592,9 +579,7 @@ class StockAdjustmentList extends Component
         $this->showForm = false;
         $this->resetForm();
 
-        if (! $wasEditing && $this->range && ! $adj->created_at->between(...$this->range)) {
-            $this->setPeriod('day');
-        }
+
 
         unset($this->adjustments, $this->statusCounts);
 

@@ -77,18 +77,9 @@
         'cancelled' => [__('Cancelled'), $counts['cancelled'] ?? 0],
     ];
 
-    // date filter
-    $periods = [
-        '' => [__('All time'), 'bi-infinity'],
-        'day' => [__('Day'), 'bi-calendar-day'],
-        'week' => [__('Week'), 'bi-calendar-week'],
-        'month' => [__('Month'), 'bi-calendar-month'],
-        'custom' => [__('Custom'), 'bi-calendar-range'],
-    ];
-    $currentLabel = ['day' => __('Today'), 'week' => __('This week'), 'month' => __('This month')][$period] ?? '';
-    $isStepper = in_array($period, ['day', 'week', 'month'], true);
+    // $currentLabel = ['day' => __('Today'), 'week' => __('This week'), 'month' => __('This month')][$period] ?? '';
 
-    $filtered = $search !== '' || $status !== '' || $locationId !== '' || $period !== '';
+    $filtered = $search !== '' || $status !== '' || $locationId !== '';
     $cur = $checks->currentPage();
     $last = $checks->lastPage();
     $targets =
@@ -160,8 +151,9 @@
                 <i
                     class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
                 <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }} pl-10"
-                    placeholder="{{ __('Search check number or note…') }}">
+                    id="" placeholder="{{ __('Search check number or note…') }}">
             </div>
+            <x-date-range from="dateFrom" to="dateTo" />
             <div class="sm:w-52">
                 <x-searchable-select wire:model.live="locationId" :options="$this->locations" :placeholder="__('Location')" />
             </div>
@@ -171,67 +163,7 @@
             @endif
         </div>
 
-        {{-- Date filter --}}
-        <div
-            class="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/50 px-4 py-3 dark:border-white/10 dark:bg-white/[0.02] xl:flex-row xl:items-center">
-            {{-- period type --}}
-            <div class="flex shrink-0 gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 dark:bg-white/5" role="tablist"
-                aria-label="{{ __('Date filter') }}">
-                @foreach ($periods as $key => [$text, $icon])
-                    <button type="button" role="tab" wire:key="period-{{ $key ?: 'all' }}"
-                        wire:click="setPeriod(@js($key))"
-                        aria-selected="{{ $period === $key ? 'true' : 'false' }}"
-                        class="flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $period === $key ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-700 dark:text-indigo-300' : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200' }}">
-                        <i class="bi {{ $icon }}"></i> {{ $text }}
-                    </button>
-                @endforeach
-            </div>
 
-            @if ($isStepper)
-                {{-- previous / label / next + jump to date --}}
-                <div class="flex flex-wrap items-center gap-2">
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" wire:click="shift(-1)" class="{{ $navBtn }}"
-                            aria-label="{{ __('Previous') }}"><i class="bi bi-chevron-left"></i></button>
-
-                        <div
-                            class="flex h-10 min-w-[11rem] items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-bold text-slate-900 ring-1 ring-slate-200 dark:bg-slate-800 dark:text-white dark:ring-white/10">
-                            <i class="bi bi-calendar3 text-indigo-500"></i>
-                            <span class="tabular-nums">{{ $this->periodLabel }}</span>
-                        </div>
-
-                        <button type="button" wire:click="shift(1)" class="{{ $navBtn }}"
-                            aria-label="{{ __('Next') }}"><i class="bi bi-chevron-right"></i></button>
-                    </div>
-
-                    <input type="date" wire:model.live="anchor" aria-label="{{ __('Jump to date') }}"
-                        class="{{ $dateInput }} !w-auto !py-2">
-
-                    @unless ($this->isCurrentPeriod)
-                        <button type="button" wire:click="goToCurrent" class="{{ $soft }} py-2.5">
-                            <i class="bi bi-arrow-counterclockwise"></i> {{ $currentLabel }}
-                        </button>
-                    @endunless
-                </div>
-            @elseif ($period === 'custom')
-                {{-- custom range --}}
-                <div class="flex flex-wrap items-center gap-2">
-                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                        {{ __('From') }}
-                        <input type="date" wire:model.live="dateFrom" max="{{ $dateTo ?: '' }}"
-                            class="{{ $dateInput }} !w-auto !py-2">
-                    </label>
-                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                        {{ __('To') }}
-                        <input type="date" wire:model.live="dateTo" min="{{ $dateFrom ?: '' }}"
-                            class="{{ $dateInput }} !w-auto !py-2">
-                    </label>
-                </div>
-            @else
-                <p class="text-xs text-slate-400"><i class="bi bi-info-circle"></i>
-                    {{ __('Showing checks from any date. Pick Day, Week, Month or Custom to narrow it down.') }}</p>
-            @endif
-        </div>
 
         @if ($checks->isNotEmpty())
             <div
@@ -251,15 +183,15 @@
 
         @if ($checks->isEmpty())
             <div class="flex flex-col items-center px-6 py-16 text-center">
-                <span
+                {{-- <span
                     class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl text-slate-400 dark:bg-white/10"><i
-                        class="bi {{ $period !== '' ? 'bi-calendar-x' : 'bi-clipboard' }}"></i></span>
+                        class="bi {{ $period !== '' ? 'bi-calendar-x' : 'bi-clipboard' }}"></i></span> --}}
                 <p class="mt-4 text-sm font-semibold text-slate-900 dark:text-white">{{ __('No stock checks found') }}
                 </p>
                 <p class="mt-1 text-sm text-slate-500">
-                    @if ($period !== '' && $this->periodLabel !== '')
-                        {{ __('Nothing found for :period.', ['period' => $this->periodLabel]) }}
-                    @elseif ($filtered)
+                    {{-- @if ($period !== '' && $this->periodLabel !== '')
+                        {{ __('Nothing found for :period.', ['period' => $this->periodLabel]) }} --}}
+                    @if ($filtered)
                         {{ __('Try changing your search or filters.') }}
                     @else
                         {{ __('Create your first stock check to get started.') }}
