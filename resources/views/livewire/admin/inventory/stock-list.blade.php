@@ -72,7 +72,6 @@
     {{-- Header --}}
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-            <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">{{ __('Inventory Stock') }}</h1>
             <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
                 {{ $canWrite ? __('Stock on hand by location. Received purchases add stock automatically.') : __('Stock overview across all clients.') }}
             </p>
@@ -126,7 +125,7 @@
                 <i
                     class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
                 <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }} pl-10"
-                    placeholder="{{ __('Search product, variant, SKU or barcode…') }}">
+                    placeholder="{{ __('Search product, variant, SKU or barcode…') }}" id="">
             </div>
 
             <div class="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center">

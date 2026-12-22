@@ -19,7 +19,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 #[Layout('layouts.app')]
-#[Title('Stock')]
+#[Title('Stock on hand')]
 class StockList extends Component
 {
     use WithPagination;

@@ -274,7 +274,7 @@
     "Subtotal": "សរុបរង",
     "Save draft": "រក្សាទុកសេចក្តីព្រាង",
     "Edit purchase": "កែប្រែការទិញ",
-    "Stock": "ភាគហ៊ុន",
+    "Stock on hand": "ស្តុកដែលមានក្នុងដៃ",
     "Stock on hand by location. Received purchases add stock here automatically.": "ស្តុកដែលមានតាមទីតាំង។ ទំនិញដែលបានទិញចូលនឹងត្រូវបានបន្ថែមទៅក្នុងស្តុកនៅទីនេះដោយស្វ័យប្រវត្តិ។",
     "Opening stock": "ស្តុកដើមគ្រា",
     "Add the first stock of products to a location.": "បន្ថែមស្តុកផលិតផលដំបូងទៅកាន់ទីតាំងមួយ។",
@@ -842,5 +842,10 @@
     "This item has no stock at the source location.": "ទំនិញនេះមិនមានស្តុកនៅទីតាំងប្រភពទេ។",
     "Please provide at least one stock transfer item.": "សូមផ្តល់ធាតុផ្ទេរស្តុកយ៉ាងហោចណាស់មួយ។",
     "Please select the destination stock location.": "សូមជ្រើសរើសទីតាំងស្តុកទំនិញគោលដៅ។",
-    "Please select the source stock location.": "សូមជ្រើសរើសទីតាំងស្តុកទំនិញដើម។","items":"ទំនិញ"
+    "Please select the source stock location.": "សូមជ្រើសរើសទីតាំងស្តុកទំនិញដើម។",
+    "items": "ទំនិញ",
+    "Try expanding the date range or clearing your filters.": "សូមសាកល្បងពង្រីកជួរកាលបរិច្ឆេទ ឬលុបការកំណត់តម្រងរបស់អ្នកចេញ។",
+    "Alert": "ការជូនដំណឹង",
+    "Product / Variant": "ផលិតផល / ជម្រើស",
+    "Search product, variant, SKU or barcode…": "ស្វែងរកផលិតផល វ៉ារ្យ៉ង់ SKU ឬបាកូដ…"
 }
