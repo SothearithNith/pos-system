@@ -287,7 +287,7 @@ class StockTransferList extends Component
 
         return $variants->map(fn($v) => $this->variantInfo($v) + [
             'available' => $stock[$v->id] ?? 0,
-            'added'     => isset($this->items[$v->id]),
+            'added' => isset($this->items[$v->id]),
         ]);
     }
 
@@ -385,10 +385,10 @@ class StockTransferList extends Component
         $info = $this->variantInfo($variant);
 
         return $info + [
-            'product_id'    => (string) $variant?->product_id,
-            'product_name'  => $info['name'],
+            'product_id' => (string) $variant?->product_id,
+            'product_name' => $info['name'],
             'product_image' => $this->imageUrl($variant?->product) ?? $info['image'],
-            'qty'           => (string) $qty,
+            'qty' => (string) $qty,
         ];
     }
 
@@ -398,20 +398,20 @@ class StockTransferList extends Component
         $location = Rule::exists('stock_locations', 'id')->where('client_id', $clientId);
 
         $this->validate([
-            'formFrom'      => ['required', $location],
-            'formTo'        => ['required', $location, 'different:formFrom'],
-            'formNote'      => ['nullable', 'string', 'max:1000'],
-            'items'         => ['required', 'array', 'min:1'],
-            'items.*.qty'   => ['required', 'integer', 'min:1', 'max:9999999'],
+            'formFrom' => ['required', $location],
+            'formTo' => ['required', $location, 'different:formFrom'],
+            'formNote' => ['nullable', 'string', 'max:1000'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.qty' => ['required', 'integer', 'min:1', 'max:9999999'],
         ], [
             'formFrom.required'  => __('Please select the source stock location.'),
-            'formTo.required'    => __('Please select the destination stock location.'),
-            'formTo.different'   => __('The destination location must be different from the source location.'),
-            'items.required'     => __('Please provide at least one stock transfer item.'),
-            'items.min'          => __('At least one stock transfer item is required.'),
+            'formTo.required' => __('Please select the destination stock location.'),
+            'formTo.different' => __('The destination location must be different from the source location.'),
+            'items.required' => __('Please provide at least one stock transfer item.'),
+            'items.min' => __('At least one stock transfer item is required.'),
             'items.*.qty.required' => __('The transfer quantity is required for each item.'),
-            'items.*.qty.integer'  => __('The transfer quantity must be a whole number.'),
-            'items.*.qty.min'      => __('The transfer quantity must be at least 1.'),
+            'items.*.qty.integer' => __('The transfer quantity must be a whole number.'),
+            'items.*.qty.min' => __('The transfer quantity must be at least 1.'),
         ]);
 
         $ids = array_keys($this->items);
@@ -447,8 +447,8 @@ class StockTransferList extends Component
             $transfer = DB::transaction(function () use ($clientId, $lines) {
                 $header = [
                     'from_location_id' => $this->formFrom,
-                    'to_location_id'   => $this->formTo,
-                    'note'             => trim($this->formNote) ?: null,
+                    'to_location_id' => $this->formTo,
+                    'note' => trim($this->formNote) ?: null,
                 ];
 
                 if ($this->editingId) {
@@ -462,10 +462,10 @@ class StockTransferList extends Component
                     $transfer->items()->delete();
                 } else {
                     $transfer = StockTransfer::create($header + [
-                        'client_id'   => $clientId,
+                        'client_id' => $clientId,
                         'transfer_no' => CodeGenerator::generate($clientId, 'stock_transfer', 'TRF'),
-                        'status'      => 'pending',
-                        'created_by'  => auth()->id(),
+                        'status' => 'pending',
+                        'created_by' => auth()->id(),
                     ]);
                 }
 
@@ -490,17 +490,16 @@ class StockTransferList extends Component
         $this->openDetail((string) $transfer->id);
     }
 
-    /* ---------- ship / receive / cancel / delete ---------- */
 
     public function askConfirm(string $action, string $id): void
     {
         abort_unless(in_array($action, ['ship', 'receive', 'cancel', 'delete'], true), 400);
 
         [$title, $text, $button] = match ($action) {
-            'ship'    => [__('Ship this transfer?'), __('Stock will leave the source location right away.'), __('Ship')],
+            'ship' => [__('Ship this transfer?'), __('Stock will leave the source location right away.'), __('Ship')],
             'receive' => [__('Receive this transfer?'), __('Stock will be added to the destination location.'), __('Receive')],
-            'cancel'  => [__('Cancel this transfer?'), __('In-transit stock is returned to the source location.'), __('Cancel transfer')],
-            'delete'  => [__('Delete this transfer?'), __('It will be removed permanently with its lines.'), __('Delete')],
+            'cancel' => [__('Cancel this transfer?'), __('In-transit stock is returned to the source location.'), __('Cancel transfer')],
+            'delete' => [__('Delete this transfer?'), __('It will be removed permanently with its lines.'), __('Delete')],
         };
 
         $this->confirm('stock-transfer-confirm', $title, $text, ['action' => $action, 'id' => $id], in_array($action, ['cancel', 'delete'], true), $button);
@@ -521,17 +520,17 @@ class StockTransferList extends Component
 
         try {
             match ($action) {
-                'ship'    => $service->shipTransfer($transfer, $user),
+                'ship' => $service->shipTransfer($transfer, $user),
                 'receive' => $service->receiveTransfer($transfer, $user),
-                'cancel'  => $service->cancelTransfer($transfer, $user),
-                'delete'  => $this->deleteTransfer($transfer),
+                'cancel' => $service->cancelTransfer($transfer, $user),
+                'delete' => $this->deleteTransfer($transfer),
             };
 
             $this->toast('success', match ($action) {
-                'ship'    => __('Transfer :no shipped. Stock has left the source location.', ['no' => $no]),
+                'ship' => __('Transfer :no shipped. Stock has left the source location.', ['no' => $no]),
                 'receive' => __('Transfer :no received. Stock added to the destination.', ['no' => $no]),
-                'cancel'  => __('Transfer :no cancelled.', ['no' => $no]),
-                'delete'  => __('Transfer :no deleted.', ['no' => $no]),
+                'cancel' => __('Transfer :no cancelled.', ['no' => $no]),
+                'delete' => __('Transfer :no deleted.', ['no' => $no]),
             });
         } catch (StockException $e) {
             $this->toast('error', $e->getMessage());
@@ -581,12 +580,12 @@ class StockTransferList extends Component
 
         return [
             'variant_id' => (string) ($variant?->id ?? ''),
-            'sku'        => (string) ($variant?->sku ?? '—'),
-            'name'       => $product?->name_en ?? $variant?->sku ?? __('Unknown product'),
-            'meta'       => collect([$variant?->color?->name_en, $variant?->size?->name_en])->filter()->implode(' · ')
+            'sku' => (string) ($variant?->sku ?? '—'),
+            'name' => $product?->name_en ?? $variant?->sku ?? __('Unknown product'),
+            'meta' => collect([$variant?->color?->name_en, $variant?->size?->name_en])->filter()->implode(' · ')
                 ?: (string) ($variant?->name_en ?? ''),
             'color_code' => $variant?->color?->code,
-            'image'      => $this->imageUrl($variant) ?? $this->imageUrl($product),
+            'image' => $this->imageUrl($variant) ?? $this->imageUrl($product),
         ];
     }
 
