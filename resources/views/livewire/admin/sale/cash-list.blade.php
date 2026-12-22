@@ -53,8 +53,6 @@
 
 <div class="space-y-5" x-data="{ toast: null, t: null }"
     @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 3500)">
-
-    {{-- Header --}}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500 dark:text-slate-400">
             {{ $isPlatform
@@ -104,40 +102,29 @@
 {{-- Table card --}}
 <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10"
     x-data="{ closed: {} }">
-
-    {{-- Toolbar --}}
     <div class="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-white/10 lg:flex-row lg:items-center">
         <div class="relative flex-1">
             <i class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-            <input type="search" wire:model.live.debounce.300ms="search"
+            <input type="search" wire:model.live.debounce.300ms="search" id=""
                 placeholder="{{ __('Search by code, name or location…') }}" class="{{ $input }} pl-10">
         </div>
-
         @if ($isPlatform)
-            <select wire:model.live="clientFilter" aria-label="{{ __('Filter by client') }}"
-                class="{{ $input }} lg:w-52">
-                <option value="">{{ __('All clients') }}</option>
-                @foreach ($this->clients as $c)
-                    <option value="{{ $c->id }}">{{ $c->name_en }}</option>
-                @endforeach
-            </select>
+            <div class="w-full lg:w-64 lg:shrink-0">
+                <x-searchable-select wire:model.live="clientFilter" :options="$this->clients" :placeholder="__('All clients')" />
+            </div>
         @endif
-
-        <select wire:model.live="locationFilter" aria-label="{{ __('Filter by location') }}"
-            @disabled($isPlatform && $clientFilter === '') class="{{ $input }} lg:w-52"
-            @if ($isPlatform && $clientFilter === '') title="{{ __('Choose a client first') }}" @endif>
-            <option value="">{{ __('All locations') }}</option>
-            @foreach ($this->filterLocations as $loc)
-                <option value="{{ $loc->id }}">{{ $loc->name_en }} ({{ $loc->code }})</option>
-            @endforeach
-        </select>
-
+        <div class="w-full lg:w-64 lg:shrink-0">
+            <x-searchable-select wire:model.live="locationFilter" :options="$this->filterLocations" :placeholder="__('All locations')"
+                :disabled="$isPlatform && $clientFilter === ''" />
+        </div>
         @if ($hasFilters)
             <button type="button" wire:click="resetFilters"
-                class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25">
-                <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
+                class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25">
+                <i class="bi bi-x-lg"></i>
+                {{ __('Clear filters') }}
             </button>
         @endif
+
     </div>
 
     <div wire:loading.delay.short
@@ -375,24 +362,10 @@
             @endforeach
         </div>
 
-        {{-- Footer --}}
-        <div
-            class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
-            <p class="text-xs text-slate-500 dark:text-slate-400">
-                {{ __('Showing :from–:to of :total', ['from' => $registers->firstItem(), 'to' => $registers->lastItem(), 'total' => $registers->total()]) }}
-            </p>
-            <div class="flex items-center gap-3">
-                @if ($registers->hasPages())
-                    <div>{{ $registers->links() }}</div>
-                @endif
-                <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
-                    class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10">
-                    @foreach ([10, 25, 50] as $pageSize)
-                        <option value="{{ $pageSize }}">{{ $pageSize }} / {{ __('page') }}</option>
-                    @endforeach
-                </select>
-            </div>
+        <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
+            <x-pill-pagination :paginator="$registers" />
         </div>
+
     @endif
 </div>
 
@@ -417,43 +390,53 @@
             <div class="space-y-5 overflow-y-auto px-6 py-5">
                 @if ($isPlatform)
                     <div>
-                        <label for="client_id" class="{{ $label }}">{{ __('Client') }} <span
-                                class="text-rose-500">*</span></label>
-                        <select id="client_id" wire:model.live="client_id" class="{{ $input }}"
-                            @disabled($editingId)>
-                            <option value="">{{ __('Select a client') }}</option>
-                            @foreach ($this->clients as $c)
-                                <option value="{{ $c->id }}">
-                                    {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}</option>
-                            @endforeach
-                        </select>
+                        <label for="client_id" class="{{ $label }}">
+                            {{ __('Client') }}
+                            <span class="text-rose-500">*</span>
+                        </label>
+
+                        <x-searchable-select
+                            wire:model.live="client_id"
+                            :options="$this->clients"
+                            :placeholder="__('Select a client')"
+                            :disabled="(bool) $editingId"
+                        />
+
                         @if ($editingId)
-                            <p class="mt-1 text-xs text-slate-400">{{ __('This cannot be changed after creation.') }}
+                            <p class="mt-1 text-xs text-slate-400">
+                                {{ __('This cannot be changed after creation.') }}
                             </p>
                         @endif
+
                         @error('client_id')
                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                         @enderror
                     </div>
                 @endif
 
+                {{-- Location --}}
                 <div>
-                    <label for="location_id" class="{{ $label }}">{{ __('Location') }} <span
-                            class="text-rose-500">*</span></label>
-                    <select id="location_id" wire:model="location_id" wire:key="loc-{{ $client_id }}"
-                        class="{{ $input }}" @disabled($this->locationOptions->isEmpty())>
-                        <option value="">
-                            {{ $isPlatform && $client_id === '' && !$editingId ? __('Select a client first') : __('Select a location') }}
-                        </option>
-                        @foreach ($this->locationOptions as $loc)
-                            <option value="{{ $loc->id }}">{{ $loc->name_en }} ({{ $loc->code }})
-                            </option>
-                        @endforeach
-                    </select>
+                    <label for="location_id" class="{{ $label }}">
+                        {{ __('Location') }}
+                        <span class="text-rose-500">*</span>
+                    </label>
+
+                    <x-searchable-select
+                        wire:model="location_id"
+                        wire:key="loc-{{ $client_id }}"
+                        :options="$this->locationOptions"
+                        :placeholder="$isPlatform && $client_id === '' && !$editingId
+                            ? __('Select a client first')
+                            : __('Select a location')"
+                        :disabled="$this->locationOptions->isEmpty()"
+                    />
+
                     @if (!$isPlatform && $this->locationOptions->isEmpty())
                         <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                            {{ __('Create a stock location first.') }}</p>
+                            {{ __('Create a stock location first.') }}
+                        </p>
                     @endif
+
                     @error('location_id')
                         <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                     @enderror

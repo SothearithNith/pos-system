@@ -847,5 +847,13 @@
     "Try expanding the date range or clearing your filters.": "សូមសាកល្បងពង្រីកជួរកាលបរិច្ឆេទ ឬលុបការកំណត់តម្រងរបស់អ្នកចេញ។",
     "Alert": "ការជូនដំណឹង",
     "Product / Variant": "ផលិតផល / ជម្រើស",
-    "Search product, variant, SKU or barcode…": "ស្វែងរកផលិតផល វ៉ារ្យ៉ង់ SKU ឬបាកូដ…"
+    "Search product, variant, SKU or barcode…": "ស្វែងរកផលិតផល វ៉ារ្យ៉ង់ SKU ឬបាកូដ…",
+    "The location field is required.": "ទីតាំងគឺជាផ្នែកដែលតម្រូវឱ្យបំពេញ។",
+    "Delete this register?": "លុបកំណត់ត្រានេះ?",
+    "Cash register updated.": "ម៉ាស៊ីនគិតលុយត្រូវបានធ្វើបច្ចុប្បន្នភាព។",
+    "Cash register created.": "ម៉ាស៊ីនគិតលុយត្រូវបានបង្កើតឡើង។",
+    "Cash register activated.": "ម៉ាស៊ីនគិតលុយត្រូវបានបើកដំណើរការ។",
+    "Cash register deactivated.": "ម៉ាស៊ីនគិតលុយត្រូវបានបិទដំណើរការ។",
+    "This register has shifts. Deactivate it instead.": "ម៉ាស៊ីនគិតលុយនេះមានវេនការងារ។ សូមបិទដំណើរការវាជំនួសវិញ។",
+    "Cash register deleted.": "ម៉ាស៊ីនគិតលុយត្រូវបានលុបចេញ។"
 }
