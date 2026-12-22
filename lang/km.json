@@ -883,5 +883,14 @@
     "Sale :no saved on hold.": "ការលក់ :no ត្រូវបានរក្សាទុក។",
     "Sale :no completed.": "ការលក់ :no បានបញ្ចប់។",
     "Held sale deleted and stock returned.": "ការលក់ដែលបានផ្អាកត្រូវបានលុបចោល ហើយទំនិញត្រូវបានប្រគល់ត្រឡប់ចូលស្តុកវិញ។",
-    "Sale :no voided.": "ការលក់ :no ត្រូវបានលុបចោល។"
+    "Sale :no voided.": "ការលក់ :no ត្រូវបានលុបចោល។",
+    "Remaining due:": "ចំនួនទឹកប្រាក់ដែលនៅសល់៖",
+    "Stock will be deducted now. You can collect the :amt balance later from the sale invoice.": "ស្តុកនឹងត្រូវកាត់ចេញនៅពេលនេះ។ អ្នកអាចទូទាត់សមតុល្យចំនួន :amt នៅពេលក្រោយ ដោយផ្អែកលើវិក្កយបត្រលក់។",
+    "Half": "ពាក់កណ្តាល",
+    "$0.00 now, full due": "$0.00 ឥឡូវនេះ ផុតកំណត់ហើយ។",
+    "Complete as Due (:amt)": "បញ្ចប់ដោយជំពាក់ (:amt)",
+    "Pay :paid (Due :due)": "បង់ :paid (ខ្វះ :due)",
+    "Delete this held sale?": "លុបការលក់ដែលបានផ្អាកនេះឬ?",
+    "Record payment": "កត់ត្រាការទូទាត់",
+    "Collect Remaining Due": "ប្រមូលប្រាក់ដែលនៅសល់"
 }
