@@ -105,7 +105,6 @@
         @endif
     </div>
 
-    {{-- My open shift banner --}}
     @if ($myOpenShift)
         @php $since = $dt($myOpenShift->opened_at); @endphp
         <div
@@ -143,7 +142,6 @@
         </div>
     @endif
 
-    {{-- Summary tiles --}}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         @foreach ($tiles as $tile)
             @php $ring = $tile['selected'] ? 'ring-2 ring-indigo-500' : 'ring-slate-200/70 dark:ring-white/10'; @endphp
@@ -170,7 +168,7 @@
     @endif
     @endforeach
 </div>
- 
+
 <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
     <div class="border-b border-slate-100 p-4 dark:border-white/10">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -425,7 +423,6 @@
     @endif
 </div>
 
-{{-- Open shift modal --}}
 @if ($showOpen)
     <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4">
         <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70"></div>
@@ -521,7 +518,6 @@
     </div>
 @endif
 
-{{-- Close shift modal --}}
 @if ($closing)
     @php
         $exp = $closing['expected'];
@@ -614,7 +610,6 @@
     </div>
 @endif
 
-{{-- Shift report modal --}}
 @if ($detail)
     @php
         $s = $detail['shift'];
@@ -791,8 +786,7 @@
         </div>
     </div>
 @endif
-
-{{-- Toast --}}
+ 
 <div x-show="toast" x-cloak x-transition
     class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
     <i class="bi"

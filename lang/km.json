@@ -867,5 +867,21 @@
     "The POS PIN field is required.": "បញ្ចូល POS PIN គឺចាំបាច់ត្រូវបំពេញ។",
     "The closing cash field is required.": "បញ្ចូលទឹកប្រាក់នៅពេលបិទគឺចាំបាច់ត្រូវបំពេញ។",
     "Explain any difference…": "សូមពន្យល់ពីភាពខុសគ្នាណាមួយ…",
-    "You have an open shift on :register": "អ្នកមានការផ្លាស់ប្តូរបើកចំហនៅលើ :register","Opened :time":"បានបើក :time"
+    "You have an open shift on :register": "អ្នកមានការផ្លាស់ប្តូរបើកចំហនៅលើ :register",
+    "Opened :time": "បានបើក :time",
+    ":n completed sale|:n completed sales": ":n ការលក់ដែលបានបញ្ចប់ |:n ការលក់ដែលបានបញ្ចប់",
+    ":n invoice with balance|:n invoices with balance": "វិក្កយបត្រទី :n ដែលនៅសល់សមតុល្យ|វិក្កយបត្រទី :n ដែលនៅសល់សមតុល្យ",
+    "Shift open on :register": "វេនបើកនៅលើ :register",
+    "No active customer found.": "រកមិនឃើញអតិថិជនសកម្មទេ។",
+    "Only held sales can be deleted. Void completed sales instead.": "អាចលុបបានតែការលក់ដែលស្ថិតក្នុងស្ថានភាព «រក្សាទុក» (held) ប៉ុណ្ណោះ។ ចំពោះការលក់ដែលបានបញ្ចប់ហើយ សូមប្រើវិធីលុបចោល (void) ជំនួសវិញ។",
+    "Only held sales can be deleted.": "មានតែប្រតិបត្តិការលក់ដែលត្រូវបានរក្សាទុកប៉ុណ្ណោះដែលអាចលុបចោលបាន។",
+    "Held sale deleted.": "ការលក់ដែលបានរក្សាទុកត្រូវបានលុបចោល។",
+    "Only held sales can be edited.": "មានតែប្រតិបត្តិការលក់ដែលបានរក្សាទុកប៉ុណ្ណោះ ទើបអាចកែសម្រួលបាន។",
+    ":name is out of stock.": ":name អស់ពីស្តុកហើយ។",
+    "This item is out of stock.": "ទំនិញនេះអស់ពីស្តុកហើយ។",
+    "Enter a payment amount or switch to Pay Later (Due).": "បញ្ចូលចំនួនទឹកប្រាក់ដែលត្រូវបង់ ឬប្តូរទៅជាជម្រើស (បង់ពេលក្រោយ)។",
+    "Sale :no saved on hold.": "ការលក់ :no ត្រូវបានរក្សាទុក។",
+    "Sale :no completed.": "ការលក់ :no បានបញ្ចប់។",
+    "Held sale deleted and stock returned.": "ការលក់ដែលបានផ្អាកត្រូវបានលុបចោល ហើយទំនិញត្រូវបានប្រគល់ត្រឡប់ចូលស្តុកវិញ។",
+    "Sale :no voided.": "ការលក់ :no ត្រូវបានលុបចោល។"
 }
