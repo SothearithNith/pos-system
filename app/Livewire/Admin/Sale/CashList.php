@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Sale;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\CashRegister;
 use App\Models\Client;
 use App\Models\StockLocation;
@@ -19,7 +20,7 @@ use Livewire\WithPagination;
 #[Title('Cash Register')]
 class CashList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     // Filters
     #[Url(as: 'q', history: false)]
@@ -220,7 +221,7 @@ class CashList extends Component
         }
 
         $this->closeForm();
-        $this->notify($message);
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -228,7 +229,7 @@ class CashList extends Component
         $r = $this->findManageable($id);
         $r->update(['is_active' => ! $r->is_active]);
 
-        $this->notify($r->is_active ? __('Cash register activated.') : __('Cash register deactivated.'));
+        $this->toast('success', $r->is_active ? __('Cash register activated.') : __('Cash register deactivated.'));
     }
 
     public function confirmDelete(int $id): void
@@ -242,13 +243,13 @@ class CashList extends Component
         $this->confirmingDeleteId = null;
 
         if ($r->shifts()->exists()) {
-            $this->notify(__('This register has shifts. Deactivate it instead.'), 'error');
+            $this->toast('error', __('This register has shifts. Deactivate it instead.'));
 
             return;
         }
 
         $r->delete();
-        $this->notify(__('Cash register deleted.'));
+        $this->toast('success', __('Cash register deleted.'));
     }
 
     /* ----------------------------------------------------------------- */
@@ -260,10 +261,7 @@ class CashList extends Component
         $this->resetValidation();
     }
 
-    private function notify(string $message, string $type = 'success'): void
-    {
-        $this->dispatch('notify', type: $type, message: $message);
-    }
+
 
     public function render()
     {
