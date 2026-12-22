@@ -864,5 +864,8 @@
     "Shift closed.": "វេនការងារបានបញ្ចប់។",
     "The cash register field is required.": "ម៉ាស៊ីនគិតលុយគឺជាផ្នែកដែលតម្រូវឱ្យបំពេញ។",
     "The opening cash field is required.": "បញ្ចូលទឹកប្រាក់ដើមគឺចាំបាច់ត្រូវបំពេញ។",
-    "The POS PIN field is required.": "បញ្ចូល POS PIN គឺចាំបាច់ត្រូវបំពេញ។"
+    "The POS PIN field is required.": "បញ្ចូល POS PIN គឺចាំបាច់ត្រូវបំពេញ។",
+    "The closing cash field is required.": "បញ្ចូលទឹកប្រាក់នៅពេលបិទគឺចាំបាច់ត្រូវបំពេញ។",
+    "Explain any difference…": "សូមពន្យល់ពីភាពខុសគ្នាណាមួយ…",
+    "You have an open shift on :register": "អ្នកមានការផ្លាស់ប្តូរបើកចំហនៅលើ :register","Opened :time":"បានបើក :time"
 }

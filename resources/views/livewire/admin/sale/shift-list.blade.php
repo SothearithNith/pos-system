@@ -170,8 +170,7 @@
     @endif
     @endforeach
 </div>
-
-{{-- Table card --}}
+ 
 <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
     <div class="border-b border-slate-100 p-4 dark:border-white/10">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
