@@ -26,7 +26,6 @@ class StockCheckList extends Component
     use WithPagination, WithAlerts;
 
     public const PER_PAGE = [10, 15, 25, 50];
-    public const PERIODS = ['day', 'week', 'month', 'custom'];
 
     /* ---------- filters (kept in the URL) ---------- */
     #[Url(except: '')]
@@ -38,15 +37,7 @@ class StockCheckList extends Component
     #[Url(as: 'location', except: '')]
     public string $locationId = '';
 
-    /** '' (all time) | day | week | month | custom */
-    #[Url(except: '')]
-    public string $period = '';
-
-    /** reference date (Y-m-d) for day / week / month */
-    #[Url(except: '')]
-    public string $anchor = '';
-
-    /** custom range (Y-m-d), either side may be empty */
+    /** Date range (Y-m-d); either side may be empty. */
     #[Url(as: 'from', except: '')]
     public string $dateFrom = '';
 
@@ -71,57 +62,20 @@ class StockCheckList extends Component
             $this->perPage = 15;
         }
 
-        if (in_array($property, ['search', 'status', 'locationId', 'perPage', 'anchor', 'dateFrom', 'dateTo'], true)) {
+        if (in_array($property, ['search', 'status', 'locationId', 'perPage', 'dateFrom', 'dateTo'], true)) {
             $this->resetPage();
         }
     }
 
     public function clearFilters(): void
     {
-        $this->reset('search', 'status', 'locationId', 'period', 'anchor', 'dateFrom', 'dateTo');
+        $this->reset('search', 'status', 'locationId', 'dateFrom', 'dateTo');
         $this->resetPage();
     }
 
     /* ---------------------------------------------------------------
      |  Date filter
      | --------------------------------------------------------------- */
-
-    public function setPeriod(string $period): void
-    {
-        $this->period = in_array($period, self::PERIODS, true) ? $period : '';
-        $this->anchor = in_array($this->period, ['day', 'week', 'month'], true) ? today()->toDateString() : '';
-
-        if ($this->period !== 'custom') {
-            $this->reset('dateFrom', 'dateTo');
-        }
-
-        $this->resetPage();
-    }
-
-    /** previous (-1) / next (+1) day, week or month */
-    public function shift(int $direction): void
-    {
-        $date = $this->anchorDate();
-        $step = $direction < 0 ? -1 : 1;
-
-        $date = match ($this->period) {
-            'day'   => $date->addDays($step),
-            'week'  => $date->addWeeks($step),
-            'month' => $date->addMonthsNoOverflow($step),
-            default => null,
-        };
-
-        if ($date) {
-            $this->anchor = $date->toDateString();
-            $this->resetPage();
-        }
-    }
-
-    public function goToCurrent(): void
-    {
-        $this->anchor = today()->toDateString();
-        $this->resetPage();
-    }
 
     private function parseDate(string $value): ?CarbonImmutable
     {
@@ -130,81 +84,28 @@ class StockCheckList extends Component
         }
 
         try {
-            $date = CarbonImmutable::createFromFormat('!Y-m-d', $value);
+            return CarbonImmutable::createFromFormat('!Y-m-d', $value) ?: null;
         } catch (\Throwable) {
             return null;
         }
-
-        return $date ?: null;
     }
 
-    private function anchorDate(): CarbonImmutable
-    {
-        return $this->parseDate($this->anchor) ?? CarbonImmutable::today();
-    }
-
-    /** [from, to] of the selected period, or null for "all time" */
+    /** [from, to] of the selected date range, or null for all time */
     #[Computed]
     public function range(): ?array
-    {
-        $d = $this->anchorDate();
-
-        return match ($this->period) {
-            'day'    => [$d->startOfDay(), $d->endOfDay()],
-            'week'   => [$d->startOfWeek(), $d->endOfWeek()],
-            'month'  => [$d->startOfMonth(), $d->endOfMonth()],
-            'custom' => $this->customRange(),
-            default  => null,
-        };
-    }
-
-    private function customRange(): ?array
     {
         $from = $this->parseDate($this->dateFrom)?->startOfDay();
         $to = $this->parseDate($this->dateTo)?->endOfDay();
 
-        if (! $from && ! $to) {
-            return null;
-        }
-
-        // reversed dates: swap instead of showing nothing
+        // Reversed dates: swap them instead of returning an empty result.
         if ($from && $to && $from->greaterThan($to)) {
-            [$from, $to] = [$to->startOfDay(), $from->endOfDay()];
+            [$from, $to] = [
+                $to->startOfDay(),
+                $from->endOfDay(),
+            ];
         }
 
-        return [$from, $to];
-    }
-
-    #[Computed]
-    public function periodLabel(): string
-    {
-        $range = $this->range;
-
-        if (! $range) {
-            return '';
-        }
-
-        [$from, $to] = $range;
-
-        return match ($this->period) {
-            'day'    => $from->translatedFormat('D, d M Y'),
-            'month'  => $from->translatedFormat('F Y'),
-            'week'   => $from->translatedFormat('d M') . ' – ' . $to->translatedFormat('d M Y'),
-            default  => match (true) {
-                $from && $to => $from->translatedFormat('d M Y') . ' – ' . $to->translatedFormat('d M Y'),
-                (bool) $from => __('From') . ' ' . $from->translatedFormat('d M Y'),
-                default      => __('Until') . ' ' . $to->translatedFormat('d M Y'),
-            },
-        };
-    }
-
-    /** true when the selected day / week / month contains today */
-    #[Computed]
-    public function isCurrentPeriod(): bool
-    {
-        $range = $this->range;
-
-        return $range && $range[0] && $range[1] && today()->between($range[0], $range[1]);
+        return $from || $to ? [$from, $to] : null;
     }
 
     /** location + date filters shared by the list and the status counts */
