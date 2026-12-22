@@ -93,19 +93,23 @@
     </div>
 
     <div class="{{ $card }} space-y-3 p-4">
-        <div class="grid gap-3 lg:grid-cols-[1fr_13rem_11rem]">
-            <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }}" id=""
+        <div class="grid grid-cols-1 gap-3 lg:grid-cols-[1fr_13rem_11rem_19.5rem]">
+            <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }}"
                 placeholder="{{ __('Search number or note…') }}">
+
             <x-searchable-select wire:model.live="locationId" :options="$this->locations" :placeholder="__('Location')" />
-            <select wire:model.live="reason" class="{{ $input }}" id="">
+
+            <select wire:model.live="reason" class="{{ $input }}">
                 <option value="">{{ __('All reasons') }}</option>
                 @foreach ($reasonOf as $key => [$text])
                     <option value="{{ $key }}">{{ $text }}</option>
                 @endforeach
             </select>
+
+            <x-date-range from="dateFrom" to="dateTo" />
         </div>
         <div class="flex flex-wrap items-center gap-2">
-            @foreach ($periods as $key => $text)
+            {{-- @foreach ($periods as $key => $text)
                 <button type="button" wire:key="period-{{ $key }}"
                     wire:click="setPeriod('{{ $key }}')"
                     class="{{ $soft }} {{ $period === $key ? '!bg-indigo-600 !text-white' : '' }}">{{ $text }}</button>
@@ -121,7 +125,7 @@
                     class="{{ $input }} !w-auto">
                 <input type="date" wire:model.live="dateTo" aria-label="{{ __('To') }}"
                     class="{{ $input }} !w-auto">
-            @endif
+            @endif --}}
             <button type="button" wire:click="clearFilters"
                 class="ml-auto text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-rose-600">{{ __('Reset filters') }}</button>
         </div>
@@ -193,8 +197,7 @@
                                                 class="bi bi-x-circle"></i></button>
                                     @endif
                                     @if (in_array($adj->status, ['draft', 'cancelled']))
-                                        <button type="button"
-                                            wire:click="askConfirm('delete', '{{ $aid }}')"
+                                        <button type="button" wire:click="askConfirm('delete', '{{ $aid }}')"
                                             title="{{ __('Delete') }}"
                                             class="{{ $soft }} !text-rose-600 dark:!text-rose-400"><i
                                                 class="bi bi-trash3"></i></button>
@@ -207,10 +210,7 @@
                             <td colspan="7" class="py-14 text-center text-slate-500 dark:text-slate-400">
                                 <i class="bi bi-clipboard-data text-3xl"></i>
                                 <p class="mt-2">{{ __('No stock adjustments') }}</p>
-                                @if ($period !== 'all')
-                                    <button type="button" wire:click="setPeriod('all')"
-                                        class="{{ $soft }} mt-3">{{ __('Show all dates') }}</button>
-                                @endif
+
                             </td>
                         </tr>
                     @endforelse
