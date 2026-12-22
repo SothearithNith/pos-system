@@ -58,8 +58,6 @@
 @endphp
 
 <div class="space-y-5">
-
-    {{-- Summary Banner --}}
     <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div class="grid gap-4 sm:grid-cols-2">
             <div
@@ -121,11 +119,9 @@
         @endif
     </div>
 
-    {{-- Main Card --}}
     <div
         class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
 
-        {{-- Status Tabs --}}
         <div class="flex gap-1 overflow-x-auto border-b border-slate-100 px-3 dark:border-white/10">
             @foreach ($tabs as $tab)
                 @php $active = $status ===$tab['status']; @endphp
@@ -139,7 +135,6 @@
             @endforeach
         </div>
 
-        {{-- Filters --}}
         <div class="space-y-3 p-4">
             <div class="flex flex-col gap-3 xl:flex-row xl:items-center">
                 <div class="relative flex-1">
@@ -151,40 +146,27 @@
                 </div>
 
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div class="flex items-center gap-2">
-                        <input type="date" wire:model.live="from" class="{{ $input }} sm:w-40">
-                        <i class="bi bi-arrow-right text-xs text-slate-400"></i>
-                        <input type="date" wire:model.live="to" class="{{ $input }} sm:w-40">
+                    <div class="w-full lg:w-auto lg:shrink-0"> <x-date-range from="from" to="to" /> </div>
+                    @if ($isPlatform)
+                        <div class="sm:w-48">
+                            <x-searchable-select wire:model.live="clientFilter" :options="$this->clients" subLabelKey="name_kh"
+                                :placeholder="__('All clients')" />
+                        </div>
+                    @endif
+                    <div class="sm:w-44">
+                        <x-searchable-select wire:model.live="paymentFilter" :options="$payOptions" :placeholder="__('All payments')" />
                     </div>
-                    <div class="inline-flex shrink-0 self-start rounded-xl bg-slate-100 p-1 dark:bg-white/10">
-                        <button type="button" wire:click="today"
-                            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $isDefaultDates ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500' }}">{{ __('Today') }}</button>
-                        <button type="button" wire:click="allDates"
-                            class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $from === '' && $to === '' ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-500' }}">{{ __('All dates') }}</button>
+                    <div class="sm:w-44">
+                        <x-searchable-select wire:model.live="cashierFilter" :options="$this->filterCashiers" :placeholder="__('All cashiers')"
+                            :disabled="$isPlatform &&$clientFilter === ''" />
                     </div>
+                    @if ($hasFilters)
+                        <button type="button" wire:click="resetFilters"
+                            class="inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10 sm:ml-auto">
+                            <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
+                        </button>
+                    @endif
                 </div>
-            </div>
-
-            <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
-                @if ($isPlatform)
-                    <div class="sm:w-48">
-                        <x-searchable-select wire:model.live="clientFilter" :options="$this->clients" subLabelKey="name_kh"
-                            :placeholder="__('All clients')" />
-                    </div>
-                @endif
-                <div class="sm:w-44">
-                    <x-searchable-select wire:model.live="paymentFilter" :options="$payOptions" :placeholder="__('All payments')" />
-                </div>
-                <div class="sm:w-44">
-                    <x-searchable-select wire:model.live="cashierFilter" :options="$this->filterCashiers" :placeholder="__('All cashiers')"
-                        :disabled="$isPlatform &&$clientFilter === ''" />
-                </div>
-                @if ($hasFilters)
-                    <button type="button" wire:click="resetFilters"
-                        class="inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10 sm:ml-auto">
-                        <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
-                    </button>
-                @endif
             </div>
         </div>
 
