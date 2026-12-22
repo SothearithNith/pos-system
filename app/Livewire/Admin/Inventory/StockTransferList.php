@@ -240,6 +240,7 @@ class StockTransferList extends Component
         $added = collect($this->items)->countBy('product_id');
 
         return Product::query()
+            ->where('type', 0)
             ->whereHas('variants')
             ->when($term !== '', fn($q) => $q->where(fn($q) => $q
                 ->where('name_en', 'like', $like)
@@ -249,8 +250,8 @@ class StockTransferList extends Component
             ->limit(self::PICKER_LIMIT)
             ->get()
             ->map(fn($p) => [
-                'id'    => (string) $p->id,
-                'name'  => $p->name_en ?? __('Unknown product'),
+                'id' => (string) $p->id,
+                'name' => $p->name_en ?? __('Unknown product'),
                 'image' => $this->imageUrl($p),
                 'added' => (int) ($added[(string) $p->id] ?? 0),
             ]);

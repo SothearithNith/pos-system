@@ -44,13 +44,13 @@ class StockTransferController extends Controller
 
         $transfer = DB::transaction(function () use ($data, $user) {
             $transfer = StockTransfer::create([
-                'client_id'        => $user->client_id,
-                'transfer_no'      => CodeGenerator::generate($user->client_id, 'stock_transfer', 'TRF'),
+                'client_id' => $user->client_id,
+                'transfer_no' => CodeGenerator::generate($user->client_id, 'stock_transfer', 'TRF'),
                 'from_location_id' => $data['from_location_id'],
-                'to_location_id'   => $data['to_location_id'],
-                'status'           => 'pending',
-                'note'             => $data['note'] ?? null,
-                'created_by'       => $user->id,
+                'to_location_id' => $data['to_location_id'],
+                'status' => 'pending',
+                'note' => $data['note'] ?? null,
+                'created_by' => $user->id,
             ]);
 
             $transfer->items()->createMany($data['items']);
