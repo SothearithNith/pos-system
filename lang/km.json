@@ -957,5 +957,20 @@
     "Color activated successfully.": "ពណ៌ត្រូវបានបើកដំណើរការដោយជោគជ័យ។",
     "Color deactivated successfully.": "ពណ៌ត្រូវបានបិទដំណើរការដោយជោគជ័យ។",
     "Color created successfully.": "ពណ៌ត្រូវបានបង្កើតដោយជោគជ័យ។",
-    "Color updated successfully.": "ពណ៌ត្រូវបានធ្វើបច្ចុប្បន្នភាពដោយជោគជ័យ។"
+    "Color updated successfully.": "ពណ៌ត្រូវបានធ្វើបច្ចុប្បន្នភាពដោយជោគជ័យ។",
+    "Default": "លំនាំដើម",
+    "My sizes": "ទំហំរបស់ខ្ញុំ",
+    "Default sizes are shared with you. Add your own sizes for anything missing.": "ទំហំលំនាំដើមត្រូវបានចែករំលែកជាមួយអ្នក។ សូមបន្ថែមទំហំផ្ទាល់ខ្លួនរបស់អ្នកសម្រាប់ចំណុចណាមួយដែលខ្វះខាត។",
+    "New own size": "ទំហំផ្ទាល់ខ្លួនថ្មី",
+    "This size will only be available to your company.": "ទំហំនេះនឹងមានសម្រាប់តែក្រុមហ៊ុនរបស់អ្នកប៉ុណ្ណោះ។",
+    "Enable this color for use in products.": "បើកឱ្យប្រើពណ៌នេះសម្រាប់ផលិតផល។",
+    "Enable this size for use in products.": "បើកទំហំនេះសម្រាប់ប្រើប្រាស់ក្នុងផលិតផល។",
+    "Search size…": "ស្វែងរកទំហំ…",
+    "Size updated successfully.": "ទំហំត្រូវបានធ្វើបច្ចុប្បន្នភាពដោយជោគជ័យ។",
+    "Size deactivated successfully.": "ទំហំត្រូវបានបិទដំណើរការដោយជោគជ័យ។",
+    "Size activated successfully.": "ទំហំត្រូវបានបើកដំណើរការដោយជោគជ័យ។",
+    "Delete this size?": "លុបទំហំនេះឬ?",
+    "Size deleted successfully.": "ទំហំត្រូវបានលុបដោយជោគជ័យ។",
+    "Size created successfully.": "ទំហំត្រូវបានបង្កើតដោយជោគជ័យ។",
+    "This size is already available as a default size.": "ទំហំនេះមានរួចជាស្រេចជាទំហំលំនាំដើម។"
 }

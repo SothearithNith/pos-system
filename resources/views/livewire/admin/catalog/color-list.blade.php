@@ -470,16 +470,33 @@
                         @enderror
                     </div>
 
+
                     <label
-                        class="flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
-                        <input type="checkbox" wire:model="is_active"
-                            class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                        <span
-                            class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Color is active') }}</span>
+                        class="group flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:border-indigo-300 dark:border-white/10 dark:bg-white/[0.03]">
+
+                        <div>
+                            <span class="block text-sm font-semibold text-slate-700 dark:text-slate-200">
+                                {{ __('Color is active') }}
+                            </span>
+                            <span class="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+                                {{ __('Enable this color for use in products.') }}
+                            </span>
+                        </div>
+
+                        <span class="relative flex shrink-0 items-center">
+                            <input type="checkbox" wire:model="is_active" class="peer sr-only">
+
+                            <span
+                                class="flex h-5 w-5 items-center justify-center rounded-md border border-slate-300 bg-white text-transparent transition-all duration-150 peer-checked:border-indigo-600 peer-checked:bg-indigo-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:border-slate-600 dark:bg-slate-800 dark:peer-checked:border-indigo-500 dark:peer-checked:bg-indigo-500 dark:peer-focus-visible:ring-offset-slate-900">
+                                <i class="bi bi-check2 text-sm font-bold"></i>
+                            </span>
+                        </span>
                     </label>
+
                     @error('is_active')
-                        <p class="text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                     @enderror
+
 
                     @unless ($isPlatform || $editingId)
                         <p class="flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -528,12 +545,4 @@
         </div>
     @endif
 
-    {{-- Toast --}}
-    <div x-show="toast" x-cloak x-transition
-        class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
-        <i class="bi"
-            :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
-                'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
-        <span x-text="toast?.message"></span>
-    </div>
 </div>

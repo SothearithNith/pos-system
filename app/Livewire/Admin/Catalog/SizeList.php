@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Catalog;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\Size;
 use Illuminate\Database\QueryException;
@@ -17,7 +18,7 @@ use Livewire\WithPagination;
 #[Title('Size')]
 class SizeList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -220,8 +221,8 @@ class SizeList extends Component
             $message = __('Size created successfully.');
         }
 
-        $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->closeForm(); 
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -229,7 +230,7 @@ class SizeList extends Component
         $size = $this->findManageable($id);
         $size->update(['is_active' => ! $size->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $size->is_active
+        $this->toast('success', $size->is_active
             ? __('Size activated successfully.')
             : __('Size deactivated successfully.'));
     }
@@ -248,12 +249,12 @@ class SizeList extends Component
             $size->delete();
         } catch (QueryException) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This size is still in use and cannot be deleted.'));
+            $this->toast('error', __('This size is still in use and cannot be deleted.'));
             return;
         }
 
         $this->confirmingDeleteId = null;
-        $this->dispatch('notify', type: 'success', message: __('Size deleted successfully.'));
+        $this->toast('success', __('Size deleted successfully.'));
     }
 
     private function resetForm(): void
@@ -288,7 +289,6 @@ class SizeList extends Component
                     ->where('name_en', 'ilike', $term)
                     ->orWhere('name_kh', 'ilike', $term));
             })
-            ->orderByRaw('client_id is not null') // default sizes first
             ->when(
                 $isGrouped,
                 fn($q) => $q
