@@ -226,8 +226,6 @@
     {{-- Main Card --}}
     <div
         class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-
-        {{-- Status Tabs --}}
         <div class="flex gap-1 overflow-x-auto border-b border-slate-100 px-3 pt-2 dark:border-white/10">
             @foreach (['', 'draft', 'ordered', 'partial', 'received', 'cancelled'] as $s)
                 @php $active = $status === $s; @endphp
@@ -250,18 +248,13 @@
                 <i
                     class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
                 <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }} pl-10"
-                    placeholder="{{ __('Search purchase no, invoice no or supplier…') }}">
+                    id="" placeholder="{{ __('Search purchase no, invoice no or supplier…') }}">
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <div class="flex items-center gap-2">
-                    <input type="date" wire:model.live="from" max="{{ $to }}"
-                        class="{{ $input }} dark:[color-scheme:dark] sm:w-40">
-                    <i class="bi bi-arrow-right text-xs text-slate-400"></i>
-                    <input type="date" wire:model.live="to" min="{{ $from }}"
-                        class="{{ $input }} dark:[color-scheme:dark] sm:w-40">
+                <div class="w-full sm:w-64">
+                    <x-date-range from="from" to="to" />
                 </div>
-
                 <div class="w-full sm:w-44">
                     <x-searchable-select wire:model.live="paymentStatus" :options="$paymentOptions" :placeholder="__('All payments')" />
                 </div>
@@ -653,7 +646,8 @@
                                 <div class="relative min-w-0 flex-1">
                                     <i
                                         class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"></i>
-                                    <input type="search" wire:model.live.debounce.200ms="receiveItemSearch" id=""
+                                    <input type="search" wire:model.live.debounce.200ms="receiveItemSearch"
+                                        id=""
                                         placeholder="{{ __('Search variant, SKU, or item that arrived…') }}"
                                         class="{{ $input }} pl-9">
                                 </div>
@@ -715,8 +709,8 @@
                                         </p>
                                     </div>
                                     <div class="w-28">
-                                        <input type="number" min="0" max="{{ $left }}" id=""
-                                            wire:model="receiveQty.{{ $item->id }}"
+                                        <input type="number" min="0" max="{{ $left }}"
+                                            id="" wire:model="receiveQty.{{ $item->id }}"
                                             class="{{ $input }} text-center font-semibold tabular-nums"
                                             @disabled($left <= 0)>
                                         @error("receiveQty.{$item->id}")
