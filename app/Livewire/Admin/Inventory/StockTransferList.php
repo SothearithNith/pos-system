@@ -3,183 +3,75 @@
 namespace App\Livewire\Admin\Inventory;
 
 use App\Exceptions\StockException;
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Product;
 use App\Models\StockLocation;
 use App\Models\StockTransfer;
 use App\Models\Variant;
 use App\Services\CodeGenerator;
+use App\Services\ImageUploadService;
 use App\Services\StockService;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
-use App\Services\ImageUploadService;
 use Livewire\Component;
 use Livewire\WithPagination;
 
+#[Layout('layouts.app')]
 #[Title('Stock Transfer')]
 class StockTransferList extends Component
 {
-    use WithPagination;
+    use WithAlerts, WithPagination;
 
-    /* ---------- list filters ---------- */
+    private const VARIANT_WITH = ['product', 'color', 'size'];
+    private const PICKER_LIMIT = 20;
 
     #[Url(except: '')]
     public string $search = '';
-
     #[Url(except: '')]
     public string $status = '';
-
     #[Url(except: '')]
     public string $fromLocation = '';
-
     #[Url(except: '')]
     public string $toLocation = '';
-
+    #[Url(as: 'from')]
+    public string $dateFrom = '';
+    #[Url(as: 'to')]
+    public string $dateTo = '';
     public int $perPage = 10;
 
-    /* ---------- modals ---------- */
-
-    /** null | form | detail | confirm */
-    public ?string $modal = null;
-
+    public bool $showForm = false;
+    public ?string $editingId = null;
+    public string $formFrom = '';
+    public string $formTo = '';
+    public string $formNote = '';
+    public string $productSearch = '';
+    public ?string $activeProductId = null;
+    public string $variantSearch = '';
+    public array $items = []; // keyed by variant_id
     public ?string $detailId = null;
 
-    public ?string $confirmAction = null;
-
-    public ?string $confirmId = null;
-
-    /* ---------- create / edit form ---------- */
-
-    public ?string $editingId = null;
-
-    public string $from_location_id = '';
-
-    public string $to_location_id = '';
-
-    public ?string $note = null;
-
-    /** each: variant_id, quantity, product_id, product_name, variant_name, sku */
-    public array $items = [];
-
-    public string $productSearch = '';
-
-    public ?string $activeProductId = null;
-
-    public function updating($name): void
+    /** default: today (unless the URL already carries a date range, even an empty one) */
+    public function mount(): void
     {
-        if (in_array($name, ['search', 'status', 'fromLocation', 'toLocation', 'perPage'])) {
+        if (! request()->has('from') && ! request()->has('to')) {
+            $this->dateFrom = $this->dateTo = today()->toDateString();
+        }
+    }
+
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['search', 'status', 'fromLocation', 'toLocation', 'dateFrom', 'dateTo'], true)) {
             $this->resetPage();
         }
     }
-
-    private function imageUrl(?string $path): ?string
-    {
-        return $path ? app(ImageUploadService::class)->url($path) : null;
-    }
-    #[Computed]
-    public function locations()
-    {
-        return StockLocation::orderBy('name_en')->get(['id', 'name_en', 'name_kh', 'code']);
-    }
-
-    #[Computed]
-    public function current(): ?StockTransfer
-    {
-        $id = $this->modal === 'confirm' ? $this->confirmId : $this->detailId;
-
-        $transfer = $id
-            ? StockTransfer::with(['fromLocation', 'toLocation', 'items.variant.product'])->find($id)
-            : null;
-
-        foreach ($transfer?->items ?? [] as $item) {
-            $item->image = $this->imageUrl($item->variant?->image_url ?: $item->variant?->product?->image_url);
-        }
-
-        return $transfer;
-    }
-
-    #[Computed]
-    public function activeProduct(): ?Product
-    {
-        $product = $this->activeProductId ? Product::find($this->activeProductId) : null;
-
-        if ($product) {
-            $product->image = $this->imageUrl($product->image_url);
-        }
-
-        return $product;
-    }
-
-    #[Computed]
-    public function productResults()
-    {
-        $s = trim($this->productSearch);
-
-        $products = Product::query()
-            ->with('variants:id,product_id,image_url')
-            ->when($s !== '', fn($q) => $q->where(
-                fn($w) => $w->where('name_en', 'like', "%{$s}%")->orWhere('name_kh', 'like', "%{$s}%")
-            ))
-            ->orderBy('name_en')
-            ->limit(20)
-            ->get();
-
-        foreach ($products as $p) {
-            $p->image = $this->imageUrl($p->image_url ?: $p->variants->firstWhere('image_url', '!=', null)?->image_url);
-        }
-
-        return $products;
-    }
-
-    #[Computed]
-    public function variantResults()
-    {
-        if (! $this->activeProductId) {
-            return collect();
-        }
-
-        $fallback = Product::whereKey($this->activeProductId)->value('image_url');
-
-        $variants = Variant::where('product_id', $this->activeProductId)->orderBy('name_en')->get();
-
-        foreach ($variants as $v) {
-            $v->image = $this->imageUrl($v->image_url ?: $fallback);
-        }
-
-        return $variants;
-    }
-
-    /** variant_id => quantity on hand at the source location */
-    #[Computed]
-    public function available(): array
-    {
-        if ($this->from_location_id === '') {
-            return [];
-        }
-
-        $ids = collect($this->items)->pluck('variant_id')
-            ->merge($this->variantResults->map(fn($v) => (string) $v->getKey()))
-            ->unique()
-            ->values()
-            ->all();
-
-        if (! $ids) {
-            return [];
-        }
-
-        return DB::table('stocks')
-            ->where('location_id', $this->from_location_id)
-            ->whereIn('variant_id', $ids)
-            ->pluck('quantity', 'variant_id')
-            ->map(fn($q) => (int) $q)
-            ->all();
-    }
-
-    /* ---------------------------------------------------------------
-     |  Filters
-     | --------------------------------------------------------------- */
 
     public function setStatus(string $status): void
     {
@@ -189,153 +81,314 @@ class StockTransferList extends Component
 
     public function resetFilters(): void
     {
-        $this->reset(['search', 'status', 'fromLocation', 'toLocation']);
+        $this->reset('search', 'status', 'fromLocation', 'toLocation');
+        $this->dateFrom = $this->dateTo = today()->toDateString();
         $this->resetPage();
     }
 
-    /* ---------------------------------------------------------------
-     |  Modals
-     | --------------------------------------------------------------- */
+    /** [from, to] as Y-m-d (either may be null); reversed dates are swapped */
+    private function dates(): array
+    {
+        $ok = fn($v) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) && strtotime($v) !== false ? $v : null;
+        [$from, $to] = [$ok($this->dateFrom), $ok($this->dateTo)];
+
+        return $from && $to && $from > $to ? [$to, $from] : [$from, $to];
+    }
+
+    /** location + date filters shared by the list and the status counts */
+    private function scoped($query)
+    {
+        [$from, $to] = $this->dates();
+
+        return $query
+            ->when($this->fromLocation !== '', fn($q) => $q->where('from_location_id', $this->fromLocation))
+            ->when($this->toLocation !== '', fn($q) => $q->where('to_location_id', $this->toLocation))
+            ->when($from, fn($q) => $q->whereDate('created_at', '>=', $from))
+            ->when($to, fn($q) => $q->whereDate('created_at', '<=', $to));
+    }
+
+    /* ---------- list ---------- */
+
+    #[Computed]
+    public function locations()
+    {
+        return StockLocation::orderBy('name_en')->get(['id', 'name_en', 'name_kh', 'code']);
+    }
+
+    #[Computed]
+    public function counts()
+    {
+        return $this->scoped(StockTransfer::query())->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+    }
+
+    #[Computed]
+    public function transfers()
+    {
+        $term = trim($this->search);
+
+        return $this->scoped(StockTransfer::query())
+            ->with(['fromLocation', 'toLocation'])
+            ->withCount('items')
+            ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
+            ->when($term !== '', fn($q) => $q->where('transfer_no', 'like', $this->like($term)))
+            ->latest()
+            ->paginate($this->perPage);
+    }
+
+    /* ---------- detail ---------- */
+
+    /** ['t' => transfer, 'rows' => Collection] */
+    #[Computed]
+    public function detail(): ?array
+    {
+        $t = $this->detailId
+            ? StockTransfer::with(['fromLocation', 'toLocation', 'items.variant.product', 'items.variant.color', 'items.variant.size'])->find($this->detailId)
+            : null;
+
+        if (! $t) {
+            return null;
+        }
+
+        return ['t' => $t, 'rows' => $t->items->map(fn($i) => $this->variantInfo($i->variant) + ['qty' => (int) $i->quantity])];
+    }
 
     public function openDetail(string $id): void
     {
         $this->detailId = $id;
-        $this->modal = 'detail';
+        unset($this->detail);
     }
 
-    public function openConfirm(string $action, string $id): void
+    public function closeDetail(): void
     {
-        if (! in_array($action, ['ship', 'receive', 'cancel', 'delete'])) {
-            return;
-        }
-
-        $this->confirmAction = $action;
-        $this->confirmId = $id;
-        $this->modal = 'confirm';
+        $this->detailId = null;
+        unset($this->detail);
     }
+
+    /* ---------- create / edit ---------- */
 
     public function openCreate(): void
     {
         $this->resetForm();
-        $this->modal = 'form';
+        $this->showForm = true;
     }
 
     public function openEdit(string $id): void
     {
-        $transfer = StockTransfer::with('items.variant.product')->findOrFail($id);
+        $t = StockTransfer::with(['items.variant.product', 'items.variant.color', 'items.variant.size'])->find($id);
 
-        if ($transfer->status !== 'pending') {
-            $this->dispatch('notify', type: 'error', message: __('Only pending transfers can be changed.'));
-
+        if (! $t || $t->status !== 'pending') {
+            $this->toast('error', __('Only pending transfers can be changed.'));
             return;
         }
 
         $this->resetForm();
+        $this->editingId = (string) $t->id;
+        $this->formFrom = (string) $t->from_location_id;
+        $this->formTo = (string) $t->to_location_id;
+        $this->formNote = (string) $t->note;
 
-        $this->editingId = (string) $transfer->id;
-        $this->from_location_id = (string) $transfer->from_location_id;
-        $this->to_location_id = (string) $transfer->to_location_id;
-        $this->note = $transfer->note;
-        $this->items = $transfer->items->map(fn($i) => $this->lineFor($i->variant, (int) $i->quantity))->all();
+        foreach ($t->items as $i) {
+            $this->items[$i->variant_id] = $this->formRow($i->variant, (int) $i->quantity);
+        }
 
-        $this->modal = 'form';
+        $this->closeDetail();
+        $this->showForm = true;
     }
 
-    public function closeModal(): void
+    public function closeForm(): void
     {
-        $this->reset(['modal', 'detailId', 'confirmAction', 'confirmId']);
-        $this->resetForm();
+        $this->showForm = false;
     }
 
     private function resetForm(): void
     {
-        $this->reset(['editingId', 'from_location_id', 'to_location_id', 'note', 'items', 'productSearch', 'activeProductId']);
         $this->resetValidation();
+        $this->reset('editingId', 'formFrom', 'formTo', 'formNote', 'items', 'productSearch', 'activeProductId', 'variantSearch');
     }
 
-    /* ---------------------------------------------------------------
-     |  Form: product -> variants -> quantities
-     | --------------------------------------------------------------- */
+    public function updatedFormFrom(): void
+    {
+        if ($this->formTo === $this->formFrom) {
+            $this->formTo = '';
+        }
+
+        $this->forgetPicker();
+    }
 
     public function selectProduct(string $id): void
     {
         $this->activeProductId = $id;
-        $this->productSearch = '';
+        $this->reset('productSearch', 'variantSearch');
+        $this->forgetPicker();
     }
 
     public function clearProduct(): void
     {
-        $this->activeProductId = null;
+        $this->reset('activeProductId', 'variantSearch');
+        $this->forgetPicker();
+    }
+
+    #[Computed]
+    public function productResults(): Collection
+    {
+        if ($this->formFrom === '') {
+            return collect();
+        }
+
+        $term = trim($this->productSearch);
+        $like = $this->like($term);
+        $added = collect($this->items)->countBy('product_id');
+
+        return Product::query()
+            ->whereHas('variants')
+            ->when($term !== '', fn($q) => $q->where(fn($q) => $q
+                ->where('name_en', 'like', $like)
+                ->orWhere('name_kh', 'like', $like)
+                ->orWhereHas('variants', fn($v) => $v->where('sku', 'like', $like)->orWhere('barcode', 'like', $like))))
+            ->orderBy('name_en')
+            ->limit(self::PICKER_LIMIT)
+            ->get()
+            ->map(fn($p) => [
+                'id'    => (string) $p->id,
+                'name'  => $p->name_en ?? __('Unknown product'),
+                'image' => $this->imageUrl($p),
+                'added' => (int) ($added[(string) $p->id] ?? 0),
+            ]);
+    }
+
+    #[Computed]
+    public function activeProduct(): ?Product
+    {
+        return $this->activeProductId ? Product::find($this->activeProductId) : null;
+    }
+
+    /** variants of the chosen product with the quantity available at the source */
+    #[Computed]
+    public function variantResults(): Collection
+    {
+        if (! $this->activeProductId || $this->formFrom === '') {
+            return collect();
+        }
+
+        $term = trim($this->variantSearch);
+        $like = $this->like($term);
+
+        $variants = Variant::with(self::VARIANT_WITH)
+            ->where('product_id', $this->activeProductId)
+            ->when($term !== '', fn($q) => $q->where(fn($q) => $q
+                ->where('sku', 'like', $like)
+                ->orWhere('barcode', 'like', $like)
+                ->orWhereHas('color', fn($c) => $c->where('name_en', 'like', $like))
+                ->orWhereHas('size', fn($s) => $s->where('name_en', 'like', $like))))
+            ->orderBy('sku')
+            ->get();
+
+        $stock = $this->stockAt($variants->pluck('id')->all());
+
+        return $variants->map(fn($v) => $this->variantInfo($v) + [
+            'available' => $stock[$v->id] ?? 0,
+            'added'     => isset($this->items[$v->id]),
+        ]);
+    }
+
+    /** variant_id => quantity available at the source (for lines already in the form) */
+    #[Computed]
+    public function available(): array
+    {
+        return $this->stockAt(array_keys($this->items));
+    }
+
+    public function addByCode(): void
+    {
+        $code = trim($this->productSearch);
+
+        if ($code === '' || $this->formFrom === '') {
+            return;
+        }
+
+        $variant = Variant::where(fn($q) => $q->where('sku', $code)->orWhere('barcode', $code))->first();
+
+        if (! $variant) {
+            if ($this->productResults->count() === 1) {
+                $this->selectProduct($this->productResults->first()['id']);
+            }
+            return;
+        }
+
+        $this->addVariant((string) $variant->id);
         $this->productSearch = '';
     }
 
-    public function addItem(string $variantId): void
+    public function toggleVariant(string $id): void
     {
-        if ($this->from_location_id === '') {
-            return;
-        }
+        isset($this->items[$id]) ? $this->removeVariant($id) : $this->addVariant($id);
+    }
 
-        if ($this->stockAt($variantId) < 1) {
-            $this->dispatch('notify', type: 'error', message: __('This item has no stock at the source location.'));
-
-            return;
-        }
-
-        $this->pushItem($variantId);
+    public function addVariant(string $id): void
+    {
+        $this->addMany([$id]);
     }
 
     public function addAllVariants(): void
     {
-        if ($this->from_location_id === '') {
+        $this->addMany($this->variantResults->where('available', '>', 0)->where('added', false)->pluck('variant_id')->all());
+    }
+
+    private function addMany(array $ids): void
+    {
+        $ids = array_values(array_filter($ids, fn($id) => ! isset($this->items[$id])));
+
+        if ($ids === [] || $this->formFrom === '') {
             return;
         }
 
-        // only variants that have stock at the source
-        foreach ($this->available as $variantId => $onHand) {
-            if ($onHand > 0 && $this->variantResults->contains(fn($v) => (string) $v->getKey() === (string) $variantId)) {
-                $this->pushItem((string) $variantId);
+        $stock = $this->stockAt($ids);
+
+        foreach (Variant::with(self::VARIANT_WITH)->whereIn('id', $ids)->get() as $v) {
+            if (($stock[$v->id] ?? 0) < 1) {
+                $this->toast('error', __('This item has no stock at the source location.'));
+                continue;
             }
-        }
-    }
-
-    private function pushItem(string $variantId): void
-    {
-        if (collect($this->items)->contains('variant_id', $variantId)) {
-            return;
+            $this->items[$v->id] = $this->formRow($v, 1);
         }
 
-        $variant = Variant::with('product')->find($variantId);
-
-        if ($variant) {
-            $this->items[] = $this->lineFor($variant, 1);
-        }
+        $this->resetErrorBag('items');
+        $this->forgetPicker();
     }
 
-    private function stockAt(string $variantId): int
+    public function removeVariant(string $id): void
     {
-        return (int) DB::table('stocks')
-            ->where('location_id', $this->from_location_id)
-            ->where('variant_id', $variantId)
-            ->value('quantity');
+        unset($this->items[$id]);
+        $this->resetErrorBag("items.{$id}.*");
+        $this->forgetPicker();
     }
 
-    public function removeItem(int $index): void
+    public function askRemoveProduct(string $productId): void
     {
-        unset($this->items[$index]);
-        $this->items = array_values($this->items);
+        $this->confirm('stock-transfer-remove-product', __('Remove this product?'), __('All its variants will be removed from the list.'), ['productId' => $productId], true, __('Remove'));
     }
 
-    private function lineFor(?Variant $variant, int $qty): array
+    #[On('stock-transfer-remove-product')]
+    public function removeProduct(string $productId): void
     {
-        return [
-            'variant_id' => (string) $variant?->getKey(),
-            'quantity' => $qty,
-            'product_id' => (string) ($variant?->product_id ?? ''),
-            'product_name' => $variant?->product?->name_en ?? ($variant?->name_en ?? '—'),
-            'product_image' => $this->imageUrl($variant?->product?->image_url),
-            'variant_name' => $variant?->name_en ?: ($variant?->product?->name_en ?? '—'),
-            'sku' => $variant?->sku,
-            'image' => $this->imageUrl($variant?->image_url ?: $variant?->product?->image_url),
+        $this->items = array_filter($this->items, fn($r) => $r['product_id'] !== $productId);
+        $this->forgetPicker();
+    }
+
+    private function forgetPicker(): void
+    {
+        unset($this->productResults, $this->variantResults, $this->activeProduct, $this->available);
+    }
+
+    private function formRow($variant, int $qty): array
+    {
+        $info = $this->variantInfo($variant);
+
+        return $info + [
+            'product_id'    => (string) $variant?->product_id,
+            'product_name'  => $info['name'],
+            'product_image' => $this->imageUrl($variant?->product) ?? $info['image'],
+            'qty'           => (string) $qty,
         ];
     }
 
@@ -345,44 +398,40 @@ class StockTransferList extends Component
         $location = Rule::exists('stock_locations', 'id')->where('client_id', $clientId);
 
         $this->validate([
-            'from_location_id'   => ['required', $location],
-            'to_location_id'     => ['required', $location, 'different:from_location_id'],
-            'note'               => ['nullable', 'string'],
-            'items'              => ['required', 'array', 'min:1'],
-            'items.*.variant_id' => ['required', 'uuid', 'exists:variants,id', 'distinct'],
-            'items.*.quantity'   => ['required', 'integer', 'min:1'],
+            'formFrom'      => ['required', $location],
+            'formTo'        => ['required', $location, 'different:formFrom'],
+            'formNote'      => ['nullable', 'string', 'max:1000'],
+            'items'         => ['required', 'array', 'min:1'],
+            'items.*.qty'   => ['required', 'integer', 'min:1', 'max:9999999'],
         ], [
-            'from_location_id.required'   => __('Please select the source stock location.'),
-            'from_location_id.exists'     => __('The selected source location does not exist or does not belong to your client.'),
-            'to_location_id.required'     => __('Please select the destination stock location.'),
-            'to_location_id.exists'       => __('The selected destination location does not exist or does not belong to your client.'),
-            'to_location_id.different'    => __('The destination location must be different from the source location.'),
-            'items.required'              => __('Please provide at least one stock transfer item.'),
-            'items.min'                   => __('At least one stock transfer item is required.'),
-            'items.*.variant_id.distinct' => __('Duplicate product variants are not allowed in the same transfer.'),
-            'items.*.quantity.required'   => __('The transfer quantity is required for each item.'),
-            'items.*.quantity.integer'    => __('The transfer quantity must be a whole number.'),
-            'items.*.quantity.min'        => __('The transfer quantity must be at least 1.'),
+            'formFrom.required'  => __('Please select the source stock location.'),
+            'formTo.required'    => __('Please select the destination stock location.'),
+            'formTo.different'   => __('The destination location must be different from the source location.'),
+            'items.required'     => __('Please provide at least one stock transfer item.'),
+            'items.min'          => __('At least one stock transfer item is required.'),
+            'items.*.qty.required' => __('The transfer quantity is required for each item.'),
+            'items.*.qty.integer'  => __('The transfer quantity must be a whole number.'),
+            'items.*.qty.min'      => __('The transfer quantity must be at least 1.'),
         ]);
 
-        // block quantities above the live stock at the source location
-        $onHand = DB::table('stocks')
-            ->where('location_id', $this->from_location_id)
-            ->whereIn('variant_id', collect($this->items)->pluck('variant_id'))
-            ->pluck('quantity', 'variant_id');
+        $ids = array_keys($this->items);
 
+        if (Variant::whereIn('id', $ids)->count() !== count($ids)) {
+            $this->addError('items', __('One or more selected product variants do not exist.'));
+            return;
+        }
+
+        // never above the live stock at the source
+        $onHand = $this->stockAt($ids);
         $tooMuch = false;
 
-        foreach ($this->items as $i => $item) {
-            $have = (int) ($onHand[$item['variant_id']] ?? 0);
+        foreach ($this->items as $id => $row) {
+            $have = $onHand[$id] ?? 0;
 
-            if ((int) $item['quantity'] > $have) {
-                $this->addError(
-                    "items.$i.quantity",
-                    $have < 1
-                        ? __('No stock of this item at the source location.')
-                        : __('Only :qty available at the source location.', ['qty' => $have])
-                );
+            if ((int) $row['qty'] > $have) {
+                $this->addError("items.{$id}.qty", $have < 1
+                    ? __('No stock of this item at the source location.')
+                    : __('Only :qty available at the source location.', ['qty' => $have]));
                 $tooMuch = true;
             }
         }
@@ -391,110 +440,176 @@ class StockTransferList extends Component
             return;
         }
 
-        $lines = collect($this->items)
-            ->map(fn($i) => ['variant_id' => $i['variant_id'], 'quantity' => (int) $i['quantity']])
-            ->all();
-
-        $isEdit = (bool) $this->editingId;
+        $lines = collect($this->items)->map(fn($r, $id) => ['variant_id' => (string) $id, 'quantity' => (int) $r['qty']])->values()->all();
+        $wasEditing = (bool) $this->editingId;
 
         try {
-            DB::transaction(function () use ($clientId, $lines, $isEdit) {
-                if ($isEdit) {
+            $transfer = DB::transaction(function () use ($clientId, $lines) {
+                $header = [
+                    'from_location_id' => $this->formFrom,
+                    'to_location_id'   => $this->formTo,
+                    'note'             => trim($this->formNote) ?: null,
+                ];
+
+                if ($this->editingId) {
                     $transfer = StockTransfer::lockForUpdate()->findOrFail($this->editingId);
 
                     if ($transfer->status !== 'pending') {
                         throw new StockException(__('Only pending transfers can be changed.'));
                     }
 
-                    $transfer->update([
-                        'from_location_id' => $this->from_location_id,
-                        'to_location_id'   => $this->to_location_id,
-                        'note'             => $this->note ?: null,
-                    ]);
-
+                    $transfer->update($header);
                     $transfer->items()->delete();
                 } else {
-                    $transfer = StockTransfer::create([
-                        'client_id'        => $clientId,
-                        'transfer_no'      => CodeGenerator::generate($clientId, 'stock_transfer', 'TRF'),
-                        'from_location_id' => $this->from_location_id,
-                        'to_location_id'   => $this->to_location_id,
-                        'status'           => 'pending',
-                        'note'             => $this->note ?: null,
-                        'created_by'       => auth()->id(),
+                    $transfer = StockTransfer::create($header + [
+                        'client_id'   => $clientId,
+                        'transfer_no' => CodeGenerator::generate($clientId, 'stock_transfer', 'TRF'),
+                        'status'      => 'pending',
+                        'created_by'  => auth()->id(),
                     ]);
                 }
 
                 $transfer->items()->createMany($lines);
+
+                return $transfer;
             });
         } catch (StockException $e) {
-            $this->dispatch('notify', type: 'error', message: $e->getMessage());
-
+            $this->toast('error', $e->getMessage());
             return;
         }
 
-        $this->closeModal();
+        $this->showForm = false;
+        $this->resetForm();
         $this->resetPage();
-        $this->dispatch('notify', type: 'success', message: $isEdit ? __('Transfer updated.') : __('Transfer created.'));
+        unset($this->transfers, $this->counts);
+
+        $this->toast('success', $wasEditing
+            ? __('Transfer :no updated.', ['no' => $transfer->transfer_no])
+            : __('Transfer :no created.', ['no' => $transfer->transfer_no]));
+
+        $this->openDetail((string) $transfer->id);
     }
 
-    /* ---------------------------------------------------------------
-     |  Ship / receive / cancel / delete
-     | --------------------------------------------------------------- */
+    /* ---------- ship / receive / cancel / delete ---------- */
 
-    public function runConfirmed(StockService $stock): void
+    public function askConfirm(string $action, string $id): void
     {
-        $transfer = StockTransfer::findOrFail($this->confirmId);
-        $userId = auth()->id();
+        abort_unless(in_array($action, ['ship', 'receive', 'cancel', 'delete'], true), 400);
+
+        [$title, $text, $button] = match ($action) {
+            'ship'    => [__('Ship this transfer?'), __('Stock will leave the source location right away.'), __('Ship')],
+            'receive' => [__('Receive this transfer?'), __('Stock will be added to the destination location.'), __('Receive')],
+            'cancel'  => [__('Cancel this transfer?'), __('In-transit stock is returned to the source location.'), __('Cancel transfer')],
+            'delete'  => [__('Delete this transfer?'), __('It will be removed permanently with its lines.'), __('Delete')],
+        };
+
+        $this->confirm('stock-transfer-confirm', $title, $text, ['action' => $action, 'id' => $id], in_array($action, ['cancel', 'delete'], true), $button);
+    }
+
+    #[On('stock-transfer-confirm')]
+    public function runConfirmed(StockService $service, string $action, string $id): void
+    {
+        $transfer = StockTransfer::find($id);
+
+        if (! $transfer) {
+            $this->toast('error', __('This transfer no longer exists.'));
+            return;
+        }
+
+        $no = $transfer->transfer_no;
+        $user = auth()->id();
 
         try {
-            match ($this->confirmAction) {
-                'ship'    => $stock->shipTransfer($transfer, $userId),
-                'receive' => $stock->receiveTransfer($transfer, $userId),
-                'cancel'  => $stock->cancelTransfer($transfer, $userId),
+            match ($action) {
+                'ship'    => $service->shipTransfer($transfer, $user),
+                'receive' => $service->receiveTransfer($transfer, $user),
+                'cancel'  => $service->cancelTransfer($transfer, $user),
                 'delete'  => $this->deleteTransfer($transfer),
             };
 
-            $this->dispatch('notify', type: 'success', message: match ($this->confirmAction) {
-                'ship'    => __('Transfer shipped. Stock has left the source location.'),
-                'receive' => __('Transfer received. Stock added to the destination.'),
-                'cancel'  => __('Transfer cancelled.'),
-                'delete'  => __('Transfer deleted.'),
+            $this->toast('success', match ($action) {
+                'ship'    => __('Transfer :no shipped. Stock has left the source location.', ['no' => $no]),
+                'receive' => __('Transfer :no received. Stock added to the destination.', ['no' => $no]),
+                'cancel'  => __('Transfer :no cancelled.', ['no' => $no]),
+                'delete'  => __('Transfer :no deleted.', ['no' => $no]),
             });
         } catch (StockException $e) {
-            $this->dispatch('notify', type: 'error', message: $e->getMessage());
+            $this->toast('error', $e->getMessage());
         }
 
-        $this->closeModal();
+        if ($action === 'delete' && $this->detailId === $id) {
+            $this->detailId = null;
+        }
+
+        unset($this->transfers, $this->counts, $this->detail);
     }
 
     private function deleteTransfer(StockTransfer $transfer): void
     {
-        if (! in_array($transfer->status, ['pending', 'cancelled'])) {
+        if (! in_array($transfer->status, ['pending', 'cancelled'], true)) {
             throw new StockException(__('Only pending or cancelled transfers can be deleted.'));
         }
 
         $transfer->delete();
     }
 
+    /* ---------- helpers ---------- */
+
+    private function like(string $term): string
+    {
+        return '%' . addcslashes($term, '%_\\') . '%';
+    }
+
+    /** variant_id => quantity at the source location */
+    private function stockAt(array $variantIds): array
+    {
+        if ($this->formFrom === '' || $variantIds === []) {
+            return [];
+        }
+
+        return DB::table('stocks')
+            ->where('location_id', $this->formFrom)
+            ->whereIn('variant_id', $variantIds)
+            ->pluck('quantity', 'variant_id')
+            ->map(fn($q) => (int) $q)
+            ->all();
+    }
+
+    private function variantInfo($variant): array
+    {
+        $product = $variant?->product;
+
+        return [
+            'variant_id' => (string) ($variant?->id ?? ''),
+            'sku'        => (string) ($variant?->sku ?? '—'),
+            'name'       => $product?->name_en ?? $variant?->sku ?? __('Unknown product'),
+            'meta'       => collect([$variant?->color?->name_en, $variant?->size?->name_en])->filter()->implode(' · ')
+                ?: (string) ($variant?->name_en ?? ''),
+            'color_code' => $variant?->color?->code,
+            'image'      => $this->imageUrl($variant) ?? $this->imageUrl($product),
+        ];
+    }
+
+    /** Product and Variant: image_url = stored path, image_link = external URL */
+    private function imageUrl($model): ?string
+    {
+        if (! $model) {
+            return null;
+        }
+
+        $path = trim((string) $model->getRawOriginal('image_url'));
+
+        if ($path !== '') {
+            return str_starts_with($path, 'http')
+                ? $path
+                : (app(ImageUploadService::class)->url($path) ?: Storage::url($path));
+        }
+
+        return trim((string) $model->getRawOriginal('image_link')) ?: null;
+    }
+
     public function render()
     {
-        $transfers = StockTransfer::query()
-            ->with(['fromLocation', 'toLocation'])
-            ->withCount('items')
-            ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
-            ->when($this->fromLocation !== '', fn($q) => $q->where('from_location_id', $this->fromLocation))
-            ->when($this->toLocation !== '', fn($q) => $q->where('to_location_id', $this->toLocation))
-            ->when($this->search !== '', fn($q) => $q->where('transfer_no', 'like', "%{$this->search}%"))
-            ->latest()
-            ->paginate($this->perPage);
-
-        $counts = StockTransfer::query()
-            ->selectRaw('status, count(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status');
-
-        return view('livewire.admin.inventory.stock-transfer-list', compact('transfers', 'counts'))
-            ->layout('layouts.app');
+        return view('livewire.admin.inventory.stock-transfer-list');
     }
 }
