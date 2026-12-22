@@ -88,8 +88,6 @@
 
 <div class="space-y-5" x-data="{ toast: null, t: null }"
     @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 3500)">
-
-    {{-- Header --}}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500 dark:text-slate-400">
             {{ $isPlatform
@@ -175,64 +173,38 @@
 
 {{-- Table card --}}
 <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-
-    {{-- Toolbar --}}
-    <div class="space-y-3 border-b border-slate-100 p-4 dark:border-white/10">
+    <div class="border-b border-slate-100 p-4 dark:border-white/10">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
-            <div class="relative flex-1">
+            <div class="relative min-w-0 flex-1">
                 <i
                     class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                <input type="search" wire:model.live.debounce.300ms="search"
+                <input type="search" wire:model.live.debounce.300ms="search" id=""
                     placeholder="{{ __('Search by register or cashier…') }}" class="{{ $input }} pl-10">
             </div>
 
             @if ($isPlatform)
-                <select wire:model.live="clientFilter" aria-label="{{ __('Filter by client') }}"
-                    class="{{ $input }} lg:w-48">
-                    <option value="">{{ __('All clients') }}</option>
-                    @foreach ($this->clients as $c)
-                        <option value="{{ $c->id }}">{{ $c->name_en }}</option>
-                    @endforeach
-                </select>
+                <div class="w-full lg:w-56 lg:shrink-0">
+                    <x-searchable-select wire:model.live="clientFilter" :options="$this->clients" :placeholder="__('All clients')" />
+                </div>
             @endif
 
-            <select wire:model.live="registerFilter" aria-label="{{ __('Filter by register') }}"
-                @disabled($isPlatform && $clientFilter === '') class="{{ $input }} lg:w-48">
-                <option value="">{{ __('All registers') }}</option>
-                @foreach ($this->filterRegisters as $r)
-                    <option value="{{ $r->id }}">{{ $r->code }} · {{ $r->name_en }}</option>
-                @endforeach
-            </select>
-
-            <select wire:model.live="cashierFilter" aria-label="{{ __('Filter by cashier') }}"
-                @disabled($isPlatform && $clientFilter === '') class="{{ $input }} lg:w-48">
-                <option value="">{{ __('All cashiers') }}</option>
-                @foreach ($this->filterCashiers as $u)
-                    <option value="{{ $u->id }}">{{ $u->name_en }}</option>
-                @endforeach
-            </select>
-        </div>
-
-        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-            <div class="flex items-center gap-2">
-                <input type="date" wire:model.live="from" aria-label="{{ __('From') }}"
-                    class="{{ $input }} sm:w-40">
-                <span class="text-xs text-slate-400">{{ __('to') }}</span>
-                <input type="date" wire:model.live="to" aria-label="{{ __('To') }}"
-                    class="{{ $input }} sm:w-40">
+            <div class="w-full lg:w-56 lg:shrink-0">
+                <x-searchable-select wire:model.live="registerFilter" :options="$this->filterRegisters" :placeholder="__('All registers')"
+                    :disabled="$isPlatform && $clientFilter === ''" />
             </div>
-            <div class="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-white/10">
-                <button type="button" wire:click="today"
-                    class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $isDefaultDates ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">{{ __('Today') }}</button>
-                <button type="button" wire:click="allDates"
-                    class="rounded-lg px-3 py-1.5 text-xs font-semibold transition {{ $from === '' && $to === '' ? 'bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-300' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white' }}">{{ __('All dates') }}</button>
+            <div class="w-full lg:w-56 lg:shrink-0">
+                <x-searchable-select wire:model.live="cashierFilter" :options="$this->filterCashiers" :placeholder="__('All cashiers')"
+                    :disabled="$isPlatform && $clientFilter === ''" />
             </div>
+            <div class="w-full lg:w-auto lg:shrink-0"> <x-date-range from="from" to="to" /> </div>
             @if ($hasFilters)
                 <button type="button" wire:click="resetFilters"
-                    class="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25 sm:ml-auto">
-                    <i class="bi bi-x-lg"></i> {{ __('Clear filters') }}
+                    class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25">
+                    <i class="bi bi-x-lg"></i>
+                    {{ __('Clear filters') }}
                 </button>
             @endif
+
         </div>
     </div>
 
@@ -447,7 +419,6 @@
             @endforeach
         </div>
 
-        {{-- Footer --}}
         <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
             <x-pill-pagination :paginator="$shifts" />
         </div>
@@ -473,23 +444,21 @@
 
             <div class="space-y-5 overflow-y-auto px-6 py-5">
                 <div>
-                    <label for="openRegisterId" class="{{ $label }}">{{ __('Cash register') }} <span
-                            class="text-rose-500">*</span></label>
-                    <select id="openRegisterId" wire:model="openRegisterId" class="{{ $input }}">
-                        <option value="">{{ __('Select a register') }}</option>
-                        @foreach ($this->openableRegisters as $r)
-                            <option value="{{ $r->id }}" @disabled($r->busy)>
-                                {{ $r->code }} ·
-                                {{ $r->name_en }}{{ $r->location ? ' — ' . $r->location->name_en : '' }}{{ $r->busy ? ' (' . __('in use') . ')' : '' }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <label for="openRegisterId" class="{{ $label }}">
+                        {{ __('Cash register') }}
+                        <span class="text-rose-500">*</span>
+                    </label>
+
+                    <x-searchable-select wire:model="openRegisterId" :options="$this->openableRegisters" :placeholder="__('Select a register')" />
+
                     @if ($this->openableRegisters->isEmpty())
                         <p class="mt-1 text-xs text-amber-600 dark:text-amber-400">
-                            {{ __('No active cash register is available for you.') }}</p>
+                            {{ __('No active cash register is available for you.') }}
+                        </p>
                     @endif
+
                     @error('openRegisterId')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
 
@@ -506,7 +475,7 @@
                     <p class="mt-1 text-xs text-slate-400">
                         {{ __('Count the cash in the drawer before you start selling.') }}</p>
                     @error('openingCash')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
 
@@ -525,7 +494,7 @@
                             {{ __('You have no POS PIN yet. Ask an admin to set one.') }}</p>
                     @endunless
                     @error('openPin')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
 
@@ -533,7 +502,7 @@
                     <label for="openNote" class="{{ $label }}">{{ __('Note') }}</label>
                     <textarea id="openNote" rows="2" wire:model="openNote" class="{{ $input }}"></textarea>
                     @error('openNote')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
             </div>
@@ -605,7 +574,7 @@
                             class="{{ $input }} pl-8 tabular-nums" autofocus>
                     </div>
                     @error('closingCash')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
 
                     @if ($entered !== null)
@@ -622,7 +591,7 @@
                     <textarea id="closeNote" rows="2" wire:model="closeNote" class="{{ $input }}"
                         placeholder="{{ __('Explain any difference…') }}"></textarea>
                     @error('closeNote')
-                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                     @enderror
                 </div>
 

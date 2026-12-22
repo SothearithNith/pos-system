@@ -259,10 +259,7 @@ class CashList extends Component
         $this->reset('editingId', 'client_id', 'location_id', 'code', 'name_en', 'name_kh');
         $this->is_active = true;
         $this->resetValidation();
-    }
-
-
-
+    } 
     public function render()
     {
         $isGrouped = ! $this->scopedClientId && $this->clientFilter === '';
