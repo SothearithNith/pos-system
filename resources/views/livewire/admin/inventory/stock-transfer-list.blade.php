@@ -30,7 +30,7 @@
                     '</span>',
         );
     };
- 
+
     $statuses = [
         'pending' => [
             __('Pending'),
