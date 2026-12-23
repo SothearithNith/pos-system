@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\Users;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\StockLocation;
 use App\Models\User;
@@ -19,7 +20,7 @@ use Livewire\WithPagination;
 #[Title('Users')]
 class UserList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -374,7 +375,7 @@ class UserList extends Component
         $message = $existing ? __('User updated successfully.') : __('User created successfully.');
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -382,7 +383,7 @@ class UserList extends Component
         $user = $this->findAuthorized($id);
 
         if ($user->id === auth()->id()) {
-            $this->dispatch('notify', type: 'error', message: __('You cannot deactivate your own account.'));
+            $this->toast('error', __('You cannot deactivate your own account.'));
             return;
         }
 
@@ -395,9 +396,11 @@ class UserList extends Component
             }
         });
 
-        $this->dispatch('notify', type: 'success', message: $user->is_active
+        $message = $user->is_active
             ? __('User activated successfully.')
-            : __('User deactivated successfully.'));
+            : __('User deactivated successfully.');
+
+        $this->toast('success', $message);
     }
 
     public function confirmDelete(int $id): void
@@ -405,7 +408,7 @@ class UserList extends Component
         $user = $this->findAuthorized($id);
 
         if ($user->id === auth()->id()) {
-            $this->dispatch('notify', type: 'error', message: __('You cannot delete your own account.'));
+            $this->toast('error',  __('You cannot delete your own account.'));
             return;
         }
 
@@ -419,7 +422,7 @@ class UserList extends Component
         $this->confirmingDeleteId = null;
 
         if ($user->id === auth()->id()) {
-            $this->dispatch('notify', type: 'error', message: __('You cannot delete your own account.'));
+            $this->toast('error',  __('You cannot delete your own account.'));
             return;
         }
 
@@ -429,8 +432,7 @@ class UserList extends Component
             $user->locations()->detach();
             $user->delete();
         });
-
-        $this->dispatch('notify', type: 'success', message: __('User deleted successfully.'));
+        $this->toast('success',  __('User deleted successfully.'));
     }
 
     private function resetForm(): void

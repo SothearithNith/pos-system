@@ -8,6 +8,8 @@
               focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500
               dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:placeholder:text-slate-500 dark:focus:bg-slate-800';
     $label = 'mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300';
+    $card = 'rounded-2xl p-4 ring-1 ring-slate-200/70 dark:ring-white/10 sm:p-5';
+    $heading = 'mb-4 text-sm font-bold text-slate-900 dark:text-white';
     $tones = [
         'indigo' => 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
         'emerald' => 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
@@ -484,245 +486,335 @@
                     @endforeach
                 </div>
             @endif
-
-            {{-- Footer --}}
-            <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                    {{ __('Showing :from–:to of :total', ['from' => $users->firstItem(), 'to' => $users->lastItem(), 'total' => $users->total()]) }}
-                </p>
-                <div class="flex items-center gap-3">
-                    @if ($users->hasPages())
-                        <div>{{ $users->links() }}</div>
-                    @endif
-                    <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
-                        class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10">
-                        @foreach ([10, 25, 50] as $size)
-                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+            <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
+                <x-pill-pagination :paginator="$users" />
             </div>
+
         @endif
     </div>
 
     {{-- Create / edit modal --}}
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
-            @keydown.escape.window="$wire.closeForm()">
-            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" wire:click="closeForm">
-            </div>
+        <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" x-data="{
+            open: false,
+            close() {
+                this.open = false;
+                setTimeout(() => $wire.closeForm(), 200)
+            }
+        }"
+            x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
+            <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" @click="close()"
+                x-show="open" x-transition.opacity.duration.200ms></div>
 
-            <form wire:submit="save" role="dialog" aria-modal="true"
-                class="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:rounded-3xl">
+            {{-- Ctrl/Cmd + Enter saves from any field --}}
+            <form wire:submit="save" role="dialog" aria-modal="true" x-show="open"
+                @scroll.passive="$el.scrollTop = 0" @keydown.ctrl.enter.prevent="$el.requestSubmit()"
+                @keydown.meta.enter.prevent="$el.requestSubmit()"
+                x-transition:enter="transition ease-out duration-200"
+                x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-0 sm:scale-95"
+                x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
+                x-transition:leave="transition ease-in duration-150"
+                x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
+                x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-0 sm:scale-95"
+                class="relative flex h-[100dvh] w-full max-w-6xl flex-col overflow-hidden bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:h-[92vh] sm:rounded-3xl">
 
                 <div
-                    class="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-white/10">
-                    <h2 class="text-base font-bold text-slate-900 dark:text-white">
+                    class="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-white/10">
+                    <h2 class="text-lg font-bold text-slate-900 dark:text-white">
                         {{ $editingId ? __('Edit user') : __('New user') }}</h2>
-                    <button type="button" wire:click="closeForm" aria-label="{{ __('Close') }}"
+                    <button type="button" @click="close()" aria-label="{{ __('Close') }}"
                         class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-white"><i
                             class="bi bi-x-lg"></i></button>
                 </div>
 
-                <div class="space-y-5 overflow-y-auto px-6 py-5">
-                    @if ($isPlatform)
-                        <div>
-                            <label for="client_id" class="{{ $label }}">{{ __('Belongs to') }}</label>
-                            <select id="client_id" wire:model.live="client_id" class="{{ $input }}">
-                                <option value="">{{ __('Master user (platform, no client)') }}</option>
-                                @foreach ($this->clientOptions as $c)
-                                    <option value="{{ $c->id }}">
-                                        {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}</option>
-                                @endforeach
-                            </select>
-                            @if ($editingId)
-                                <p class="mt-1 text-xs text-slate-400">
-                                    {{ __('Moving a user to another client clears their locations and requires a new role.') }}
-                                </p>
-                            @endif
-                            @error('client_id')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                    @endif
+                {{-- Body: one scroll on mobile, two independent columns on desktop --}}
+                <div
+                    class="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_23rem] lg:grid-rows-1 lg:overflow-hidden">
 
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        <div>
-                            <label for="name_en" class="{{ $label }}">{{ __('Name (English)') }} <span
-                                    class="text-rose-500">*</span></label>
-                            <input id="name_en" type="text" wire:model="name_en" class="{{ $input }}"
-                                autofocus>
-                            @error('name_en')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <div>
-                            <label for="name_kh" class="{{ $label }}">{{ __('Name (Khmer)') }}</label>
-                            <input id="name_kh" type="text" wire:model="name_kh" class="{{ $input }}">
-                            @error('name_kh')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <div>
-                            <label for="username" class="{{ $label }}">{{ __('Username') }} <span
-                                    class="text-rose-500">*</span></label>
-                            <input id="username" type="text" wire:model="username" autocomplete="off"
-                                autocapitalize="none" class="{{ $input }} font-mono">
-                            @error('username')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <div x-data="{ show: false }">
-                            <label for="password" class="{{ $label }}">{{ __('Password') }}
-                                @unless ($editingId)
-                                    <span class="text-rose-500">*</span>
-                                @endunless
-                            </label>
-                            <div class="relative">
-                                <input id="password" :type="show ? 'text' : 'password'" wire:model="password"
-                                    autocomplete="new-password"
-                                    placeholder="{{ $editingId ? __('Leave blank to keep current') : __('At least 8 characters') }}"
-                                    class="{{ $input }} pr-11">
-                                <button type="button" @click="show = ! show"
-                                    :aria-label="show ? @js(__('Hide password')) : @js(__('Show password'))"
-                                    class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white">
-                                    <i class="bi" :class="show ? 'bi-eye-slash' : 'bi-eye'"></i>
-                                </button>
+                    {{-- Main column --}}
+                    <div class="space-y-5 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto">
+
+                        @if ($errors->any())
+                            <div role="alert"
+                                class="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+                                <p class="font-semibold"><i class="bi bi-exclamation-triangle"></i>
+                                    {{ __('Please fix these before saving:') }}</p>
+                                <ul class="mt-1 list-inside list-disc text-xs">
+                                    @foreach ($errors->all() as $message)
+                                        <li>{{ __($message) }}</li>
+                                    @endforeach
+                                </ul>
                             </div>
-                            @error('password')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-                    </div>
+                        @endif
 
-                    <div>
-                        <label for="role_id" class="{{ $label }}">{{ __('Role') }} <span
-                                class="text-rose-500">*</span></label>
-                        <select id="role_id" wire:model="role_id" class="{{ $input }}">
-                            <option value="">{{ __('Select a role…') }}</option>
-                            @foreach ($this->roleOptions as $r)
-                                <option value="{{ $r->id }}">
-                                    {{ $r->name }}{{ $r->name_kh ? ' · ' . $r->name_kh : '' }}</option>
-                            @endforeach
-                        </select>
-                        <p class="mt-1 text-xs text-slate-400">
-                            {{ $client_id === '' ? __('Master users can only have platform roles.') : __('Default roles plus this client’s own roles.') }}
-                        </p>
-                        @error('role_id')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    {{-- Client users only: POS PIN and stock locations --}}
-                    @if ($client_id !== '')
-                        <div
-                            class="space-y-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
-                            <p
-                                class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                                {{ __('POS access') }}</p>
-
+                        {{-- Details --}}
+                        <section class="{{ $card }}">
+                            <h3 class="{{ $heading }}">{{ __('Details') }}</h3>
                             <div class="grid gap-4 sm:grid-cols-2">
+                                @if ($isPlatform)
+                                    <div class="sm:col-span-2">
+                                        <label for="client_id"
+                                            class="{{ $label }}">{{ __('Belongs to') }}</label>
+                                        <select id="client_id" wire:model.live="client_id"
+                                            class="{{ $input }}">
+                                            <option value="">{{ __('Master user (platform, no client)') }}
+                                            </option>
+                                            @foreach ($this->clientOptions as $c)
+                                                <option value="{{ $c->id }}">
+                                                    {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        @if ($editingId)
+                                            <p class="mt-1 text-xs text-slate-400">
+                                                {{ __('Moving a user to another client clears their locations and requires a new role.') }}
+                                            </p>
+                                        @endif
+                                        @error('client_id')
+                                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                                        @enderror
+                                    </div>
+                                @endif
                                 <div>
-                                    <label for="default_location_id"
-                                        class="{{ $label }}">{{ __('Default location') }}</label>
-                                    <select id="default_location_id" wire:model.live="default_location_id"
-                                        class="{{ $input }}">
-                                        <option value="">{{ __('None') }}</option>
-                                        @foreach ($this->locationOptions as $l)
-                                            <option value="{{ $l->id }}">{{ $l->name_en }}
-                                                ({{ $l->code }})</option>
-                                        @endforeach
-                                    </select>
-                                    @error('default_location_id')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                    <label for="name_en" class="{{ $label }}">{{ __('Name (English)') }}
+                                        <span class="text-rose-500">*</span></label>
+                                    <input id="name_en" type="text" wire:model="name_en"
+                                        class="{{ $input }}" autofocus>
+                                    @error('name_en')
+                                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                                     @enderror
                                 </div>
                                 <div>
-                                    <label for="pos_pin" class="{{ $label }}">
-                                        {{ __('POS PIN') }} @if ($default_location_id !== '' && !($editingId && $hasPin))
+                                    <label for="name_kh"
+                                        class="{{ $label }}">{{ __('Name (Khmer)') }}</label>
+                                    <input id="name_kh" type="text" wire:model="name_kh"
+                                        class="{{ $input }}">
+                                    @error('name_kh')
+                                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                                    @enderror
+                                </div>
+                                <div>
+                                    <label for="username" class="{{ $label }}">{{ __('Username') }} <span
+                                            class="text-rose-500">*</span></label>
+                                    <input id="username" type="text" wire:model="username" autocomplete="off"
+                                        autocapitalize="none" class="{{ $input }} font-mono">
+                                    @error('username')
+                                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                                    @enderror
+                                </div>
+                                <div x-data="{ show: false }">
+                                    <label for="password" class="{{ $label }}">{{ __('Password') }}
+                                        @unless ($editingId)
                                             <span class="text-rose-500">*</span>
-                                        @endif
+                                        @endunless
                                     </label>
-                                    <input id="pos_pin" type="password" inputmode="numeric" maxlength="6"
-                                        autocomplete="new-password" wire:model="pos_pin"
-                                        placeholder="{{ $editingId && $hasPin ? __('Leave blank to keep current') : __('4 to 6 digits') }}"
-                                        class="{{ $input }} font-mono tracking-widest">
-                                    <p class="mt-1 text-xs text-slate-400">
-                                        {{ __('Required when a default location is set.') }}</p>
-                                    @error('pos_pin')
-                                        <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                    <div class="relative">
+                                        <input id="password" :type="show ? 'text' : 'password'" wire:model="password"
+                                            autocomplete="new-password"
+                                            placeholder="{{ $editingId ? __('Leave blank to keep current') : __('At least 8 characters') }}"
+                                            class="{{ $input }} pr-11">
+                                        <button type="button" @click="show = ! show"
+                                            :aria-label="show ? @js(__('Hide password')) : @js(__('Show password'))"
+                                            class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-white">
+                                            <i class="bi" :class="show ? 'bi-eye-slash' : 'bi-eye'"></i>
+                                        </button>
+                                    </div>
+                                    @error('password')
+                                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                                     @enderror
                                 </div>
                             </div>
+                        </section>
 
-                            <div>
-                                <span class="{{ $label }}">{{ __('Locations this user can use') }}</span>
-                                @if ($this->locationOptions->isEmpty())
-                                    <p
-                                        class="rounded-xl bg-white px-3.5 py-3 text-sm text-slate-500 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:ring-white/10">
-                                        {{ __('This client has no active stock locations yet.') }}
-                                    </p>
-                                @else
+                        {{-- Client users only: POS PIN and stock locations --}}
+                        @if ($client_id !== '')
+                            <section class="{{ $card }}">
+                                <h3 class="{{ $heading }}">{{ __('POS access') }}</h3>
+
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label for="default_location_id"
+                                            class="{{ $label }}">{{ __('Default location') }}</label>
+                                        <select id="default_location_id" wire:model.live="default_location_id"
+                                            class="{{ $input }}">
+                                            <option value="">{{ __('None') }}</option>
+                                            @foreach ($this->locationOptions as $l)
+                                                <option value="{{ $l->id }}">{{ $l->name_en }}
+                                                    ({{ $l->code }})
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        @error('default_location_id')
+                                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                                        @enderror
+                                    </div>
+                                    <div>
+                                        <label for="pos_pin" class="{{ $label }}">
+                                            {{ __('POS PIN') }} @if ($default_location_id !== '' && !($editingId && $hasPin))
+                                                <span class="text-rose-500">*</span>
+                                            @endif
+                                        </label>
+                                        <input id="pos_pin" type="password" inputmode="numeric" maxlength="6"
+                                            autocomplete="new-password" wire:model="pos_pin"
+                                            placeholder="{{ $editingId && $hasPin ? __('Leave blank to keep current') : __('4 to 6 digits') }}"
+                                            class="{{ $input }} ">
+                                        <p class="mt-1 text-xs text-slate-400">
+                                            {{ __('Required when a default location is set.') }}</p>
+                                        @error('pos_pin')
+                                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                                        @enderror
+                                    </div>
+                                </div>
+
+                                <div class="mt-5" wire:key="locs-{{ $client_id }}" x-data="{
+                                    q: '',
+                                    all: @js($this->locationOptions->map(fn($l) => (string) $l->id)->values()),
+                                }">
+                                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                                        <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                                            {{ __('Locations this user can use') }}
+                                            <span
+                                                class="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] tabular-nums text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
+                                                x-text="($wire.locations || []).length + ' / ' + all.length"></span>
+                                        </span>
+                                        <div class="flex gap-1">
+                                            <button type="button" @click="$wire.locations = [...all]"
+                                                class="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-white/10">
+                                                <i class="bi bi-check2-all"></i> {{ __('Select all') }}</button>
+                                            <button type="button" @click="$wire.locations = []"
+                                                class="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-500 hover:bg-rose-50 hover:text-rose-600 dark:text-slate-400 dark:hover:bg-rose-500/10">{{ __('Clear') }}</button>
+                                        </div>
+                                    </div>
+
+                                    @if ($this->locationOptions->count() > 6)
+                                        <input type="search" x-model="q" @keydown.enter.prevent
+                                            placeholder="{{ __('Search locations…') }}"
+                                            class="{{ $input }} mb-2">
+                                    @endif
+
                                     <div class="grid gap-2 sm:grid-cols-2">
-                                        @foreach ($this->locationOptions as $l)
+                                        @forelse ($this->locationOptions as $l)
                                             <label wire:key="loc-opt-{{ $l->id }}"
-                                                class="flex cursor-pointer items-center gap-3 rounded-xl bg-white px-3.5 py-2.5 ring-1 ring-slate-200 transition hover:ring-indigo-300 dark:bg-slate-800/60 dark:ring-white/10">
-                                                <input type="checkbox" wire:model="locations"
-                                                    value="{{ $l->id }}"
-                                                    class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                                                <span class="min-w-0">
+                                                x-show="! q || @js(mb_strtolower($l->name_en . ' ' . $l->code . ' ' . $l->branch?->name_en)).includes(q.toLowerCase())"
+                                                class="relative flex cursor-pointer select-none items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200 transition hover:ring-indigo-300 has-[:checked]:bg-indigo-50/70 has-[:checked]:ring-2 has-[:checked]:ring-indigo-500 dark:bg-slate-800/60 dark:ring-white/10 dark:has-[:checked]:bg-indigo-500/15">
+                                                <span
+                                                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-300"><i
+                                                        class="bi bi-geo-alt"></i></span>
+                                                <span class="min-w-0 flex-1">
                                                     <span
-                                                        class="block truncate text-sm font-medium text-slate-700 dark:text-slate-200">{{ $l->name_en }}
+                                                        class="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{{ $l->name_en }}
                                                         @if ($l->is_default)
-                                                            <i class="bi bi-star-fill text-amber-500"
+                                                            <i class="bi bi-star-fill text-xs text-amber-500"
                                                                 title="{{ __('Default') }}"></i>
                                                         @endif
                                                     </span>
                                                     <span
                                                         class="block truncate text-xs text-slate-400">{{ $l->code }}
-                                                        @if ($l->branch)
-                                                            · {{ $l->branch->name_en }}
-                                                        @endif
-                                                    </span>
+                                                        {{ $l->branch ? '· ' . $l->branch->name_en : '' }}</span>
+                                                    @if ((string) $default_location_id === (string) $l->id)
+                                                        <span
+                                                            class="mt-1 inline-block rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">{{ __('Default location') }}</span>
+                                                    @endif
                                                 </span>
+                                                <input type="checkbox" wire:model="locations"
+                                                    value="{{ $l->id }}" class="peer sr-only">
+                                                <span
+                                                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 border-slate-300 text-white transition peer-checked:border-indigo-600 peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:border-slate-600 [&>i]:opacity-0 peer-checked:[&>i]:opacity-100"><i
+                                                        class="bi bi-check-lg text-sm"></i></span>
                                             </label>
-                                        @endforeach
+                                        @empty
+                                            <p
+                                                class="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-xs text-slate-400 dark:border-white/10 sm:col-span-2">
+                                                {{ __('This client has no active stock locations yet.') }}</p>
+                                        @endforelse
                                     </div>
-                                @endif
-                                @error('locations')
-                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                @enderror
-                                @error('locations.*')
-                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                                @enderror
-                            </div>
-                        </div>
-                    @endif
+                                    @error('locations')
+                                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                                    @enderror
+                                    @error('locations.*')
+                                        <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                                    @enderror
+                                </div>
+                            </section>
+                        @endif
+                    </div>
 
-                    <label
-                        class="flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
-                        <input type="checkbox" wire:model="is_active"
-                            class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                        <span>
+                    {{-- Side column --}}
+                    <aside
+                        class="space-y-5 border-t border-slate-100 bg-slate-50/50 p-4 dark:border-white/10 dark:bg-white/[0.02] sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:border-l lg:border-t-0">
+
+                        <label
+                            class="relative flex cursor-pointer items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
+                            <span class="min-w-0 flex-1">
+                                <span
+                                    class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('User is active') }}</span>
+                                <span
+                                    class="block text-xs text-slate-500 dark:text-slate-400">{{ __('Deactivated users are signed out immediately.') }}</span>
+                            </span>
+                            <input type="checkbox" wire:model="is_active" class="peer sr-only">
                             <span
-                                class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('User is active') }}</span>
-                            <span
-                                class="block text-xs text-slate-500 dark:text-slate-400">{{ __('Deactivated users are signed out immediately.') }}</span>
-                        </span>
-                    </label>
+                                class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:bg-emerald-500 peer-checked:after:left-[1.375rem] peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:bg-slate-600"></span>
+                        </label>
+
+                        <div wire:key="roles-{{ $client_id }}" x-data="{ q: '' }">
+                            <h3 class="text-sm font-bold text-slate-900 dark:text-white">{{ __('Role') }} <span
+                                    class="text-rose-500">*</span></h3>
+                            <p class="mb-3 text-xs text-slate-400">
+                                {{ $client_id === '' ? __('Master users can only have platform roles.') : __('Default roles plus this client’s own roles.') }}
+                            </p>
+
+                            @if ($this->roleOptions->count() > 6)
+                                <input type="search" x-model="q" @keydown.enter.prevent
+                                    placeholder="{{ __('Search roles…') }}" class="{{ $input }} mb-2">
+                            @endif
+
+                            <div class="space-y-2" role="radiogroup" aria-label="{{ __('Role') }}">
+                                @forelse ($this->roleOptions as $r)
+                                    <label wire:key="role-{{ $r->id }}"
+                                        x-show="! q || @js(mb_strtolower($r->name . ' ' . $r->name_kh)).includes(q.toLowerCase())"
+                                        class="relative flex cursor-pointer select-none items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200 transition hover:ring-indigo-300 has-[:checked]:bg-indigo-50 has-[:checked]:ring-2 has-[:checked]:ring-indigo-500 dark:bg-slate-800/60 dark:ring-white/10 dark:has-[:checked]:bg-indigo-500/15">
+                                        <span
+                                            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"><i
+                                                class="bi bi-person-badge"></i></span>
+                                        <span class="min-w-0 flex-1">
+                                            <span
+                                                class="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{{ $r->name }}</span>
+                                            @if ($r->name_kh)
+                                                <span
+                                                    class="block truncate text-xs text-slate-400">{{ $r->name_kh }}</span>
+                                            @endif
+                                        </span>
+                                        <input type="radio" wire:model="role_id" value="{{ $r->id }}"
+                                            class="peer sr-only">
+                                        <span
+                                            class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 text-white transition peer-checked:border-indigo-600 peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 peer-focus-visible:ring-offset-2 dark:border-slate-600 [&>i]:opacity-0 peer-checked:[&>i]:opacity-100"><i
+                                                class="bi bi-check-lg text-sm"></i></span>
+                                    </label>
+                                @empty
+                                    <p class="text-xs text-slate-400">{{ __('No roles available.') }}</p>
+                                @endforelse
+                            </div>
+                            @error('role_id')
+                                <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
+                            @enderror
+                        </div>
+                    </aside>
                 </div>
 
+                {{-- Footer --}}
                 <div
-                    class="flex flex-col-reverse gap-2 border-t border-slate-100 px-6 py-4 dark:border-white/10 sm:flex-row sm:justify-end">
-                    <button type="button" wire:click="closeForm"
-                        class="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ __('Cancel') }}</button>
-                    <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                        class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-60">
-                        <i class="bi bi-arrow-repeat animate-spin" wire:loading wire:target="save"></i>
-                        {{ $editingId ? __('Save changes') : __('Create user') }}
-                    </button>
+                    class="flex shrink-0 flex-col gap-3 border-t border-slate-100 px-6 py-4 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
+                    <p class="truncate text-sm font-bold text-slate-900 dark:text-white"
+                        x-text="[$wire.name_en, $wire.username].filter(Boolean).join(' · ')"></p>
+                    <div class="flex flex-col-reverse gap-2 sm:flex-row">
+                        <button type="button" @click="close()"
+                            class="rounded-xl px-5 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ __('Cancel') }}</button>
+                        <button type="submit" wire:loading.attr="disabled" wire:target="save"
+                            class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-60">
+                            <i class="bi bi-arrow-repeat animate-spin" wire:loading wire:target="save"></i>
+                            {{ $editingId ? __('Save changes') : __('Create user') }}
+                        </button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -766,14 +858,5 @@
                 class="absolute -right-3 -top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg transition hover:bg-slate-900 hover:text-white"><i
                     class="bi bi-x-lg"></i></button>
         </figure>
-    </div>
-
-    {{-- Toast --}}
-    <div x-show="toast" x-cloak x-transition
-        class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
-        <i class="bi"
-            :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
-                'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
-        <span x-text="toast?.message"></span>
     </div>
 </div>
