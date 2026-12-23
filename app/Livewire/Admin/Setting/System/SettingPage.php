@@ -15,7 +15,7 @@ class SettingPage extends Component
 
     public function setTab(string $tab): void
     {
-        if (in_array($tab, ['code', 'exchange'], true)) {
+        if (in_array($tab, ['code', 'exchange','alert'], true)) {
             $this->tab = $tab;
         }
     }

@@ -54,7 +54,7 @@ return new class extends Migration
             $table->boolean('allow_low_stock')->default(true);
 
             $table->boolean('is_active')->default(true);
-
+            $table->jsonb('topic_ids')->nullable();
             $table->timestamps();
 
             // One Telegram group per location per client
