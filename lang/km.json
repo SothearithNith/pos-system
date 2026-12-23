@@ -1043,5 +1043,13 @@
     "The name en field is required.": "ឈ្មោះអង់គ្លេសគឺចាំបាច់ត្រូវបំពេញ។",
     "The abbreviation field is required.": "ឈ្មោះកាត់គឺចាំបាច់ត្រូវបំពេញ។",
     "The name en has already been taken.": "ឈ្មោះអង់គ្លេសត្រូវបានគេយកទៅប្រើរួចហើយ។",
-    "Delete this branch?": "លុបសាខានេះឬ?"
+    "Delete this branch?": "លុបសាខានេះឬ?",
+    "Kept because they already have payments: :names.": "រក្សាទុកដោយសារពួកវាមានការទូទាត់រួចហើយ៖ :names",
+    "Client deleted successfully.": "អតិថិជនត្រូវបានលុបដោយជោគជ័យ។",
+    "Client activated successfully.": "អតិថិជនត្រូវបានធ្វើឱ្យសកម្មដោយជោគជ័យ។",
+    "Client deactivated successfully.": "អតិថិជនត្រូវបានបិទដំណើរការដោយជោគជ័យ។",
+    "Manage your company profile.": "គ្រប់គ្រងប្រវត្តិរូបក្រុមហ៊ុនរបស់អ្នក។",
+    "Payment methods": "វិធីសាស្ត្រទូទាត់",
+    "What this client accepts at the till. The starred method is pre-selected at checkout.": "អ្វីដែលអតិថិជននេះអាចប្រើប្រាស់បាននៅកន្លែងទូទាត់ប្រាក់។ វិធីសាស្ត្រដែលមានសញ្ញាផ្កាយ ត្រូវបានជ្រើសរើសទុកជាមុននៅពេលទូទាត់។",
+    "Shared methods from Settings are already available to this client. Add your own only for extras.": "វិធីសាស្ត្រដែលបានចែករំលែកពីផ្នែកការកំណត់ (Settings) មានរួចហើយសម្រាប់អតិថិជននេះ។ សូមបន្ថែមវិធីសាស្ត្រផ្ទាល់ខ្លួនរបស់អ្នកសម្រាប់តែផ្នែកបន្ថែមប៉ុណ្ណោះ។"
 }
