@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\Branch;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Services\ImageUploadService;
@@ -20,7 +21,7 @@ use Livewire\WithPagination;
 #[Title('Branch List')]
 class BranchList extends Component
 {
-    use WithFileUploads, WithPagination;
+    use WithFileUploads, WithPagination, WithAlerts;
 
     private const LOGO_DIR = 'clients/branches/logos';
 
@@ -55,12 +56,6 @@ class BranchList extends Component
     public ?string $existingLogo = null;
 
     public ?int $confirmingDeleteId = null;
-
-    /* ---------------------------------------------------------------
-     | Scope: users bound to a client only see/manage that client's
-     | branches. Users without a client (platform) see everything.
-     * ------------------------------------------------------------- */
-
     #[Computed]
     public function scopedClientId(): ?int
     {
@@ -106,10 +101,6 @@ class BranchList extends Component
             : Client::query()->has('branches')->orderBy('name_en')->get(['id', 'name_en']);
     }
 
-    /* ---------------------------------------------------------------
-     | Validation (mirrors BranchesRequest)
-     * ------------------------------------------------------------- */
-
     protected function rules(): array
     {
         return [
@@ -123,10 +114,6 @@ class BranchList extends Component
             'is_active' => ['boolean'],
         ];
     }
-
-    /* ---------------------------------------------------------------
-     | Filters
-     * ------------------------------------------------------------- */
 
     public function updatedSearch(): void
     {
@@ -149,10 +136,6 @@ class BranchList extends Component
     {
         $this->resetPage();
     }
-
-    /* ---------------------------------------------------------------
-     | Form actions
-     * ------------------------------------------------------------- */
 
     public function create(): void
     {
@@ -251,17 +234,17 @@ class BranchList extends Component
         }
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
     {
         $branch = $this->findAuthorized($id);
         $branch->update(['is_active' => ! $branch->is_active]);
-
-        $this->dispatch('notify', type: 'success', message: $branch->is_active
+        $message = $branch->is_active
             ? __('Branch activated successfully.')
-            : __('Branch deactivated successfully.'));
+            : __('Branch deactivated successfully.');
+        $this->toast('success', $message);
     }
 
     public function confirmDelete(int $id): void
@@ -279,7 +262,7 @@ class BranchList extends Component
             $branch->delete();
         } catch (QueryException) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This branch is still in use and cannot be deleted.'));
+            $this->toast('error',  __('This branch is still in use and cannot be deleted.'));
             return;
         }
 
@@ -288,7 +271,7 @@ class BranchList extends Component
         }
 
         $this->confirmingDeleteId = null;
-        $this->dispatch('notify', type: 'success', message: __('Branch deleted successfully.'));
+        $this->toast('success',  __('Branch deleted successfully.'));
     }
 
     private function resetForm(): void
