@@ -1,4 +1,5 @@
 @props([
+    'allLabel' => null,
     'options' => [],
     'valueKey' => 'id',
     'labelKey' => 'name_en',
@@ -129,6 +130,18 @@
                 <li x-show="filtered.length === 0" class="px-3.5 py-4 text-center text-xs text-slate-400">
                     {{ $emptyText }}
                 </li>
+                @if ($allLabel)
+                    <li>
+                        <button type="button" @click="choose('')"
+                            class="flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left transition hover:bg-indigo-50 dark:hover:bg-white/10"
+                            :class="!value ?
+                                'bg-indigo-50/70 font-semibold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300' :
+                                'text-slate-700 dark:text-slate-200'">
+                            <span>{{ $allLabel }}</span>
+                            <i x-show="!value" class="bi bi-check-lg shrink-0 text-indigo-600 dark:text-indigo-400"></i>
+                        </button>
+                    </li>
+                @endif
             </ul>
         </div>
     </template>

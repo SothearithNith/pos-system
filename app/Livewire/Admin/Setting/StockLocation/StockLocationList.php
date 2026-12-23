@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\StockLocation;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Branch;
 use App\Models\Client;
 use App\Models\StockLocation;
@@ -19,7 +20,7 @@ use Livewire\WithPagination;
 #[Title('Stock Locations')]
 class StockLocationList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -297,7 +298,7 @@ class StockLocationList extends Component
         }
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success',  $message);
     }
 
     public function toggleStatus(int $id): void
@@ -305,15 +306,16 @@ class StockLocationList extends Component
         $location = $this->findAuthorized($id);
 
         if ($location->is_active && $location->is_default) {
-            $this->dispatch('notify', type: 'error', message: __('The default location cannot be deactivated. Set another default first.'));
+            $this->toast('error',  __('The default location cannot be deactivated. Set another default first.'));
             return;
         }
 
         $location->update(['is_active' => ! $location->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $location->is_active
+        $message = $location->is_active
             ? __('Stock location activated successfully.')
-            : __('Stock location deactivated successfully.'));
+            : __('Stock location deactivated successfully.');
+        $this->toast('success',  $message);
     }
 
     public function setDefault(int $id): void
@@ -328,7 +330,7 @@ class StockLocationList extends Component
             $location->update(['is_default' => true, 'is_active' => true]);
         });
 
-        $this->dispatch('notify', type: 'success', message: __('Default stock location updated.'));
+        $this->toast('success',  __('Default stock location updated.'));
     }
 
     public function confirmDelete(int $id): void
@@ -348,7 +350,7 @@ class StockLocationList extends Component
 
         if ($inUse) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This location is in use. Deactivate it instead of deleting.'));
+            $this->toast('error',  __('This location is in use. Deactivate it instead of deleting.'));
             return;
         }
 
@@ -356,12 +358,12 @@ class StockLocationList extends Component
             $location->delete();
         } catch (QueryException) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This location is still in use and cannot be deleted.'));
+            $this->toast('error',  __('This location is still in use and cannot be deleted.')); 
             return;
         }
 
         $this->confirmingDeleteId = null;
-        $this->dispatch('notify', type: 'success', message: __('Stock location deleted successfully.'));
+        $this->toast('success',  __('Stock location deleted successfully.'));
     }
 
     private function resetForm(): void
