@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Customer;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\Customer;
 use App\Models\CustomerGroup;
@@ -19,7 +20,7 @@ use Livewire\WithPagination;
 #[Title('Customer')]
 class CustomerList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     public const SORTS = [
         'newest' => ['created_at', 'desc'],
@@ -366,8 +367,8 @@ class CustomerList extends Component
 
         $message = $editing ? __('Customer updated successfully.') : __('Customer created successfully.');
 
-        $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->closeForm(); 
+        $this->toast('success', $message);
     }
 
     /** One-click action to set a customer as the client's only default customer */
@@ -390,8 +391,7 @@ class CustomerList extends Component
                 'is_active' => true,
             ]);
         });
-
-        $this->dispatch('notify', type: 'success', message: __(':name is now the default customer.', ['name' => $c->name_en]));
+        $this->toast('success', __(':name is now the default customer.', ['name' => $c->name_en]));
     }
 
     public function toggleStatus(int $id): void
@@ -399,14 +399,13 @@ class CustomerList extends Component
         $c = $this->customerQuery()->findOrFail($id);
 
         if ($c->is_default && $c->is_active) {
-            $this->dispatch('notify', type: 'error', message: __('Cannot deactivate the default customer. Set another customer as default first.'));
-
+            $this->toast('error',  __('Cannot deactivate the default customer. Set another customer as default first.'));
             return;
         }
 
         $c->update(['is_active' => ! $c->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $c->is_active
+        $this->toast('success', $c->is_active
             ? __('Customer activated successfully.')
             : __('Customer deactivated successfully.'));
     }
@@ -416,7 +415,7 @@ class CustomerList extends Component
         $c = $this->customerQuery()->findOrFail($id);
 
         if ($c->is_default) {
-            $this->dispatch('notify', type: 'error', message: __('Cannot delete the default customer. Set another customer as default first.'));
+            $this->toast('error', __('Cannot delete the default customer. Set another customer as default first.'));
 
             return;
         }
@@ -430,20 +429,18 @@ class CustomerList extends Component
         $this->confirmingDeleteId = null;
 
         if ($c->is_default) {
-            $this->dispatch('notify', type: 'error', message: __('Cannot delete the default customer.'));
-
+            $this->toast('error', __('Cannot delete the default customer.'));
             return;
         }
 
         try {
             $c->delete();
         } catch (QueryException) {
-            $this->dispatch('notify', type: 'error', message: __('This customer has sales history. Deactivate the customer instead.'));
+            $this->toast('error', __('This customer has sales history. Deactivate the customer instead.'));
 
             return;
         }
-
-        $this->dispatch('notify', type: 'success', message: __('Customer deleted successfully.'));
+        $this->toast('success', __('Customer deleted successfully.'));
     }
 
     private function resetForm(): void
