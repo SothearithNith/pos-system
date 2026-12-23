@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Setting\Clients;
 
 use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\PaymentMethod;
 use App\Services\ImageUploadService;
@@ -23,7 +24,7 @@ use Livewire\WithPagination;
 #[Title('Client List')]
 class ClientList extends Component
 {
-    use WithFileUploads, WithPagination;
+    use WithFileUploads, WithPagination, WithAlerts;
 
     /** Same list as ClientController::PLATFORM_ONLY_FIELDS */
     private const PLATFORM_ONLY_FIELDS = ['is_active', 'created_by', 'expired_at', 'base_currency'];
@@ -391,10 +392,10 @@ class ClientList extends Component
         }
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success',  $message);
 
         if ($blocked) {
-            $this->dispatch('notify', type: 'error', message: __('Kept because they already have payments: :names.', ['names' => $blocked]));
+            $this->toast('error',  __('Kept because they already have payments: :names.', ['names' => $blocked]));
         }
     }
 
@@ -410,9 +411,10 @@ class ClientList extends Component
         $client = Client::findOrFail($id);
         $client->update(['is_active' => ! $client->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $client->is_active
+            $message= $client->is_active
             ? __('Client activated successfully.')
-            : __('Client deactivated successfully.'));
+            : __('Client deactivated successfully.');
+        $this->toast('success',  $message);
     }
 
     public function confirmDelete(int $id): void
@@ -428,7 +430,7 @@ class ClientList extends Component
         Client::findOrFail($this->confirmingDeleteId)->delete();
 
         $this->confirmingDeleteId = null;
-        $this->dispatch('notify', type: 'success', message: __('Client deleted successfully.'));
+        $this->toast('success',  __('Client deleted successfully.'));
     }
 
     private function resetForm(): void
