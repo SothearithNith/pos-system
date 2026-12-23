@@ -96,8 +96,6 @@
 
 <div class="space-y-6" x-data="{ toast: null, t: null }"
     @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 3500)">
-
-    {{-- Header --}}
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">{{ __('Customers') }}</h1>
@@ -113,7 +111,6 @@
         </button>
     </div>
 
-    {{-- Summary KPI tiles --}}
     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         @foreach ($tiles as $tile)
             @php $selected = $tile['key'] !== null && $status === $tile['key']; @endphp
@@ -136,11 +133,8 @@
         @endforeach
     </div>
 
-    {{-- Table card --}}
     <div
         class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-
-        {{-- Toolbar --}}
         <div class="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-white/10 lg:flex-row lg:items-center">
             <div class="relative flex-1">
                 <i
@@ -420,14 +414,12 @@
                 @endforeach
             </div>
 
-            {{-- Pill Pagination Footer --}}
             <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
                 <x-pill-pagination :paginator="$customers" />
             </div>
         @endif
     </div>
 
-    {{-- Create / Edit Modal (closes ONLY on Close / Cancel) --}}
     @if ($showForm)
         <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
             x-data="{ show: false }" x-init="$nextTick(() => show = true)">
@@ -469,7 +461,6 @@
                 </div>
 
                 <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-                    {{-- Purchase summary (read-only when editing) --}}
                     @if ($this->editing)
                         @php $e = $this->editing; @endphp
                         <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -552,9 +543,12 @@
                         </div>
 
                         <div>
-                            <label for="birthday" class="{{ $label }}">{{ __('Birthday') }}</label>
-                            <input id="birthday" type="date" wire:model="birthday"
-                                max="{{ now()->toDateString() }}" class="{{ $input }}">
+                            <label for="birthday" class="{{ $label }}">
+                                {{ __('Birthday') }}
+                            </label>
+
+                            <x-date-picker wire:model="birthday" :max="now()->toDateString()" :placeholder="__('Select birthday')" />
+
                             @error('birthday')
                                 <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                             @enderror
@@ -570,7 +564,6 @@
                         </div>
                     </div>
 
-                    {{-- Personal discount --}}
                     <div
                         class="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
                         <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -610,38 +603,40 @@
                         @enderror
                     </div>
 
-                    {{-- Toggles: Default Customer + Active --}}
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <label
-                            class="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-amber-50/60 px-4 py-3 ring-1 ring-amber-200/70 dark:bg-amber-500/10 dark:ring-amber-500/20">
-                            <span class="min-w-0">
-                                <span
-                                    class="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-white">
-                                    <i class="bi bi-star-fill text-xs text-amber-500"></i>
-                                    {{ __('Default customer') }}
+                    @if (!$this->editing)
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <label
+                                class="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-amber-50/60 px-4 py-3 ring-1 ring-amber-200/70 dark:bg-amber-500/10 dark:ring-amber-500/20">
+                                <span class="min-w-0">
+                                    <span
+                                        class="flex items-center gap-1.5 text-sm font-semibold text-slate-800 dark:text-white">
+                                        <i class="bi bi-star-fill text-xs text-amber-500"></i>
+                                        {{ __('Default customer') }}
+                                    </span>
+                                    <span
+                                        class="block text-[11px] text-slate-500 dark:text-slate-400">{{ __('Only one per client (replaces current).') }}</span>
                                 </span>
+                                <input type="checkbox" wire:model.live="is_default" class="peer sr-only">
                                 <span
-                                    class="block text-[11px] text-slate-500 dark:text-slate-400">{{ __('Only one per client (replaces current).') }}</span>
-                            </span>
-                            <input type="checkbox" wire:model.live="is_default" class="peer sr-only">
-                            <span
-                                class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-amber-500 dark:bg-slate-600 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all after:content-[''] peer-checked:after:left-[1.375rem]"></span>
-                        </label>
+                                    class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-amber-500 dark:bg-slate-600 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all after:content-[''] peer-checked:after:left-[1.375rem]"></span>
+                            </label>
 
-                        <label
-                            class="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200/80 dark:bg-slate-800/60 dark:ring-white/10 {{ $is_default ? 'opacity-70' : '' }}">
-                            <span class="min-w-0">
+                            <label
+                                class="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-slate-200/80 dark:bg-slate-800/60 dark:ring-white/10 {{ $is_default ? 'opacity-70' : '' }}">
+                                <span class="min-w-0">
+                                    <span
+                                        class="block text-sm font-semibold text-slate-800 dark:text-white">{{ __('Active') }}</span>
+                                    <span
+                                        class="block text-[11px] text-slate-500 dark:text-slate-400">{{ __('Visible in POS quick search.') }}</span>
+                                </span>
+                                <input type="checkbox" wire:model.live="is_active" @disabled($is_default)
+                                    class="peer sr-only">
                                 <span
-                                    class="block text-sm font-semibold text-slate-800 dark:text-white">{{ __('Active') }}</span>
-                                <span
-                                    class="block text-[11px] text-slate-500 dark:text-slate-400">{{ __('Visible in POS quick search.') }}</span>
-                            </span>
-                            <input type="checkbox" wire:model.live="is_active" @disabled($is_default)
-                                class="peer sr-only">
-                            <span
-                                class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 dark:bg-slate-600 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all after:content-[''] peer-checked:after:left-[1.375rem]"></span>
-                        </label>
-                    </div>
+                                    class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 dark:bg-slate-600 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all after:content-[''] peer-checked:after:left-[1.375rem]"></span>
+                            </label>
+                        </div>
+                    @endif
+
                 </div>
 
                 <div
