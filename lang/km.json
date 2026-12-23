@@ -1027,5 +1027,21 @@
     "Delete this discount?": "លុបការបញ្ចុះតម្លៃនេះឬ?",
     "This cannot be undone. To pause it instead, turn it off.": "សកម្មភាពនេះមិនអាចលុបចោលវិញបានទេ។ ប្រសិនបើចង់ផ្អាកវា សូមបិទវា។",
     "Discount deleted successfully.": "ការបញ្ចុះតម្លៃត្រូវបានលុបដោយជោគជ័យ។",
-    "Please fix these before saving:": "Please fix these before saving:សូមកែតម្រូវចំណុចទាំងនេះ មុនពេលរក្សាទុក៖"
+    "Please fix these before saving:": "Please fix these before saving:សូមកែតម្រូវចំណុចទាំងនេះ មុនពេលរក្សាទុក៖",
+    "Branch updated successfully.": "សាខាត្រូវបានធ្វើបច្ចុប្បន្នភាពដោយជោគជ័យ។",
+    "Branch deactivated successfully.": "សាខាត្រូវបានបិទដំណើរការដោយជោគជ័យ។",
+    "Branch activated successfully.": "សាខាត្រូវបានបើកដំណើរការដោយជោគជ័យ។",
+    "Branch created successfully.": "សាខាត្រូវបានបង្កើតដោយជោគជ័យ។",
+    "This branch is still in use and cannot be deleted.": "សាខានេះនៅតែត្រូវបានប្រើប្រាស់ ហើយមិនអាចលុបចោលបានទេ។",
+    "Branch deleted successfully.": "សាខាត្រូវបានលុបដោយជោគជ័យ។",
+    "Abbreviation": "ពាក្យកាត់",
+    "All branches": "សាខាទាំងអស់",
+    "No branches found": "រកមិនឃើញសាខាទេ",
+    "Stock": "ទីតាំងទំនិញ",
+    "Allow this branch to operate": "អនុញ្ញាតឱ្យសាខានេះដំណើរការ",
+    "Edit branch": "កែសម្រួលសាខា",
+    "The name en field is required.": "ឈ្មោះអង់គ្លេសគឺចាំបាច់ត្រូវបំពេញ។",
+    "The abbreviation field is required.": "ឈ្មោះកាត់គឺចាំបាច់ត្រូវបំពេញ។",
+    "The name en has already been taken.": "ឈ្មោះអង់គ្លេសត្រូវបានគេយកទៅប្រើរួចហើយ។",
+    "Delete this branch?": "លុបសាខានេះឬ?"
 }
