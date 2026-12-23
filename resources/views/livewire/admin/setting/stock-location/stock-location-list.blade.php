@@ -104,23 +104,15 @@
             </div>
 
             @if ($isPlatform)
-                <select wire:model.live="clientFilter" aria-label="{{ __('Filter by client') }}"
-                    class="{{ $input }} lg:w-52">
-                    <option value="">{{ __('All clients') }}</option>
-                    @foreach ($this->filterClients as $c)
-                        <option value="{{ $c->id }}">{{ $c->name_en }}</option>
-                    @endforeach
-                </select>
+                <x-searchable-select wire:model.live="client_id" :options="$this->clientOptions" subLabelKey="name_kh"
+                    :placeholder="__('Select a client…')" :disabled="(bool) $editingId" />
             @endif
 
             @if ($this->filterBranches->isNotEmpty())
-                <select wire:model.live="branchFilter" aria-label="{{ __('Filter by branch') }}"
-                    class="{{ $input }} lg:w-52">
-                    <option value="">{{ __('All branches') }}</option>
-                    @foreach ($this->filterBranches as $b)
-                        <option value="{{ $b->id }}">{{ $b->name_en }}</option>
-                    @endforeach
-                </select>
+                <div class="min-w-[200px]">
+                    <x-searchable-select wire:model.live="branchFilter" :all-label="__('All branches')" :options="$this->filterBranches"
+                        :placeholder="__('Filter by branch')" :clearable="false" />
+                </div>
             @endif
 
             @if ($isPlatform)
@@ -530,27 +522,9 @@
                         </div>
                     @endforeach
                 </div>
-
             @endif
-
-            {{-- Footer --}}
-            <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                    {{ __('Showing :from–:to of :total', ['from' => $locations->firstItem(), 'to' => $locations->lastItem(), 'total' => $locations->total()]) }}
-                </p>
-                <div class="flex items-center gap-3">
-                    @if ($locations->hasPages())
-                        <div>{{ $locations->links() }}</div>
-                    @endif
-                    <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
-                        class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10">
-                        @foreach ([10, 25, 50] as $size)
-                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+            <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
+                <x-pill-pagination :paginator="$locations" />
             </div>
         @endif
     </div>
@@ -579,40 +553,35 @@
                 <div class="space-y-5 overflow-y-auto px-6 py-5">
                     @if ($isPlatform)
                         <div>
-                            <label for="client_id" class="{{ $label }}">{{ __('Client') }} <span
-                                    class="text-rose-500">*</span></label>
-                            <select id="client_id" wire:model.live="client_id" class="{{ $input }}"
-                                @disabled($editingId)>
-                                <option value="">{{ __('Select a client…') }}</option>
-                                @foreach ($this->clientOptions as $c)
-                                    <option value="{{ $c->id }}">
-                                        {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}</option>
-                                @endforeach
-                            </select>
+                            <label for="client_id" class="{{ $label }}">
+                                {{ __('Client') }} <span class="text-rose-500">*</span>
+                            </label>
+
+                            <x-searchable-select wire:model.live="client_id" :options="$this->clientOptions" label-key="name_en"
+                                sub-label-key="name_kh" :placeholder="__('Select a client…')" :disabled="(bool) $editingId" :clearable="!$editingId" />
+
                             @if ($editingId)
                                 <p class="mt-1 text-xs text-slate-400">
-                                    {{ __('The client cannot be changed after creation.') }}</p>
+                                    {{ __('The client cannot be changed after creation.') }}
+                                </p>
                             @endif
+
                             @error('client_id')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                             @enderror
                         </div>
                     @endif
 
                     <div>
-                        <label for="branch_id" class="{{ $label }}">{{ __('Branch') }}</label>
-                        <select id="branch_id" wire:model="branch_id" class="{{ $input }}"
-                            @disabled($client_id === '')>
-                            <option value="">
-                                {{ $client_id === '' ? __('Select a client first') : __('No specific branch') }}
-                            </option>
-                            @foreach ($this->branchOptions as $b)
-                                <option value="{{ $b->id }}">
-                                    {{ $b->name_en }}{{ $b->name_kh ? ' · ' . $b->name_kh : '' }}</option>
-                            @endforeach
-                        </select>
+                        <label for="branch_id" class="{{ $label }}">
+                            {{ __('Branch') }}
+                        </label>
+
+                        <x-searchable-select wire:model="branch_id" :options="$this->branchOptions" label-key="name_en"
+                            sub-label-key="name_kh" :placeholder="$client_id === '' ? __('Select a client first') : __('No specific branch')" :disabled="$client_id === ''" />
+
                         @error('branch_id')
-                            <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                            <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                         @enderror
                     </div>
 
@@ -623,14 +592,14 @@
                             <input id="name_en" type="text" wire:model="name_en" class="{{ $input }}"
                                 autofocus>
                             @error('name_en')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                             @enderror
                         </div>
                         <div>
                             <label for="name_kh" class="{{ $label }}">{{ __('Name (Khmer)') }}</label>
                             <input id="name_kh" type="text" wire:model="name_kh" class="{{ $input }}">
                             @error('name_kh')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                             @enderror
                         </div>
                         <div class="sm:col-span-2">
@@ -642,30 +611,76 @@
                                 {{ __('Letters, numbers, dashes and underscores. Must be unique within the client.') }}
                             </p>
                             @error('code')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                <p class="mt-1 text-xs text-rose-500">{{ __($message) }}</p>
                             @enderror
                         </div>
                     </div>
 
                     <div class="grid gap-3 sm:grid-cols-2">
+                        {{-- Default location --}}
                         <label
-                            class="flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
+                            class="group flex cursor-pointer items-start gap-3.5 rounded-xl border border-slate-200/80 bg-white p-4 transition-all duration-200
+               hover:border-indigo-300 hover:bg-indigo-50/30
+               has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50/50
+               dark:border-white/10 dark:bg-white/[0.02]
+               dark:hover:border-indigo-500/50 dark:hover:bg-indigo-500/[0.04]
+               dark:has-[:checked]:border-indigo-500/60 dark:has-[:checked]:bg-indigo-500/[0.08]">
+
                             <input type="checkbox" wire:model="is_default"
-                                class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                            <span>
-                                <span
-                                    class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Default location') }}</span>
-                                <span
-                                    class="block text-xs text-slate-500 dark:text-slate-400">{{ __('Replaces the current default of this client.') }}</span>
+                                class="mt-0.5 h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md
+                   border-2 border-slate-300 bg-white transition-all duration-200
+                   checked:border-indigo-600 checked:bg-indigo-600
+                   checked:bg-[url('data:image/svg+xml,%3Csvg_viewBox=%270_0_16_16%27_fill=%27none%27_xmlns=%27http://www.w3.org/2000/svg%27%3E%3Cpath_d=%27M3_8L6.5_11.5L13_4.5%27_stroke=%27white%27_stroke-width=%272%27_stroke-linecap=%27round%27_stroke-linejoin=%27round%27/%3E%3C/svg%3E')]
+                   focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:ring-offset-0
+                   dark:border-slate-600 dark:bg-slate-800
+                   dark:checked:border-indigo-500 dark:checked:bg-indigo-500">
+
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-semibold text-slate-800 dark:text-slate-100">
+                                    {{ __('Default location') }}
+                                </span>
+                                <span class="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                                    {{ __('Replaces the current default of this client.') }}
+                                </span>
                             </span>
+
+                            <i
+                                class="bi bi-star text-base text-slate-400 transition-colors
+                   group-has-[:checked]:text-indigo-500 dark:group-has-[:checked]:text-indigo-400">
+                            </i>
                         </label>
 
+                        {{-- Active location --}}
                         <label
-                            class="flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
+                            class="group flex cursor-pointer items-start gap-3.5 rounded-xl border border-slate-200/80 bg-white p-4 transition-all duration-200
+               hover:border-emerald-300 hover:bg-emerald-50/30
+               has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50/50
+               dark:border-white/10 dark:bg-white/[0.02]
+               dark:hover:border-emerald-500/50 dark:hover:bg-emerald-500/[0.04]
+               dark:has-[:checked]:border-emerald-500/60 dark:has-[:checked]:bg-emerald-500/[0.08]">
+
                             <input type="checkbox" wire:model="is_active"
-                                class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                            <span
-                                class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Location is active') }}</span>
+                                class="mt-0.5 h-5 w-5 shrink-0 cursor-pointer appearance-none rounded-md
+                   border-2 border-slate-300 bg-white transition-all duration-200
+                   checked:border-emerald-600 checked:bg-emerald-600
+                   checked:bg-[url('data:image/svg+xml,%3Csvg_viewBox=%270_0_16_16%27_fill=%27none%27_xmlns=%27http://www.w3.org/2000/svg%27%3E%3Cpath_d=%27M3_8L6.5_11.5L13_4.5%27_stroke=%27white%27_stroke-width=%272%27_stroke-linecap=%27round%27_stroke-linejoin=%27round%27/%3E%3C/svg%3E')]
+                   focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:ring-offset-0
+                   dark:border-slate-600 dark:bg-slate-800
+                   dark:checked:border-emerald-500 dark:checked:bg-emerald-500">
+
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-semibold text-slate-800 dark:text-slate-100">
+                                    {{ __('Location is active') }}
+                                </span>
+                                <span class="mt-1 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                                    {{ __('Allow this location to be used.') }}
+                                </span>
+                            </span>
+
+                            <i
+                                class="bi bi-check-circle text-base text-slate-400 transition-colors
+                   group-has-[:checked]:text-emerald-500 dark:group-has-[:checked]:text-emerald-400">
+                            </i>
                         </label>
                     </div>
                 </div>
@@ -725,12 +740,4 @@
         </figure>
     </div>
 
-    {{-- Toast --}}
-    <div x-show="toast" x-cloak x-transition
-        class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
-        <i class="bi"
-            :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
-                'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
-        <span x-text="toast?.message"></span>
-    </div>
 </div>
