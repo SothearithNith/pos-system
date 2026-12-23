@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\PaymentMethod;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\PaymentMethod;
 use Illuminate\Database\QueryException;
@@ -19,7 +20,7 @@ use Livewire\WithPagination;
 #[Title('Payment Method')]
 class PayMethodList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     public const TYPES = ['cash', 'bank', 'qr', 'card', 'wallet', 'credit', 'other'];
 
@@ -268,8 +269,8 @@ class PayMethodList extends Component
 
         $message = $existing ? __('Payment method updated successfully.') : __('Payment method created successfully.');
 
-        $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->closeForm(); 
+        $this->toast('success',  $message);
     }
 
     private function sameOwner(?int $clientId)
@@ -286,9 +287,10 @@ class PayMethodList extends Component
         $m = $this->findManageable($id);
         $m->update(['is_active' => ! $m->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $m->is_active
+        $message= $m->is_active
             ? __('Payment method activated successfully.')
-            : __('Payment method deactivated successfully.'));
+            : __('Payment method deactivated successfully.');
+        $this->toast('success',  $message);
     }
 
     public function makeDefault(int $id): void
@@ -299,8 +301,7 @@ class PayMethodList extends Component
             $this->sameOwner($m->client_id ? (int) $m->client_id : null)->where('id', '!=', $m->id)->update(['is_default' => false]);
             $m->update(['is_default' => true]);
         });
-
-        $this->dispatch('notify', type: 'success', message: __('Default payment method updated.'));
+        $this->toast('success',  __('Default payment method updated.'));
     }
 
     public function confirmDelete(int $id): void
@@ -317,16 +318,12 @@ class PayMethodList extends Component
         try {
             $m->delete();
         } catch (QueryException) {
-            // already used by sales / shifts: keep the history, deactivate instead
-            $this->dispatch(
-                'notify',
-                type: 'error',
-                message: __('This payment method is already used. Deactivate it instead.')
-            );
+
+            $this->toast('error',  __('This payment method is already used. Deactivate it instead.'));
             return;
         }
 
-        $this->dispatch('notify', type: 'success', message: __('Payment method deleted successfully.'));
+        $this->toast('success',  __('Payment method deleted successfully.'));
     }
 
     private function resetForm(): void
