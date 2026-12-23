@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Customer;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\CustomerGroup;
@@ -21,7 +22,7 @@ use Livewire\WithPagination;
 #[Title('Discounts')]
 class DiscoutList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -52,7 +53,9 @@ class DiscoutList extends Component
     public string $customer_group_id = '';
     public string $min_order_amount = '';
     public string $max_discount_amount = '';
+    /** Y-m-d, as used by <x-date-picker> */
     public string $starts_at = '';
+    /** Y-m-d, as used by <x-date-picker> */
     public string $ends_at = '';
     public string $usage_limit = '';
     public bool $is_active = true;
@@ -281,14 +284,15 @@ class DiscoutList extends Component
             'customer_group_id' => ['nullable', Rule::exists('customer_groups', 'id')->where('client_id', $clientId)],
             'min_order_amount' => ['nullable', 'numeric', 'min:0'],
             'max_discount_amount' => ['nullable', 'numeric', 'min:0'],
-            'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date', Rule::when($this->starts_at !== '', ['after_or_equal:starts_at'])],
+            'starts_at' => ['nullable', 'date_format:Y-m-d'],
+            'ends_at' => ['nullable', 'date_format:Y-m-d', Rule::when($this->starts_at !== '', ['after_or_equal:starts_at'])],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'is_active' => ['boolean'],
             'product_ids' => [Rule::requiredIf($this->scope === 'product'), 'array'],
-            'product_ids.*' => ['uuid', 'exists:products,id'],
+            // targets must belong to the same client as the discount
+            'product_ids.*' => ['uuid', Rule::exists('products', 'id')->where('client_id', $clientId)],
             'category_ids' => [Rule::requiredIf($this->scope === 'category'), 'array'],
-            'category_ids.*' => ['integer', 'exists:categories,id'],
+            'category_ids.*' => ['integer', Rule::exists('categories', 'id')->where('client_id', $clientId)],
         ];
     }
 
@@ -377,7 +381,7 @@ class DiscoutList extends Component
     {
         $d = $this->discountQuery()->findOrFail($id);
 
-        $fmt = fn($v) => $v ? Carbon::parse($v)->format('Y-m-d\TH:i') : '';
+        $fmt = fn($v) => $v ? Carbon::parse($v)->format('Y-m-d') : '';
         $num = fn($v) => $v !== null ? (string) (float) $v : '';
 
         $this->resetForm();
@@ -424,8 +428,9 @@ class DiscoutList extends Component
             'customer_group_id' => ($v['customer_group_id'] ?? '') !== '' ? $v['customer_group_id'] : null,
             'min_order_amount' => ($v['min_order_amount'] ?? '') !== '' ? $v['min_order_amount'] : 0,
             'max_discount_amount' => ($v['max_discount_amount'] ?? '') !== '' ? $v['max_discount_amount'] : null,
-            'starts_at' => ($v['starts_at'] ?? '') !== '' ? $v['starts_at'] : null,
-            'ends_at' => ($v['ends_at'] ?? '') !== '' ? $v['ends_at'] : null,
+            // whole days: from 00:00 on the start date to 23:59:59 on the end date
+            'starts_at' => ($v['starts_at'] ?? '') !== '' ? Carbon::parse($v['starts_at'])->startOfDay() : null,
+            'ends_at' => ($v['ends_at'] ?? '') !== '' ? Carbon::parse($v['ends_at'])->endOfDay() : null,
             'usage_limit' => ($v['usage_limit'] ?? '') !== '' ? $v['usage_limit'] : null,
             'is_active' => $v['is_active'] ?? true,
         ];
@@ -452,15 +457,14 @@ class DiscoutList extends Component
         $message = $editing ? __('Discount updated successfully.') : __('Discount created successfully.');
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success',  $message);
     }
 
     public function toggleStatus(int $id): void
     {
         $d = $this->discountQuery()->findOrFail($id);
         $d->update(['is_active' => ! $d->is_active]);
-
-        $this->dispatch('notify', type: 'success', message: $d->is_active
+        $this->toast('success',  $d->is_active
             ? __('Discount activated successfully.')
             : __('Discount deactivated successfully.'));
     }
@@ -476,7 +480,7 @@ class DiscoutList extends Component
         $this->discountQuery()->findOrFail((int) $this->confirmingDeleteId)->delete(); // pivots cascade
         $this->confirmingDeleteId = null;
 
-        $this->dispatch('notify', type: 'success', message: __('Discount deleted successfully.'));
+        $this->toast('success', __('Discount deleted successfully.'));
     }
 
     private function resetForm(): void
