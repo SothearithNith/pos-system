@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\TelegramNotificationService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -12,6 +13,7 @@ class TelegramNotificationRoute extends Model
         'location_id',
         'group_id',
         'message_thread_id',
+        'topic_ids',
 
         'allow_sale',
         'allow_sale_void',
@@ -33,6 +35,7 @@ class TelegramNotificationRoute extends Model
     {
         return [
             'message_thread_id' => 'integer',
+            'topic_ids' => 'array',
 
             'allow_sale' => 'boolean',
             'allow_sale_void' => 'boolean',
@@ -71,5 +74,27 @@ class TelegramNotificationRoute extends Model
             'client_id',
             'client_id'
         );
+    }
+
+    /**
+     * Topic for one switch, such as 'allow_sale'.
+     * Falls back to the default topic; null means General.
+     */
+    public function threadFor(string $permission): ?int
+    {
+        $id = ($this->topic_ids[$permission] ?? null) ?: $this->message_thread_id;
+
+        return $id ? (int) $id : null;
+    }
+
+    /** Kept for existing callers: HTML messages, sent by the service. */
+    public static function sendToTelegram(
+        int $clientId,
+        int $locationId,
+        string $type,
+        string $message
+    ): bool {
+        return app(TelegramNotificationService::class)
+            ->send($clientId, $locationId, $type, $message, 'HTML');
     }
 }

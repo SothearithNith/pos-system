@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Stock;
 use App\Models\Variant;
 use App\Services\SaleService;
+use App\Services\SaleTelegramMessage;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -392,9 +393,15 @@ class SaleFormPage extends Component
         if (! $sale) {
             return;
         }
+
         $this->flashToast($sale->status === 'hold'
             ? __('Sale :no saved on hold.', ['no' => $sale->invoice_no])
             : __('Sale :no completed.', ['no' => $sale->invoice_no]));
+
+        // held sales are not sales yet: no notification
+        if ($sale->status !== 'hold') {
+            SaleTelegramMessage::send($sale, 'sale');
+        }
 
         $this->redirectRoute('admin.sales.show', $sale->getKey(), navigate: true);
     }
@@ -680,6 +687,7 @@ class SaleFormPage extends Component
             'hasMore' => $products->count() > $this->limit,
         ];
     }
+
     #[On('sales-delete')]
     public function delete($id, SaleService $service): void
     {

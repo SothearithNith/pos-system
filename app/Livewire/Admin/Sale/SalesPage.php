@@ -6,6 +6,7 @@ use App\Livewire\Concerns\InteractsWithSales;
 use App\Models\Client;
 use App\Models\Customer;
 use App\Models\User;
+use App\Services\SaleService;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -80,7 +81,7 @@ class SalesPage extends Component
     }
 
     #[On('sales-delete')]
-    public function delete($id): void
+    public function delete($id, SaleService $service): void
     {
         $this->guardOperator();
         $sale = $this->findSale($id);
@@ -91,8 +92,16 @@ class SalesPage extends Component
             return;
         }
 
-        $sale->delete();
-        $this->toast('success', __('Held sale deleted.'));
+        // deleteHold() puts the held stock back before deleting
+        $deleted = $this->attempt(function () use ($service, $sale) {
+            $service->deleteHold($sale, auth()->user());
+
+            return true;
+        });
+
+        if ($deleted) {
+            $this->toast('success', __('Held sale deleted and stock returned.'));
+        }
     }
 
     #[Computed]

@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Sale;
 use App\Livewire\Concerns\InteractsWithSales;
 use App\Models\User;
 use App\Services\SaleService;
+use App\Services\SaleTelegramMessage;
 use App\Support\Rules;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Layout;
@@ -50,6 +51,7 @@ class SaleShowPage extends Component
     {
         $this->guardOperator();
         $sale = $this->findSale($this->saleId);
+        $wasHold = $sale->status === 'hold';
 
         $cleaned = collect($this->cleanPayments())
             ->map(fn($p) => isset($p['amount']) ? [...$p, 'amount' => (float) $p['amount']] : $p)
@@ -64,8 +66,11 @@ class SaleShowPage extends Component
             ? Validator::make(['payments' => $cleaned], $rules)->validate()
             : ['payments' => $cleaned];
 
-        $updated = $this->attempt(function () use ($service, $sale, $data) {
-            if ($sale->status === 'hold') {
+        // remember what was already paid, so the message shows only the new payment
+        $before = $sale->payments()->get()->modelKeys();
+
+        $updated = $this->attempt(function () use ($service, $sale, $data, $wasHold) {
+            if ($wasHold) {
                 return $service->checkout($sale, auth()->user(), $data['payments'] ?? []);
             }
 
@@ -76,6 +81,10 @@ class SaleShowPage extends Component
             $this->reset('payments');
             $this->prefillPayment($updated);
             $this->toast('success', __('Payment recorded for :no.', ['no' => $sale->invoice_no]));
+
+            // a held sale becomes a sale now; otherwise it is a payment on an existing one
+            $new = array_values(array_diff($updated->payments()->get()->modelKeys(), $before));
+            SaleTelegramMessage::send($updated, $wasHold ? 'sale' : 'payment', $new);
         }
     }
 
@@ -94,10 +103,12 @@ class SaleShowPage extends Component
         $this->validate(['reason' => ['required', 'string', 'max:255']]);
 
         $sale = $this->findSale($this->saleId);
+        $voided = $this->attempt(fn() => $service->void($sale, auth()->user(), $this->reason));
 
-        if ($this->attempt(fn() => $service->void($sale, auth()->user(), $this->reason))) {
+        if ($voided) {
             $this->reset('reason');
             $this->toast('success', __('Sale :no voided.', ['no' => $sale->invoice_no]));
+            SaleTelegramMessage::send($voided, 'sale_void');
         }
     }
 
@@ -121,7 +132,14 @@ class SaleShowPage extends Component
         $this->guardOperator();
         $sale = $this->findSale($this->saleId);
 
-        if ($this->attempt(fn() => $service->deleteHold($sale, auth()->user()))) {
+        // deleteHold() returns nothing, so report success from inside the attempt
+        $deleted = $this->attempt(function () use ($service, $sale) {
+            $service->deleteHold($sale, auth()->user());
+
+            return true;
+        });
+
+        if ($deleted) {
             $this->flashToast(__('Held sale deleted and stock returned.'));
             $this->redirectRoute('admin.sales', navigate: true);
         }
