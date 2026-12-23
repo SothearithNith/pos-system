@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\Roles;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\Menu;
 use App\Models\Role;
@@ -13,17 +14,15 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Spatie\Permission\Models\Permission;
 
 #[Layout('layouts.app')]
-#[Title('Roles')]
 class RoleList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -105,7 +104,7 @@ class RoleList extends Component
     {
         $role = $this->findVisible($id);
 
-        abort_unless($this->canManage($role), 403, 'Default roles cannot be edited or deleted.');
+        abort_unless($this->canManage($role), 403, __('Default roles cannot be edited or deleted.'));
 
         return $role;
     }
@@ -183,13 +182,13 @@ class RoleList extends Component
             $rows = [];
 
             // the group's own permission (e.g. settings.view) = "show this menu"
-            $own = $row($moduleOf($parent->permission_name), $children->isEmpty() ? $parent->name_en : __('Show menu'), $parent->icon);
+            $own = $row($moduleOf($parent->permission_name), $children->isEmpty() ? __($parent->name_en) : __('Show menu'), $parent->icon);
             if ($own) {
                 $rows[] = $own;
             }
 
             foreach ($children as $child) {
-                if ($r = $row($moduleOf($child->permission_name), $child->name_en, $child->icon)) {
+                if ($r = $row($moduleOf($child->permission_name), __($child->name_en), $child->icon)) {
                     $rows[] = $r;
                 }
             }
@@ -197,7 +196,7 @@ class RoleList extends Component
             if ($rows) {
                 $sections[] = [
                     'key' => Str::slug($parent->name_en),
-                    'label' => $parent->name_en,
+                    'label' => __($parent->name_en),
                     'icon' => $parent->icon,
                     'single' => $children->isEmpty(),
                     'rows' => $rows,
@@ -210,7 +209,7 @@ class RoleList extends Component
         $rest = [];
         foreach ($byModule as $module => $actions) {
             if (! isset($used[$module])) {
-                $rest[] = ['module' => $module, 'label' => Str::headline($module), 'icon' => 'bi bi-dot', 'actions' => $actions];
+                $rest[] = ['module' => $module, 'label' => __(Str::headline($module)), 'icon' => 'bi bi-dot', 'actions' => $actions];
             }
         }
         if ($rest) {
@@ -273,7 +272,12 @@ class RoleList extends Component
     protected function messages(): array
     {
         return [
+            'name.required' => __('The role name is required.'),
+            'name.unique' => __('This role name already exists.'),
+            'name.max' => __('The role name is too long.'),
+            'name_kh.max' => __('The Khmer name is too long.'),
             'name.in' => __('The name of a default role cannot be changed.'),
+            'client_id.exists' => __('The selected client does not exist.'),
             'permissions.required' => __('Select at least one permission.'),
             'permissions.min' => __('Select at least one permission.'),
             'permissions.*.in' => __('You cannot grant the permission ":input".'),
@@ -478,7 +482,7 @@ class RoleList extends Component
         $message = $existing ? __('Role updated successfully.') : __('Role created successfully.');
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -486,7 +490,7 @@ class RoleList extends Component
         $role = $this->findManageable($id);
         $role->update(['is_active' => ! $role->is_active]);
 
-        $this->dispatch('notify', type: 'success', message: $role->is_active
+        $this->toast('success', $role->is_active
             ? __('Role activated successfully.')
             : __('Role deactivated successfully.'));
     }
@@ -496,7 +500,7 @@ class RoleList extends Component
         $role = $this->findManageable($id);
 
         if ($role->is_system) {
-            $this->dispatch('notify', type: 'error', message: __('Default roles cannot be deleted.'));
+            $this->toast('error', __('Default roles cannot be deleted.'));
             return;
         }
 
@@ -510,7 +514,7 @@ class RoleList extends Component
         $this->confirmingDeleteId = null;
 
         if ($role->is_system) {
-            $this->dispatch('notify', type: 'error', message: __('Default roles cannot be deleted.'));
+            $this->toast('error', __('Default roles cannot be deleted.'));
             return;
         }
 
@@ -519,17 +523,13 @@ class RoleList extends Component
             ->exists();
 
         if ($inUse) {
-            $this->dispatch(
-                'notify',
-                type: 'error',
-                message: __('This role is assigned to users. Reassign them or deactivate the role instead.')
-            );
+            $this->toast('error', __('This role is assigned to users. Reassign them or deactivate the role instead.'));
             return;
         }
 
         $role->delete();
 
-        $this->dispatch('notify', type: 'success', message: __('Role deleted successfully.'));
+        $this->toast('success', __('Role deleted successfully.'));
     }
 
     private function resetForm(): void
@@ -596,6 +596,7 @@ class RoleList extends Component
             $r->id => ! $actor || (! $r->is_system && (int) $r->client_id === $actor),
         ]);
 
-        return view('livewire.admin.setting.roles.role-list', compact('roles', 'groups', 'stats', 'isGrouped', 'mode', 'manageable'));
+        return view('livewire.admin.setting.roles.role-list', compact('roles', 'groups', 'stats', 'isGrouped', 'mode', 'manageable'))
+            ->title('Roles');
     }
 }

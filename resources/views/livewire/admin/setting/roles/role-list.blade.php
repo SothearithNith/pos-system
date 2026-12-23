@@ -48,8 +48,7 @@
     $roleIcon = fn($r) => $r->is_platform ? 'bi-shield-lock' : ($r->is_system ? 'bi-shield-check' : 'bi-shield');
 @endphp
 
-<div class="space-y-5" x-data="{ toast: null, t: null, preview: null }"
-    @notify.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 3500)">
+<div class="space-y-5" x-data="{ preview: null }">
 
     {{-- Header --}}
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -87,11 +86,8 @@
         @endforeach
     </div>
 
-    {{-- Table card: search lives in the same card as the list --}}
     <div class="overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10"
         x-data="{ closed: {} }">
-
-        {{-- Toolbar --}}
         <div class="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-white/10 lg:flex-row lg:items-center">
             <div class="relative flex-1">
                 <i
@@ -455,54 +451,41 @@
                 </div>
             @endif
 
-            {{-- Footer --}}
-            <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                    {{ __('Showing :from–:to of :total', ['from' => $roles->firstItem(), 'to' => $roles->lastItem(), 'total' => $roles->total()]) }}
-                </p>
-                <div class="flex items-center gap-3">
-                    @if ($roles->hasPages())
-                        <div>{{ $roles->links() }}</div>
-                    @endif
-                    <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
-                        class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10">
-                        @foreach ([10, 25, 50] as $size)
-                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
+            <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
+                <x-pill-pagination :paginator="$roles" />
             </div>
+
         @endif
     </div>
 
     {{-- Create / edit / view modal --}}
     @if ($showForm)
-        <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
-            x-data="{
-                open: false,
-                close() {
-                    this.open = false;
-                    setTimeout(() => $wire.closeForm(), 200)
-                }
-            }" x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
+        <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" x-data="{
+            open: false,
+            close() {
+                this.open = false;
+                setTimeout(() => $wire.closeForm(), 200)
+            }
+        }"
+            x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
             <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" @click="close()"
                 x-show="open" x-transition.opacity.duration.200ms></div>
 
             <form wire:submit="save" role="dialog" aria-modal="true" x-show="open"
+                @scroll.passive="$el.scrollTop = 0" @keydown.ctrl.enter.prevent="$el.requestSubmit()"
+                @keydown.meta.enter.prevent="$el.requestSubmit()"
                 x-transition:enter="transition ease-out duration-200"
                 x-transition:enter-start="opacity-0 translate-y-8 sm:translate-y-0 sm:scale-95"
                 x-transition:enter-end="opacity-100 translate-y-0 sm:scale-100"
                 x-transition:leave="transition ease-in duration-150"
                 x-transition:leave-start="opacity-100 translate-y-0 sm:scale-100"
                 x-transition:leave-end="opacity-0 translate-y-8 sm:translate-y-0 sm:scale-95"
-                class="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:rounded-3xl">
+                class="relative flex h-[100dvh] w-full max-w-6xl flex-col overflow-hidden bg-white shadow-2xl ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 sm:h-[92vh] sm:rounded-3xl">
 
                 <div
-                    class="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-white/10">
+                    class="flex shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-white/10">
                     <div>
-                        <h2 class="text-base font-bold text-slate-900 dark:text-white">
+                        <h2 class="text-lg font-bold text-slate-900 dark:text-white">
                             {{ $readonly ? __('View role') : ($editingId ? __('Edit role') : __('New role')) }}
                         </h2>
                         @if ($readonly)
@@ -515,49 +498,68 @@
                             class="bi bi-x-lg"></i></button>
                 </div>
 
-                <div class="space-y-5 overflow-y-auto px-6 py-5">
-                    {{-- Owner (platform users only) --}}
-                    @if ($isPlatform)
-                        <div>
-                            <label for="client_id" class="{{ $label }}">{{ __('Belongs to') }}</label>
-                            @if ($editingId)
-                                <div
-                                    class="{{ $input }} flex items-center gap-2 !bg-slate-100 text-slate-600 dark:!bg-white/5 dark:text-slate-300">
-                                    <i class="bi bi-lock text-slate-400"></i>
-                                    {{ $client_id !== '' ? $this->editingClientName : ($is_platform ? __('Platform role (Master users)') : __('Default role (shared by every client)')) }}
-                                </div>
-                                <p class="mt-1 text-xs text-slate-400">
-                                    {{ __('The owner of a role cannot be changed.') }}</p>
-                            @else
-                                <select id="client_id" wire:model.live="client_id" class="{{ $input }}">
-                                    <option value="">{{ __('No client — default or platform role') }}</option>
-                                    @foreach ($this->clientOptions as $c)
-                                        <option value="{{ $c->id }}">
-                                            {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}</option>
+                {{-- Body: role details on the left, permissions on the right --}}
+                <div
+                    class="min-h-0 flex-1 overflow-y-auto lg:grid lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-1 lg:overflow-hidden">
+
+                    <aside
+                        class="space-y-4 border-b border-slate-100 bg-slate-50/50 p-4 dark:border-white/10 dark:bg-white/[0.02] sm:p-6 lg:min-h-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
+
+                        @if ($errors->any())
+                            <div role="alert"
+                                class="rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+                                <p class="font-semibold"><i class="bi bi-exclamation-triangle"></i>
+                                    {{ __('Please fix these before saving:') }}</p>
+                                <ul class="mt-1 list-inside list-disc text-xs">
+                                    @foreach ($errors->all() as $message)
+                                        <li>{{ $message }}</li>
                                     @endforeach
-                                </select>
-                            @endif
-                            @error('client_id')
-                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
-                            @enderror
-                        </div>
-
-                        @if (!$editingId && $client_id === '')
-                            <label
-                                class="flex cursor-pointer items-start gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
-                                <input type="checkbox" wire:model.live="is_platform"
-                                    class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                                <span>
-                                    <span
-                                        class="block text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Platform role') }}</span>
-                                    <span
-                                        class="block text-xs text-slate-500 dark:text-slate-400">{{ __('For Master users and can use platform-only permissions. Leave off for a default role shared by every client.') }}</span>
-                                </span>
-                            </label>
+                                </ul>
+                            </div>
                         @endif
-                    @endif
 
-                    <div class="grid gap-4 sm:grid-cols-2">
+                        {{-- Owner (platform users only) --}}
+                        @if ($isPlatform)
+                            <div>
+                                <label for="client_id" class="{{ $label }}">{{ __('Belongs to') }}</label>
+                                @if ($editingId)
+                                    <div class="{{ $input }} flex items-center gap-2">
+                                        <i class="bi bi-lock text-slate-400"></i>
+                                        {{ $client_id !== '' ? $this->editingClientName : ($is_platform ? __('Platform role (Master users)') : __('Default role (shared by every client)')) }}
+                                    </div>
+                                    <p class="mt-1 text-xs text-slate-400">
+                                        {{ __('The owner of a role cannot be changed.') }}</p>
+                                @else
+                                    <select id="client_id" wire:model.live="client_id" class="{{ $input }}">
+                                        <option value="">{{ __('No client — default or platform role') }}
+                                        </option>
+                                        @foreach ($this->clientOptions as $c)
+                                            <option value="{{ $c->id }}">
+                                                {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                @endif
+                                @error('client_id')
+                                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            @if (!$editingId && $client_id === '')
+                                <label
+                                    class="relative flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70 has-[:checked]:ring-2 has-[:checked]:ring-violet-500 dark:bg-slate-900 dark:ring-white/10">
+                                    <input type="checkbox" wire:model.live="is_platform"
+                                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500">
+                                    <span>
+                                        <span
+                                            class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Platform role') }}</span>
+                                        <span
+                                            class="block text-xs text-slate-500 dark:text-slate-400">{{ __('For Master users and can use platform-only permissions. Leave off for a default role shared by every client.') }}</span>
+                                    </span>
+                                </label>
+                            @endif
+                        @endif
+
                         <div>
                             <label for="name" class="{{ $label }}">{{ __('Name') }} <span
                                     class="text-rose-500">*</span></label>
@@ -579,172 +581,171 @@
                                 <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                             @enderror
                         </div>
-                    </div>
 
-                    {{-- Permission matrix --}}
-                    <div>
-                        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                            <span class="{{ $label }} !mb-0">
-                                {{ __('Permissions') }} @unless ($readonly)
-                                    <span class="text-rose-500">*</span>
-                                @endunless
-                                <span
-                                    class="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">{{ count($permissions) }}</span>
-                            </span>
-                            @unless ($readonly)
-                                <span class="flex gap-1">
-                                    <button type="button" wire:click="selectAllPermissions"
-                                        class="rounded-lg px-2.5 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10">{{ __('Select all') }}</button>
-                                    <button type="button" wire:click="clearPermissions"
-                                        class="rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10">{{ __('Clear') }}</button>
-                                </span>
-                            @endunless
+                        <label
+                            class="relative flex cursor-pointer items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10 {{ $readonly ? 'opacity-70' : '' }}">
+                            <span
+                                class="flex-1 text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Role is active') }}</span>
+                            <input type="checkbox" wire:model="is_active" @disabled($readonly)
+                                class="peer sr-only">
+                            <span
+                                class="relative h-6 w-11 shrink-0 rounded-full bg-slate-300 transition after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition-all peer-checked:bg-emerald-500 peer-checked:after:left-[1.375rem] peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:bg-slate-600"></span>
+                        </label>
+                    </aside>
+
+                    {{-- Permission matrix. Selection runs in the browser and syncs on save. --}}
+                    <div class="flex flex-col lg:min-h-0" x-data="{
+                        q: '',
+                        shut: {},
+                        keys: @js(array_column($this->sections, 'key')),
+                        has(n) { return $wire.permissions.includes(n) },
+                        count(names) { return names.filter(n => this.has(n)).length },
+                        toggle(names) {
+                            const all = names.length > 0 && names.every(n => this.has(n));
+                            const cur = $wire.permissions;
+                            $wire.permissions = all ? cur.filter(n => !names.includes(n)) : [...new Set([...cur, ...names])];
+                        },
+                        match(text) { return !this.q || text.includes(this.q.trim().toLowerCase()) },
+                        isOpen(k) { return this.q !== '' || !this.shut[k] },
+                        closeAll() { this.shut = Object.fromEntries(this.keys.map(k => [k, true])) },
+                    }">
+                        <div
+                            class="shrink-0 space-y-3 border-b border-slate-100 px-4 py-3 dark:border-white/10 sm:px-6">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <h3 class="text-sm font-bold text-slate-900 dark:text-white">
+                                    {{ __('Permissions') }}
+                                    @unless ($readonly)
+                                        <span class="text-rose-500">*</span>
+                                    @endunless
+                                    <span
+                                        class="ml-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] tabular-nums text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"
+                                        x-text="$wire.permissions.length">{{ count($permissions) }}</span>
+                                </h3>
+                                <div class="flex flex-wrap gap-1">
+                                    <button type="button" @click="shut = {}"
+                                        class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10">{{ __('Open all') }}</button>
+                                    <button type="button" @click="closeAll()"
+                                        class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/10">{{ __('Close all') }}</button>
+                                    @unless ($readonly)
+                                        <button type="button" wire:click="selectAllPermissions"
+                                            class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-500/10"><i
+                                                class="bi bi-check2-all"></i> {{ __('Select all') }}</button>
+                                        <button type="button" wire:click="clearPermissions"
+                                            class="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10">{{ __('Clear') }}</button>
+                                    @endunless
+                                </div>
+                            </div>
+                            <div class="relative">
+                                <i
+                                    class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+                                <input type="search" x-model="q" @keydown.enter.prevent
+                                    placeholder="{{ __('Search permissions…') }}"
+                                    class="{{ $input }} pl-10">
+                            </div>
+                            @error('permissions')
+                                <p class="text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
+                            @error('permissions.*')
+                                <p class="text-xs text-rose-500">{{ $message }}</p>
+                            @enderror
                         </div>
 
-                        @if (empty($this->sections))
-                            <p
-                                class="rounded-xl bg-slate-50 px-3.5 py-3 text-sm text-slate-500 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:ring-white/10">
-                                {{ __('No permissions available.') }}</p>
-                        @else
-                            {{-- Selection runs in the browser ($wire.permissions is only synced on save): no server round trip per click --}}
-                            <div class="space-y-3" x-data="{
-                                shut: {},
-                                has(n) { return $wire.permissions.includes(n) },
-                                count(names) { return names.filter(n => this.has(n)).length },
-                                toggle(names) {
-                                    const all = names.length > 0 && names.every(n => this.has(n));
-                                    const cur = $wire.permissions;
-                                    $wire.permissions = all ? cur.filter(n => !names.includes(n)) : [...new Set([...cur, ...names])];
-                                },
-                            }">
-                                @foreach ($this->sections as $section)
-                                    @php $k = $section['key']; @endphp
-                                    <div wire:key="sec-{{ $k }}" x-data="{ names: @js($section['names']) }"
-                                        class="overflow-hidden rounded-2xl ring-1 transition"
-                                        :class="count(names) ?
-                                            'bg-indigo-50/30 ring-indigo-200 dark:bg-indigo-500/[0.04] dark:ring-indigo-400/25' :
-                                            'bg-white ring-slate-200/70 dark:bg-white/[0.02] dark:ring-white/10'">
+                        <div class="min-h-0 flex-1 space-y-3 p-4 sm:px-6 lg:overflow-y-auto">
+                            @forelse ($this->sections as $section)
+                                @php
+                                    $k = $section['key'];
+                                    $sectionText = mb_strtolower(
+                                        $section['label'] . ' ' . implode(' ', array_column($section['rows'], 'label')),
+                                    );
+                                @endphp
+                                <div wire:key="sec-{{ $k }}" x-data="{ names: @js($section['names']) }"
+                                    x-show="match(@js($sectionText))"
+                                    class="overflow-hidden rounded-2xl ring-1 transition"
+                                    :class="count(names) ? 'ring-indigo-200 dark:ring-indigo-400/25' :
+                                        'ring-slate-200/70 dark:ring-white/10'">
 
-                                        {{-- Group header: one click selects the whole group --}}
-                                        <div class="flex cursor-pointer select-none items-center gap-3 px-4 py-3"
-                                            role="button" tabindex="0"
-                                            @click="shut['{{ $k }}'] = ! shut['{{ $k }}']"
-                                            @keydown.enter.prevent="shut['{{ $k }}'] = ! shut['{{ $k }}']">
+                                    <div class="flex cursor-pointer select-none items-center gap-3 px-4 py-3"
+                                        :class="count(names) && 'bg-indigo-50/50 dark:bg-indigo-500/[0.06]'"
+                                        role="button" tabindex="0"
+                                        @click="shut['{{ $k }}'] = ! shut['{{ $k }}']"
+                                        @keydown.enter.prevent="shut['{{ $k }}'] = ! shut['{{ $k }}']">
 
-                                            @unless ($readonly)
-                                                <button type="button" @click.stop="toggle(names)" role="checkbox"
-                                                    :aria-checked="count(names) === names.length ? 'true' : (count(names) ? 'mixed' :
-                                                        'false')"
-                                                    aria-label="{{ __('Select all in :group', ['group' => $section['label']]) }}"
-                                                    :title="count(names) === names.length ? @js(__('Clear all')) :
-                                                        @js(__('Select all'))"
-                                                    class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] text-white ring-1 transition"
-                                                    :class="count(names) ? 'bg-indigo-600 ring-indigo-600' :
-                                                        'bg-white ring-slate-300 hover:ring-indigo-400 dark:bg-slate-800 dark:ring-white/20'">
-                                                    <i class="bi bi-check-lg" x-show="count(names) === names.length"
-                                                        x-cloak></i>
-                                                    <i class="bi bi-dash-lg"
-                                                        x-show="count(names) > 0 && count(names) < names.length"
-                                                        x-cloak></i>
-                                                </button>
-                                            @endunless
+                                        <span
+                                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition"
+                                            :class="count(names) ? 'bg-indigo-600 text-white' :
+                                                'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'"><i
+                                                class="{{ $section['icon'] ?: 'bi bi-folder' }}"></i></span>
+                                        <p
+                                            class="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">
+                                            {{ $section['label'] }}</p>
+                                        <span
+                                            class="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400"
+                                            x-text="count(names) + '/' + names.length"></span>
 
-                                            <span
-                                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-base transition"
-                                                :class="count(names) ? 'bg-indigo-600 text-white' :
-                                                    'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'"><i
-                                                    class="{{ $section['icon'] ?: 'bi bi-folder' }}"></i></span>
+                                        @unless ($readonly)
+                                            <button type="button" @click.stop="toggle(names)"
+                                                class="rounded-lg px-2.5 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-500/15"
+                                                x-text="count(names) === names.length ? @js(__('Clear all')) : @js(__('Select all'))">{{ __('Select all') }}</button>
+                                        @endunless
+                                        <i class="bi bi-chevron-down w-3 text-xs text-slate-400 transition-transform duration-200"
+                                            :class="isOpen('{{ $k }}') ? '' : '-rotate-90'"></i>
+                                    </div>
 
-                                            <div class="min-w-0 flex-1">
-                                                <p class="truncate text-sm font-bold text-slate-900 dark:text-white">
-                                                    {{ $section['label'] }}</p>
-                                                <div
-                                                    class="mt-1 h-1 w-full max-w-[9rem] overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/10">
-                                                    <div class="h-full rounded-full bg-indigo-500 transition-all duration-300"
-                                                        :style="`width: ${names.length ? Math.round(count(names) / names.length * 100) : 0}%`">
-                                                    </div>
+                                    <div x-show="isOpen('{{ $k }}')"
+                                        class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/5">
+                                        @foreach ($section['rows'] as $r)
+                                            @php $rn = array_column($r['actions'], 'name'); @endphp
+                                            <div wire:key="row-{{ $k }}-{{ $r['module'] }}"
+                                                x-data="{ rnames: @js($rn) }"
+                                                x-show="match(@js(mb_strtolower($section['label']))) || match(@js(mb_strtolower($r['label'])))"
+                                                class="flex flex-col gap-2 px-4 py-3 md:flex-row md:items-start md:gap-4">
+                                                <div class="flex items-center gap-2.5 md:w-52 md:shrink-0 md:pt-1.5">
+                                                    <i class="{{ $r['icon'] ?: 'bi bi-dot' }} w-4 text-center text-sm"
+                                                        :class="count(rnames) ? 'text-indigo-500' : 'text-slate-400'"></i>
+                                                    <span
+                                                        class="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-700 dark:text-slate-200">{{ $r['label'] }}</span>
+                                                    @unless ($readonly)
+                                                        @if (count($rn) > 1)
+                                                            <button type="button" @click="toggle(rnames)"
+                                                                class="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
+                                                                x-text="count(rnames) === rnames.length ? @js(__('Clear')) : @js(__('All'))">{{ __('All') }}</button>
+                                                        @endif
+                                                    @endunless
+                                                </div>
+                                                <div class="flex flex-1 flex-wrap gap-2">
+                                                    @foreach ($r['actions'] as $a)
+                                                        <label wire:key="perm-{{ $a['name'] }}"
+                                                            class="relative inline-flex select-none items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-slate-200 transition has-[:checked]:bg-indigo-50 has-[:checked]:text-indigo-700 has-[:checked]:ring-indigo-500 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10 dark:has-[:checked]:bg-indigo-500/20 dark:has-[:checked]:text-indigo-200 {{ $readonly ? '' : 'cursor-pointer hover:ring-indigo-300' }}">
+                                                            <input type="checkbox" wire:model="permissions"
+                                                                value="{{ $a['name'] }}"
+                                                                @disabled($readonly) class="peer sr-only">
+                                                            <span
+                                                                class="flex h-4 w-4 items-center justify-center rounded border border-slate-300 text-white peer-checked:border-indigo-600 peer-checked:bg-indigo-600 peer-focus-visible:ring-2 peer-focus-visible:ring-indigo-500 dark:border-slate-600 [&>i]:opacity-0 peer-checked:[&>i]:opacity-100"><i
+                                                                    class="bi bi-check-lg text-[10px]"></i></span>
+                                                            {{ __(\Illuminate\Support\Str::headline($a['action'])) }}
+                                                        </label>
+                                                    @endforeach
                                                 </div>
                                             </div>
-
-                                            <span
-                                                class="rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums transition"
-                                                :class="count(names) ?
-                                                    'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-200' :
-                                                    'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400'"
-                                                x-text="count(names) + '/' + names.length"></span>
-                                            <i class="bi bi-chevron-down w-3 text-xs text-slate-400 transition-transform duration-200"
-                                                :class="shut['{{ $k }}'] ? '-rotate-90' : ''"></i>
-                                        </div>
-
-                                        {{-- Child menus: a row each, with its action chips --}}
-                                        <div x-show="! shut['{{ $k }}']"
-                                            x-transition.opacity.duration.150ms
-                                            class="divide-y divide-slate-100 border-t border-slate-100 bg-white/70 dark:divide-white/5 dark:border-white/5 dark:bg-transparent">
-                                            @foreach ($section['rows'] as $r)
-                                                @php $rn = array_column($r['actions'], 'name'); @endphp
-                                                <div wire:key="row-{{ $k }}-{{ $r['module'] }}"
-                                                    x-data="{ rnames: @js($rn) }"
-                                                    class="flex flex-col gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4">
-                                                    <div class="flex items-center gap-2.5 sm:w-52 sm:shrink-0">
-                                                        <i class="{{ $r['icon'] ?: 'bi bi-dot' }} w-4 text-center text-sm transition"
-                                                            :class="count(rnames) ? 'text-indigo-500' : 'text-slate-400'"></i>
-                                                        <span
-                                                            class="truncate text-[13px] font-medium text-slate-700 dark:text-slate-200">{{ $r['label'] }}</span>
-                                                        @unless ($readonly)
-                                                            @if (count($rn) > 1)
-                                                                <button type="button" @click="toggle(rnames)"
-                                                                    class="ml-auto text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-300 sm:ml-1"
-                                                                    x-text="count(rnames) === rnames.length ? @js(__('Clear')) : @js(__('All'))">{{ __('All') }}</button>
-                                                            @endif
-                                                        @endunless
-                                                    </div>
-                                                    <div class="flex flex-wrap gap-1.5">
-                                                        @foreach ($r['actions'] as $a)
-                                                            <label wire:key="perm-{{ $a['name'] }}"
-                                                                class="inline-flex items-center gap-1.5 rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200 transition active:scale-95
-                                                                       has-[:checked]:bg-indigo-600 has-[:checked]:text-white has-[:checked]:ring-indigo-600
-                                                                       dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10 dark:has-[:checked]:bg-indigo-500 dark:has-[:checked]:text-white
-                                                                       {{ $readonly ? '' : 'cursor-pointer hover:ring-indigo-300' }}">
-                                                                <input type="checkbox" wire:model="permissions"
-                                                                    value="{{ $a['name'] }}"
-                                                                    @disabled($readonly) class="sr-only">
-                                                                <i
-                                                                    class="bi bi-check2 hidden text-[11px] [label:has(:checked)_&]:inline"></i>
-                                                                {{ \Illuminate\Support\Str::headline($a['action']) }}
-                                                            </label>
-                                                        @endforeach
-                                                    </div>
-                                                </div>
-                                            @endforeach
-                                        </div>
+                                        @endforeach
                                     </div>
-                                @endforeach
-                            </div>
-                        @endif
-                        @error('permissions')
-                            <p class="mt-2 text-xs text-rose-500">{{ $message }}</p>
-                        @enderror
-                        @error('permissions.*')
-                            <p class="mt-2 text-xs text-rose-500">{{ $message }}</p>
-                        @enderror
+                                </div>
+                            @empty
+                                <p
+                                    class="rounded-xl border border-dashed border-slate-200 px-3 py-6 text-center text-sm text-slate-400 dark:border-white/10">
+                                    {{ __('No permissions available.') }}</p>
+                            @endforelse
+                        </div>
                     </div>
-
-                    <label
-                        class="flex cursor-pointer items-center gap-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10 {{ $readonly ? 'opacity-70' : '' }}">
-                        <input type="checkbox" wire:model="is_active" @disabled($readonly)
-                            class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                        <span
-                            class="text-sm font-medium text-slate-700 dark:text-slate-200">{{ __('Role is active') }}</span>
-                    </label>
                 </div>
 
                 <div
-                    class="flex flex-col-reverse gap-2 border-t border-slate-100 px-6 py-4 dark:border-white/10 sm:flex-row sm:justify-end">
+                    class="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 px-6 py-4 dark:border-white/10 sm:flex-row sm:justify-end">
                     <button type="button" @click="close()"
-                        class="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ $readonly ? __('Close') : __('Cancel') }}</button>
+                        class="rounded-xl px-5 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">{{ $readonly ? __('Close') : __('Cancel') }}</button>
                     @unless ($readonly)
                         <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                            class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-60">
+                            class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 disabled:opacity-60">
                             <i class="bi bi-arrow-repeat animate-spin" wire:loading wire:target="save"></i>
                             {{ $editingId ? __('Save changes') : __('Create role') }}
                         </button>
@@ -792,14 +793,5 @@
                 class="absolute -right-3 -top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg transition hover:bg-slate-900 hover:text-white"><i
                     class="bi bi-x-lg"></i></button>
         </figure>
-    </div>
-
-    {{-- Toast --}}
-    <div x-show="toast" x-cloak x-transition
-        class="fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-medium text-white shadow-xl dark:bg-white dark:text-slate-900">
-        <i class="bi"
-            :class="toast?.type === 'error' ? 'bi-exclamation-triangle-fill text-rose-400 dark:text-rose-600' :
-                'bi-check-circle-fill text-emerald-400 dark:text-emerald-600'"></i>
-        <span x-text="toast?.message"></span>
     </div>
 </div>
