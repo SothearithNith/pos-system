@@ -278,32 +278,21 @@
                 @endforeach
             </div>
 
-            {{-- Footer --}}
-            <div
-                class="flex flex-col items-center justify-between gap-3 border-t border-slate-100 px-5 py-3 dark:border-white/10 sm:flex-row">
-                <p class="text-xs text-slate-500 dark:text-slate-400">
-                    {{ __('Showing :from–:to of :total', ['from' => $groups->firstItem(), 'to' => $groups->lastItem(), 'total' => $groups->total()]) }}
-                </p>
-                <div class="flex items-center gap-3">
-                    @if ($groups->hasPages())
-                        <div>{{ $groups->links() }}</div>
-                    @endif
-                    <select wire:model.live="perPage" aria-label="{{ __('Rows per page') }}"
-                        class="rounded-lg border-0 bg-slate-50 py-1.5 pl-3 pr-8 text-xs font-medium text-slate-600 ring-1 ring-slate-200 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10">
-                        @foreach ([10, 25, 50] as $size)
-                            <option value="{{ $size }}">{{ $size }} / {{ __('page') }}</option>
-                        @endforeach
-                    </select>
-                </div>
+            <div class="border-t border-slate-100 bg-slate-50/40 p-4 dark:border-white/10 dark:bg-white/[0.01]">
+                <x-pill-pagination :paginator="$groups" />
             </div>
         @endif
     </div>
 
-    {{-- Create / edit modal --}}
     @if ($showForm)
         <div class="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4"
-            x-data="{ open: false, close() { this.open = false;
-                    setTimeout(() => $wire.closeForm(), 200) } }" x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
+            x-data="{
+                open: false,
+                close() {
+                    this.open = false;
+                    setTimeout(() => $wire.closeForm(), 200)
+                }
+            }" x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
             <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" @click="close()"
                 x-show="open" x-transition.opacity.duration.200ms></div>
 
@@ -388,8 +377,7 @@
                                 @enderror
                             </div>
                             <div>
-                                <label for="discount_value"
-                                    class="{{ $label }}">{{ __('Value') }}</label>
+                                <label for="discount_value" class="{{ $label }}">{{ __('Value') }}</label>
                                 <input id="discount_value" type="number" step="0.01" min="0"
                                     wire:model="discount_value" class="{{ $input }}" placeholder="0">
                                 @error('discount_value')
@@ -456,8 +444,13 @@
 
     {{-- Delete confirmation --}}
     @if ($confirmingDeleteId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4" x-data="{ open: false, close() { this.open = false;
-                setTimeout(() => $wire.set('confirmingDeleteId', null), 150) } }"
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4" x-data="{
+            open: false,
+            close() {
+                this.open = false;
+                setTimeout(() => $wire.set('confirmingDeleteId', null), 150)
+            }
+        }"
             x-init="$nextTick(() => open = true)" @keydown.escape.window="close()">
             <div class="absolute inset-0 bg-slate-900/50 backdrop-blur-sm dark:bg-black/70" @click="close()"
                 x-show="open" x-transition.opacity.duration.150ms></div>

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Customer;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\CustomerGroup;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ use Livewire\WithPagination;
 #[Title('Customer groups')]
 class GroupCustomerList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     #[Url(except: '')]
     public string $search = '';
@@ -248,7 +249,7 @@ class GroupCustomerList extends Component
         $message = $editing ? __('Customer group updated successfully.') : __('Customer group created successfully.');
 
         $this->closeForm();
-        $this->dispatch('notify', type: 'success', message: $message);
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -256,13 +257,12 @@ class GroupCustomerList extends Component
         $g = $this->groupQuery()->withCount('discounts')->findOrFail($id);
 
         if ($g->is_default && $g->is_active) {
-            $this->dispatch('notify', type: 'error', message: __('The default group cannot be deactivated.'));
+            $this->toast('error', __('The default group cannot be deactivated.'));
             return;
         }
 
         $g->update(['is_active' => ! $g->is_active]);
-
-        $this->dispatch('notify', type: 'success', message: $g->is_active
+        $this->toast('success',  $g->is_active
             ? __('Customer group activated successfully.')
             : __('Customer group deactivated successfully.'));
     }
@@ -272,14 +272,12 @@ class GroupCustomerList extends Component
         $g = $this->groupQuery()->withCount('discounts')->findOrFail($id);
 
         if ($g->is_default) {
-            $this->dispatch('notify', type: 'error', message: __('The default group cannot be deleted.'));
+            $this->toast('error', __('The default group cannot be deleted.'));
             return;
         }
 
-        // discounts.customer_group_id is nullOnDelete: deleting would silently make
-        // those discounts apply to EVERYONE, so it is blocked until they are changed.
         if ($g->discounts_count > 0) {
-            $this->dispatch('notify', type: 'error', message: __('This group is used by :n discount(s). Change or delete them first.', ['n' => $g->discounts_count]));
+            $this->toast('error', __('This group is used by :n discount(s). Change or delete them first.'));
             return;
         }
 
@@ -292,14 +290,14 @@ class GroupCustomerList extends Component
 
         if ($g->is_default || $g->discounts_count > 0) {
             $this->confirmingDeleteId = null;
-            $this->dispatch('notify', type: 'error', message: __('This group cannot be deleted.'));
+            $this->toast('error', __('This group cannot be deleted.'));
             return;
         }
 
         $g->delete(); // customers.customer_group_id is nullOnDelete: members just lose their group
         $this->confirmingDeleteId = null;
 
-        $this->dispatch('notify', type: 'success', message: __('Customer group deleted successfully.'));
+        $this->toast('success', __('Customer group deleted successfully.'));
     }
 
     private function resetForm(): void

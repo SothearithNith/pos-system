@@ -992,5 +992,17 @@
     "Clear date": "លុបកាលបរិច្ឆេទ",
     "Select birthday": "ជ្រើសរើសថ្ងៃកំណើត",
     "No date selected": "មិនទាន់បានជ្រើសរើសកាលបរិច្ឆេទ",
-    "{1} :count order|[0,*] :count orders": "{1} ការបញ្ជាទិញ :count|[0,*] ការបញ្ជាទិញ :count"
+    "{1} :count order|[0,*] :count orders": "{1} ការបញ្ជាទិញ :count|[0,*] ការបញ្ជាទិញ :count",
+    "Edit group": "កែសម្រួលក្រុម",
+    "Customer group updated successfully.": "ក្រុមអតិថិជនត្រូវបានធ្វើបច្ចុប្បន្នភាពដោយជោគជ័យ។",
+    "Customer group created successfully.": "ក្រុមអតិថិជនត្រូវបានបង្កើតដោយជោគជ័យ។",
+    "The default group cannot be deactivated.": "ក្រុមលំនាំដើមមិនអាចត្រូវបានបិទដំណើរការទេ។",
+    "Customer group deactivated successfully.": "ក្រុមអតិថិជនត្រូវបានបិទដំណើរការដោយជោគជ័យ។",
+    "Customer group activated successfully.": "ក្រុមអតិថិជនត្រូវបានបើកដំណើរការដោយជោគជ័យ។",
+    "The default group cannot be deleted.": "ក្រុមលំនាំដើមមិនអាចលុបបានទេ។",
+    "This group is used by :n discount(s). Change or delete them first.": "ក្រុមនេះត្រូវបានប្រើប្រាស់ដោយការបញ្ចុះតម្លៃចំនួន :n។ សូមផ្លាស់ប្តូរ ឬលុបការបញ្ចុះតម្លៃទាំងនោះជាមុនសិន។",
+    "This group cannot be deleted.": "ក្រុមនេះមិនអាចលុបបានទេ។",
+    "Customer group deleted successfully.": "ក្រុមអតិថិជនត្រូវបានលុបដោយជោគជ័យ។",
+    "Delete this group?": "លុបក្រុមនេះឬ?",
+    "Its customers will simply lose their group. This cannot be undone. To pause it instead, turn it off.": "អតិថិជននឹងបាត់បង់ក្រុមរបស់ពួកគេ។ សកម្មភាពនេះមិនអាចត្រឡប់មកដូចដើមវិញបានទេ។ ប្រសិនបើចង់ផ្អាកវា សូមបិទវា។"
 }
