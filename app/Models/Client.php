@@ -41,4 +41,13 @@ class Client extends Model
     {
         return $this->hasMany(StockLocation::class);
     }
+    public function telegramNotificationSetting()
+    {
+        return $this->hasOne(TelegramNotificationSetting::class);
+    }
+
+    public function telegramNotificationRoutes()
+    {
+        return $this->hasMany(TelegramNotificationRoute::class);
+    }
 }

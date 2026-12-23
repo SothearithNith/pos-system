@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class StockLocation extends Model
 {
@@ -35,5 +36,12 @@ class StockLocation extends Model
     public function client()
     {
         return $this->belongsTo(Client::class);
+    }
+    public function telegramNotificationRoute(): HasOne
+    {
+        return $this->hasOne(
+            TelegramNotificationRoute::class,
+            'location_id'
+        );
     }
 }
