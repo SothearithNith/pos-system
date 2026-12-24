@@ -6,6 +6,7 @@ use App\Exceptions\StockException;
 use App\Models\Purchase;
 use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
+use App\Services\PurchaseTelegramMessage;
 use App\Support\Rules;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -218,13 +219,19 @@ class PurchaseList extends Component
     public function order(int $id, PurchaseService $service): void
     {
         $p = $this->findOwn($id);
-        $this->attempt(fn() => $service->order($p), __('Purchase ordered.'));
+
+        if ($this->attempt(fn() => $service->order($p), __('Purchase ordered.'))) {
+            PurchaseTelegramMessage::send($p, 'ordered');
+        }
     }
 
     public function cancel(int $id, PurchaseService $service): void
     {
         $p = $this->findOwn($id);
-        $this->attempt(fn() => $service->cancel($p), __('Purchase cancelled.'));
+
+        if ($this->attempt(fn() => $service->cancel($p), __('Purchase cancelled.'))) {
+            PurchaseTelegramMessage::send($p, 'cancelled');
+        }
     }
 
     public function delete(int $id, ImageUploadService $uploads): void
@@ -238,11 +245,14 @@ class PurchaseList extends Component
         }
 
         $invoiceFile = $p->invoice_file;
+        $p->load(['supplier', 'location']); // read these while the purchase still exists
         $p->delete();
 
         if ($invoiceFile) {
             $uploads->delete($invoiceFile);
         }
+
+        PurchaseTelegramMessage::send($p, 'deleted');
 
         $this->closeModal();
         $this->toast(__('Purchase deleted successfully.'));
@@ -289,6 +299,7 @@ class PurchaseList extends Component
             ->values()->all();
 
         if ($this->attempt(fn() => $service->receive($p, $lines, auth()->id()), __('Stock received.'))) {
+            PurchaseTelegramMessage::send($p, 'received', ['received' => $lines]);
             $this->closeModal();
         }
     }
@@ -326,6 +337,7 @@ class PurchaseList extends Component
         $data['currency'] = strtoupper($data['currency']);
 
         if ($this->attempt(fn() => $service->pay($p, $data, auth()->id()), __('Payment added.'))) {
+            PurchaseTelegramMessage::send($p, 'paid', ['payment' => $data]);
             $this->closeModal();
         }
     }
