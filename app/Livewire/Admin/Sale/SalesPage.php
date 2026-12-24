@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Sale;
 
 use App\Livewire\Concerns\InteractsWithSales;
+use App\Livewire\Concerns\ScopesLocations;
 use App\Models\Client;
 use App\Models\Customer;
 use App\Models\User;
@@ -19,7 +20,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.app')]
 class SalesPage extends Component
 {
-    use InteractsWithSales, WithPagination;
+    use InteractsWithSales, WithPagination,  ScopesLocations;
 
     #[Url] public string $search = '';
     #[Url] public string $status = '';
@@ -123,11 +124,11 @@ class SalesPage extends Component
         $client = $this->scopedClientId ?: $this->clientFilter;
         $term = '%' . trim($this->search) . '%';
 
-        $base = $this->saleQuery()
+        $base = $this->limitToMyLocations($this->saleQuery())
+            ->when($this->location_id, fn($q) => $q->where('location_id', $this->location_id))
             ->when(! $this->scopedClientId && $this->clientFilter, fn($q) => $q->where('client_id', $this->clientFilter))
             ->when($this->cashierFilter, fn($q) => $q->where('created_by', $this->cashierFilter))
             ->when($this->paymentFilter, fn($q) => $q->where('payment_status', $this->paymentFilter))
-            ->when($this->location_id, fn($q) => $q->where('location_id', $this->location_id))
             ->when($this->cash_shift_id, fn($q) => $q->where('cash_shift_id', $this->cash_shift_id))
             ->when($this->from, fn($q) => $q->whereDate('sold_at', '>=', $this->from))
             ->when($this->to, fn($q) => $q->whereDate('sold_at', '<=', $this->to))

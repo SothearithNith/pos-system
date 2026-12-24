@@ -1238,5 +1238,6 @@
     "Copy the token it gives you and paste it below.": "ចម្លង token ដែលវាផ្តល់ឱ្យអ្នក រួចបិទភ្ជាប់វានៅខាងក្រោម។",
     "In Telegram, search for @BotFather and send /newbot.": "នៅក្នុង Telegram សូមស្វែងរក @BotFather រួចផ្ញើពាក្យ /newbot។",
     "Send Telegram messages": "ផ្ញើសារតាម Telegram",
-    "Save bot": "រក្សាទុក bot"
+    "Save bot": "រក្សាទុក bot",
+    "Running for": "ដំណើរការបាន"
 }
