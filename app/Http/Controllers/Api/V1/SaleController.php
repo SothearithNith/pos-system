@@ -13,6 +13,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use App\Services\LowStockTelegramMessage;
+use App\Services\SaleTelegramMessage;
 
 class SaleController extends Controller
 {
@@ -26,8 +28,16 @@ class SaleController extends Controller
 
         return new SaleResource($sale);
     }
+    private function sendSaleNotifications(Sale $sale): void
+    {
+        if ($sale->status !== 'completed') {
+            return;
+        }
 
-    /** GET /sales: same filters + stats as the web Sales page */
+        SaleTelegramMessage::send($sale, 'sale');
+
+        LowStockTelegramMessage::send($sale);
+    }
     public function index(Request $request)
     {
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
@@ -78,7 +88,6 @@ class SaleController extends Controller
         return $this->present($sale);
     }
 
-    /** POST /sales/quote: totals for the POS screen, nothing is saved */
     public function quote(SaleRequest $request): JsonResponse
     {
         return response()->json([
@@ -86,24 +95,14 @@ class SaleController extends Controller
         ]);
     }
 
-    /**
-     * POST /sales
-     * hold=true            => held sale (stock reserved)
-     * pay_mode=full|partial => needs payments (unless total is 0)
-     * pay_mode=due          => completed, unpaid
-     */
     public function store(SaleRequest $request): JsonResponse
     {
         $sale = $this->service->create($request->user(), $request->validated());
-
+        $this->sendSaleNotifications($sale);
         return $this->present($sale)->response()->setStatusCode(201);
     }
 
-    /**
-     * PUT /sales/{id}/update: edit a held sale.
-     * hold=true (default) => stays on hold
-     * hold=false          => edit + complete in ONE transaction (like the web "Complete" button)
-     */
+
     public function update(SaleRequest $request, Sale $sale): SaleResource
     {
         $data = $request->validated();
@@ -121,27 +120,51 @@ class SaleController extends Controller
         return $this->present($result);
     }
 
-    /**
-     * POST /sales/{id}/checkout
-     * - HOLD      => complete it (pay_mode full|partial needs payments, due needs none)
-     * - COMPLETED => add a payment to a Due/Partial sale (payments required)
-     */
     public function checkout(Request $request, Sale $sale): SaleResource
     {
-        $request->validate(['pay_mode' => ['sometimes', Rule::in(['full', 'partial', 'due'])]]);
+        $request->validate([
+            'pay_mode' => ['sometimes', Rule::in(['full', 'partial', 'due'])],
+        ]);
+
+        $wasHold = $sale->status === 'hold';
 
         $mode = $request->input('pay_mode', 'full');
+
         $needsPayments = $sale->status === 'completed'
             || ($mode !== 'due' && (float) $sale->total > 0);
 
         $data = $request->validate(
-            Rules::payments($request->user()->client_id, $needsPayments ? 'required' : 'sometimes')
+            Rules::payments(
+                $request->user()->client_id,
+                $needsPayments ? 'required' : 'sometimes'
+            )
         );
+
         $payments = $data['payments'] ?? [];
 
-        $updated = $sale->status === 'hold'
+        // Remember existing payments
+        $before = $sale->payments()->get()->modelKeys();
+
+        $updated = $wasHold
             ? $this->service->checkout($sale, $request->user(), $payments, $mode)
             : $this->service->addPayment($sale, $request->user(), $payments);
+
+        // Identify newly created payments
+        $new = array_values(
+            array_diff($updated->payments()->get()->modelKeys(), $before)
+        );
+
+        // Send Telegram notifications
+        SaleTelegramMessage::send(
+            $updated,
+            $wasHold ? 'sale' : 'payment',
+            $new
+        );
+
+        // Check low stock only when completing a held sale
+        if ($wasHold && $updated->status === 'completed') {
+            LowStockTelegramMessage::send($updated);
+        }
 
         return $this->present($updated);
     }
@@ -149,9 +172,19 @@ class SaleController extends Controller
     /** POST /sales/{id}/void */
     public function void(Request $request, Sale $sale): SaleResource
     {
-        $data = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:255'],
+        ]);
 
-        return $this->present($this->service->void($sale, $request->user(), $data['reason']));
+        $voided = $this->service->void(
+            $sale,
+            $request->user(),
+            $data['reason']
+        );
+
+        SaleTelegramMessage::send($voided, 'sale_void');
+
+        return $this->present($voided);
     }
 
     /** DELETE /sales/{id}: held only, stock returned */
