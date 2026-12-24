@@ -1242,5 +1242,13 @@
     "Running for": "ដំណើរការបាន",
     "Update product details and configuration.": "ធ្វើបច្ចុប្បន្នភាពព័ត៌មានលម្អិត និងការកំណត់រចនាសម្ព័ន្ធផលិតផល។",
     "Please enter a valid image URL.": "សូមបញ្ចូល URL រូបភាពដែលត្រឹមត្រូវ។",
-    "Processing…": "កំពុងដំណើរការ…"
+    "Processing…": "កំពុងដំណើរការ…",
+    "{1} Low stock level updated.|[2,*] Low stock level updated for :count variants.": "{1} កម្រិតស្តុកទាបត្រូវបានធ្វើបច្ចុប្បន្នភាព។|[2,*] កម្រិតស្តុកទាបត្រូវបានធ្វើបច្ចុប្បន្នភាពសម្រាប់ប្រភេទផលិតផលចំនួន :count។",
+    "Opening stock saved successfully.": "ស្តុកដើមត្រូវបានរក្សាទុកដោយជោគជ័យ។",
+    "Apply to every size and color.": "អនុវត្តចំពោះគ្រប់ទំហំ និងពណ៌។",
+    "Total variants": "ចំនួនវ៉ារ្យ៉ង់សរុប",
+    "All types": "គ្រប់ប្រភេទ",
+    "No stock found": "រកមិនឃើញទំនិញក្នុងស្តុកទេ",
+    "Receive a purchase or add opening stock to get started.": "ទទួលទំនិញពីការទិញ ឬបន្ថែមស្តុកដែលមានស្រាប់ ដើម្បីចាប់ផ្តើម។",
+    "Showing :to of :total": "បង្ហាញ :to នៃ :total"
 }

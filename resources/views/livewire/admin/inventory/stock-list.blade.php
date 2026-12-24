@@ -140,8 +140,9 @@
                 @if ($search !== '' || $locationFilter !== '' || $level !== '')
                     <button type="button"
                         wire:click="$set('search', ''); $set('locationFilter', ''); $set('level', '')"
-                        class="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-300 sm:col-span-1">
-                        <i class="bi bi-arrow-counterclockwise"></i> {{ __('Reset') }}
+                        class="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-600 transition-all duration-200 hover:border-slate-300 hover:bg-slate-200 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-400/30 active:scale-[0.98] dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-300 dark:hover:border-white/20 dark:hover:bg-white/[0.12] dark:hover:text-white dark:focus:ring-white/20 sm:col-span-1">
+                        <i class="bi bi-arrow-counterclockwise text-sm"></i>
+                        {{ __('Reset') }}
                     </button>
                 @endif
             </div>
