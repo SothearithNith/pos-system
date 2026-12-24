@@ -174,10 +174,6 @@ class ShiftList extends Component
             ->count();
     }
 
-    /* ----------------------------------------------------------------- */
-    /* Lifecycle                                                         */
-    /* ----------------------------------------------------------------- */
-
     public function updating($name): void
     {
         if (in_array($name, ['search', 'status', 'clientFilter', 'registerFilter', 'cashierFilter', 'from', 'to', 'perPage'], true)) {
