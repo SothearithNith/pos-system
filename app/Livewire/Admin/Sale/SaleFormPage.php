@@ -10,6 +10,7 @@ use App\Models\Discount;
 use App\Models\Product;
 use App\Models\Stock;
 use App\Models\Variant;
+use App\Services\LowStockTelegramMessage;
 use App\Services\SaleService;
 use App\Services\SaleTelegramMessage;
 use Illuminate\Support\Facades\Validator;
@@ -401,13 +402,11 @@ class SaleFormPage extends Component
         // held sales are not sales yet: no notification
         if ($sale->status !== 'hold') {
             SaleTelegramMessage::send($sale, 'sale');
+            LowStockTelegramMessage::send($sale);
         }
 
         $this->redirectRoute('admin.sales.show', $sale->getKey(), navigate: true);
     }
-
-    /* ------------------------------------------------------------------ */
-    /* stock (Standard, Service, Combo aware)                              */
 
     #[Computed]
     public function stockLocationId()
@@ -528,9 +527,6 @@ class SaleFormPage extends Component
         return $qty;
     }
 
-    /* ------------------------------------------------------------------ */
-    /* helpers                                                             */
-
     private function variantQuery()
     {
         return Variant::query()
@@ -557,7 +553,6 @@ class SaleFormPage extends Component
 
     private function payload(bool $hold): array
     {
-        // CHANGED 4: a discount counts only when its value is greater than 0
         $orderValue = (float) ($this->discount['value'] ?: 0);
 
         return [

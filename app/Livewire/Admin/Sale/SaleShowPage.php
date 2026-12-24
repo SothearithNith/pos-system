@@ -45,8 +45,7 @@ class SaleShowPage extends Component
             }
         }
     }
-
-    /** Handles BOTH: completing a held sale AND re-paying a Due/Partial completed sale */
+ 
     public function checkout(SaleService $service): void
     {
         $this->guardOperator();
@@ -81,8 +80,6 @@ class SaleShowPage extends Component
             $this->reset('payments');
             $this->prefillPayment($updated);
             $this->toast('success', __('Payment recorded for :no.', ['no' => $sale->invoice_no]));
-
-            // a held sale becomes a sale now; otherwise it is a payment on an existing one
             $new = array_values(array_diff($updated->payments()->get()->modelKeys(), $before));
             SaleTelegramMessage::send($updated, $wasHold ? 'sale' : 'payment', $new);
         }
