@@ -9,6 +9,7 @@ use App\Livewire\Concerns\WithAlerts;
 use App\Models\StockCheck;
 use App\Models\StockLocation;
 use App\Services\CodeGenerator;
+use App\Services\StockCheckTelegramMessage;
 use App\Services\StockService;
 use Carbon\CarbonImmutable;
 use Illuminate\Validation\Rule;
@@ -212,6 +213,8 @@ class StockCheckList extends Component
             'created_by'  => $user->id,
         ]);
 
+        StockCheckTelegramMessage::send($check, 'created');
+
         session()->flash('notify', [
             'type'    => 'success',
             'message' => __('Stock check :no created.', ['no' => $check->check_no]),
@@ -253,6 +256,7 @@ class StockCheckList extends Component
             switch ($action) {
                 case 'start':
                     $service->startCheck($check);
+                    StockCheckTelegramMessage::send($check, 'started');
                     session()->flash('notify', [
                         'type'    => 'success',
                         'message' => __('Counting started. Enter what you find on the shelf.'),
@@ -265,6 +269,7 @@ class StockCheckList extends Component
                         throw new StockException(__('Only draft or counting stock checks can be cancelled.'));
                     }
                     $check->update(['status' => 'cancelled']);
+                    StockCheckTelegramMessage::send($check, 'cancelled');
                     $this->toast('success', __('Stock check :no cancelled.', ['no' => $check->check_no]));
                     break;
 
@@ -273,7 +278,9 @@ class StockCheckList extends Component
                         throw new StockException(__('Only draft or cancelled stock checks can be deleted.'));
                     }
                     $no = $check->check_no;
+                    $check->loadCount('items'); // count them before they are gone
                     $check->delete(); // items cascade
+                    StockCheckTelegramMessage::send($check, 'deleted');
                     $this->toast('success', __('Stock check :no deleted.', ['no' => $no]));
                     break;
             }
@@ -284,11 +291,6 @@ class StockCheckList extends Component
         unset($this->checks, $this->statusCounts);
 
         return null;
-    }
-
-    private function notify(string $type, string $message): void
-    {
-        $this->dispatch('notify', type: $type, message: $message);
     }
 
     public function render()
