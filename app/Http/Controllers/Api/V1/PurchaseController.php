@@ -13,6 +13,7 @@ use App\Services\CodeGenerator;
 use App\Services\ImageUploadService;
 use App\Services\PurchaseLookup;
 use App\Services\PurchaseService;
+use App\Services\PurchaseTelegramMessage;
 use App\Support\Rules;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -368,13 +369,22 @@ class PurchaseController extends Controller
         }
 
         $invoiceFile = $purchase->invoice_file;
+
+        // Load relationships before deleting
+        $purchase->load(['supplier', 'location']);
+
         $purchase->delete();
 
         if ($invoiceFile) {
             $this->uploads->delete($invoiceFile);
         }
 
-        return response()->json(['message' => 'Purchase deleted successfully.']);
+        // Send Telegram notification
+        PurchaseTelegramMessage::send($purchase, 'deleted');
+
+        return response()->json([
+            'message' => 'Purchase deleted successfully.',
+        ]);
     }
 
     /* ---------------------------------------------------------------- */
@@ -383,7 +393,13 @@ class PurchaseController extends Controller
 
     public function order(Request $request, string $purchase): PurchaseResource
     {
-        return $this->present($this->service->order($this->findOwn($request, $purchase)));
+        $ordered = $this->service->order(
+            $this->findOwn($request, $purchase)
+        );
+
+        PurchaseTelegramMessage::send($ordered, 'ordered');
+
+        return $this->present($ordered);
     }
 
     public function receive(Request $request, string $purchase): PurchaseResource
@@ -405,7 +421,17 @@ class PurchaseController extends Controller
             ->values()
             ->all();
 
-        return $this->present($this->service->receive($purchase, $lines, $request->user()->id));
+        $received = $this->service->receive(
+            $purchase,
+            $lines,
+            $request->user()->id
+        );
+
+        PurchaseTelegramMessage::send($received, 'received', [
+            'received' => $lines,
+        ]);
+
+        return $this->present($received);
     }
 
     public function pay(Request $request, string $purchase): PurchaseResource
@@ -414,7 +440,9 @@ class PurchaseController extends Controller
         $purchase = $this->find($request, $purchase);
 
         $request->merge([
-            'currency' => strtoupper((string) ($request->input('currency') ?: $purchase->currency)),
+            'currency' => strtoupper(
+                (string) ($request->input('currency') ?: $purchase->currency)
+            ),
             'paid_at' => $request->input('paid_at') ?: now()->toDateString(),
         ]);
 
@@ -427,12 +455,28 @@ class PurchaseController extends Controller
             'paid_at' => ['nullable', 'date'],
         ]);
 
-        return $this->present($this->service->pay($purchase, $data, $request->user()->id));
+        $paid = $this->service->pay(
+            $purchase,
+            $data,
+            $request->user()->id
+        );
+
+        PurchaseTelegramMessage::send($paid, 'paid', [
+            'payment' => $data,
+        ]);
+
+        return $this->present($paid);
     }
 
     public function cancel(Request $request, string $purchase): PurchaseResource
     {
-        return $this->present($this->service->cancel($this->findOwn($request, $purchase)));
+        $cancelled = $this->service->cancel(
+            $this->findOwn($request, $purchase)
+        );
+
+        PurchaseTelegramMessage::send($cancelled, 'cancelled');
+
+        return $this->present($cancelled);
     }
 
     /* ---------------------------------------------------------------- */
