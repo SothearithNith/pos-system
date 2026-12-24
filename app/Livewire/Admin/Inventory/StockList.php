@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Inventory;
 
 use App\Exceptions\StockException;
 use App\Http\Requests\Api\V1\StockOpeningRequest;
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Stock;
 use App\Models\Supplier;
 use App\Services\ImageUploadService;
@@ -22,7 +23,7 @@ use Livewire\WithPagination;
 #[Title('Stock on hand')]
 class StockList extends Component
 {
-    use WithPagination;
+    use WithPagination, WithAlerts;
 
     // ---- Filters ----
     public string $search = '';
@@ -387,7 +388,7 @@ class StockList extends Component
         }
 
         $this->closeModal();
-        $this->toast(__('Opening stock saved successfully.'));
+        $this->toast('success', __('Opening stock saved successfully.'));
     }
 
     public function openMin(int $id): void
@@ -424,7 +425,11 @@ class StockList extends Component
         }
 
         $this->closeModal();
-        $this->toast(trans_choice('{1} Low stock level updated.|[2,*] Low stock level updated for :count variants.', $count));
+        $this->toast('success', trans_choice(
+            '{1} Low stock level updated.|[2,*] Low stock level updated for :count variants.',
+            $count,
+            ['count' => $count]
+        ));
     }
 
     public function closeModal(): void
@@ -446,14 +451,6 @@ class StockList extends Component
         unset($this->current);
     }
 
-    private function toast(string $message, string $type = 'success'): void
-    {
-        $this->dispatch('notify', message: $message, type: $type);
-    }
-
-    /* ---------------------------------------------------------------- */
-    /*  Sorting                                                          */
-    /* ---------------------------------------------------------------- */
 
     private function productKeySort()
     {
