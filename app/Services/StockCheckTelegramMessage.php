@@ -6,33 +6,20 @@ use App\Models\Stock;
 use App\Models\StockCheck;
 use App\Models\StockLocation;
 
-/**
- * Telegram messages for a stock check. All go to the Stock Count topic.
- * The check's item rows hold only the counts that differ from the system.
- */
 class StockCheckTelegramMessage
 {
-    /** Telegram allows 4096 characters; leave room for the header and totals. */
     private const ITEMS_LIMIT = 3000;
 
-    /**
-     * Call after the action succeeded. Never throws: Telegram must not break a stock check.
-     *
-     * @param  array  $summary  for 'completed': the page stats (total, counted, pending, matched, value)
-     */
     public static function send(StockCheck $check, string $event, array $summary = []): void
     {
         try {
-            // a deleted check cannot be reloaded
             if ($check->exists) {
                 $check = StockCheck::withoutGlobalScopes()->findOrFail($check->getKey());
             }
 
             $message = self::build($check, $event, $summary);
             $clientId = (int) $check->client_id;
-            $locationId = (int) $check->location_id;
-
-            // sent after the response, so the user never waits for Telegram
+            $locationId = (int) $check->location_id; 
             dispatch(fn() => app(TelegramNotificationService::class)
                 ->send($clientId, $locationId, 'stock_count', $message, 'HTML'))
                 ->afterResponse();
