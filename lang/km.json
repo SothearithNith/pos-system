@@ -1239,5 +1239,8 @@
     "In Telegram, search for @BotFather and send /newbot.": "នៅក្នុង Telegram សូមស្វែងរក @BotFather រួចផ្ញើពាក្យ /newbot។",
     "Send Telegram messages": "ផ្ញើសារតាម Telegram",
     "Save bot": "រក្សាទុក bot",
-    "Running for": "ដំណើរការបាន"
+    "Running for": "ដំណើរការបាន",
+    "Update product details and configuration.": "ធ្វើបច្ចុប្បន្នភាពព័ត៌មានលម្អិត និងការកំណត់រចនាសម្ព័ន្ធផលិតផល។",
+    "Please enter a valid image URL.": "សូមបញ្ចូល URL រូបភាពដែលត្រឹមត្រូវ។",
+    "Processing…": "កំពុងដំណើរការ…"
 }

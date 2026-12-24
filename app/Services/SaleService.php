@@ -749,11 +749,11 @@ class SaleService
 
     public function customerDiscount(?Customer $customer): ?array
     {
-        if (! $customer) {
+        if (! $customer || $customer->is_default) {
             return null;
         }
 
-        if ($customer->discount_type && (float)$customer->discount_value > 0) {
+        if ($customer->discount_type && (float) $customer->discount_value > 0) {
             return [
                 'source' => 'customer',
                 'type' => $customer->discount_type,
@@ -764,7 +764,7 @@ class SaleService
 
         $g = $customer->relationLoaded('group') ? $customer->group : $customer->group()->first();
 
-        if ($g && $g->is_active && $g->discount_type && (float)$g->discount_value > 0) {
+        if ($g && $g->is_active && $g->discount_type && (float) $g->discount_value > 0) {
             return [
                 'source' => 'group',
                 'type' => $g->discount_type,
