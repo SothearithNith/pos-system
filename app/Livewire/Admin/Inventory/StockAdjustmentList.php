@@ -11,6 +11,7 @@ use App\Models\StockLocation;
 use App\Models\Variant;
 use App\Services\CodeGenerator;
 use App\Services\ImageUploadService;
+use App\Services\StockAdjustmentTelegramMessage;
 use App\Services\StockService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -483,13 +484,13 @@ class StockAdjustmentList extends Component
         $info = $this->variantInfo($variant);
 
         return $info + [
-            'product_id'    => (string) $variant->product_id,
-            'product_name'  => $info['name'],
+            'product_id' => (string) $variant->product_id,
+            'product_name' => $info['name'],
             'product_image' => $this->imageUrl($variant->product) ?? $info['image'],
-            'system'        => $system,
-            'qty'           => (string) $system,
-            'cost'          => '',
-            'note'          => '',
+            'system' => $system,
+            'qty' => (string) $system,
+            'cost' => '',
+            'note' => '',
         ];
     }
 
@@ -499,19 +500,19 @@ class StockAdjustmentList extends Component
 
         $this->validate([
             'formLocationId' => ['required', Rule::exists('stock_locations', 'id')->where('client_id', $user->client_id)],
-            'formReason'     => ['required', Rule::in(self::MANUAL_REASONS)],
-            'formNote'       => ['nullable', 'string', 'max:1000'],
-            'items'          => ['required', 'array', 'min:1'],
-            'items.*.qty'    => ['required', 'integer', 'min:0', 'max:9999999'],
-            'items.*.cost'   => ['nullable', 'numeric', 'min:0'],
-            'items.*.note'   => ['nullable', 'string', 'max:255'],
+            'formReason' => ['required', Rule::in(self::MANUAL_REASONS)],
+            'formNote' => ['nullable', 'string', 'max:1000'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.qty' => ['required', 'integer', 'min:0', 'max:9999999'],
+            'items.*.cost' => ['nullable', 'numeric', 'min:0'],
+            'items.*.note' => ['nullable', 'string', 'max:255'],
         ], [
             'formLocationId.required' => __('Please select a stock location.'),
-            'formReason.required'     => __('Please select an adjustment reason.'),
-            'items.required'          => __('Add at least one product to adjust.'),
-            'items.*.qty.required'    => __('Enter the new quantity.'),
-            'items.*.qty.integer'     => __('Whole number, 0 or more.'),
-            'items.*.qty.min'         => __('Whole number, 0 or more.'),
+            'formReason.required' => __('Please select an adjustment reason.'),
+            'items.required' => __('Add at least one product to adjust.'),
+            'items.*.qty.required' => __('Enter the new quantity.'),
+            'items.*.qty.integer' => __('Whole number, 0 or more.'),
+            'items.*.qty.min' => __('Whole number, 0 or more.'),
         ]);
 
         $locationId = (int) $this->formLocationId;
@@ -533,8 +534,8 @@ class StockAdjustmentList extends Component
             $adj = DB::transaction(function () use ($user, $locationId, $system) {
                 $header = [
                     'location_id' => $locationId,
-                    'reason'      => $this->formReason,
-                    'note'        => trim($this->formNote) ?: null,
+                    'reason' => $this->formReason,
+                    'note' => trim($this->formNote) ?: null,
                 ];
 
                 if ($this->editingId) {
@@ -548,10 +549,10 @@ class StockAdjustmentList extends Component
                     $adj->items()->delete();
                 } else {
                     $adj = StockAdjustment::create($header + [
-                        'client_id'     => $user->client_id,
+                        'client_id' => $user->client_id,
                         'adjustment_no' => CodeGenerator::generate($user->client_id, 'stock_adjustment', 'ADJ'),
-                        'status'        => 'draft',
-                        'created_by'    => $user->id,
+                        'status' => 'draft',
+                        'created_by' => $user->id,
                     ]);
                 }
 
@@ -576,10 +577,9 @@ class StockAdjustmentList extends Component
         }
 
         $wasEditing = (bool) $this->editingId;
+        StockAdjustmentTelegramMessage::send($adj, $wasEditing ? 'updated' : 'created');
         $this->showForm = false;
         $this->resetForm();
-
-
 
         unset($this->adjustments, $this->statusCounts);
 
@@ -621,18 +621,21 @@ class StockAdjustmentList extends Component
             if ($action === 'approve') {
                 abort_unless($this->canApprove, 403);
                 $service->approveAdjustment($adj, auth()->id());
+                StockAdjustmentTelegramMessage::send($adj, 'approved');
                 $this->toast('success', __('Stock adjustment :no approved. Stock levels have been updated.', ['no' => $no]));
             } elseif ($action === 'cancel') {
                 if ($adj->status !== 'draft') {
                     throw new StockException(__('Only draft adjustments can be changed.'));
                 }
                 $adj->update(['status' => 'cancelled']);
+                StockAdjustmentTelegramMessage::send($adj, 'cancelled');
                 $this->toast('success', __('Stock adjustment :no cancelled.', ['no' => $no]));
             } elseif ($action === 'delete') {
                 if (! in_array($adj->status, ['draft', 'cancelled'], true)) {
                     throw new StockException(__('An approved adjustment cannot be deleted.'));
                 }
                 $adj->delete();
+                StockAdjustmentTelegramMessage::send($adj, 'deleted');
                 if ($this->viewId === $id) {
                     $this->viewId = null;
                 }
