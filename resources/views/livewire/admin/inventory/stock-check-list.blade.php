@@ -3,16 +3,18 @@
         'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 placeholder:text-slate-400 transition focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:placeholder:text-slate-500 dark:focus:bg-slate-800';
     $dateInput = $input . ' [color-scheme:light] dark:[color-scheme:dark]';
     $soft =
-        'inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15';
+        'inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-200 disabled:cursor-wait disabled:opacity-60 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15';
     $primary =
-        'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-60 dark:focus-visible:ring-offset-slate-900';
+        'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 dark:focus-visible:ring-offset-slate-900';
     $ghost =
-        'rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10';
+        'rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 disabled:cursor-wait disabled:opacity-60 dark:text-slate-300 dark:hover:bg-white/10';
     $chip = 'inline-flex items-center rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums ';
     $pageBtn =
         'inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-semibold transition disabled:pointer-events-none disabled:opacity-40 ';
     $navBtn =
         'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-slate-600 ring-1 ring-slate-200 transition hover:bg-slate-100 dark:bg-slate-800/60 dark:text-slate-300 dark:ring-white/10 dark:hover:bg-white/10';
+    // CSS spinner: takes the colour of the text around it
+    $spinner = 'inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent align-[-2px]';
 
     // icon tile per status
     $iconOf = [
@@ -43,30 +45,10 @@
     $checks = $this->checks;
 
     $tiles = [
-        [
-            __('All checks'),
-            $counts->sum(),
-            'bi-clipboard',
-            'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300',
-        ],
-        [
-            __('Draft'),
-            $counts['draft'] ?? 0,
-            'bi-pencil-square',
-            'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300',
-        ],
-        [
-            __('Counting now'),
-            $counts['counting'] ?? 0,
-            'bi-clipboard-data',
-            'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300',
-        ],
-        [
-            __('Completed'),
-            $counts['completed'] ?? 0,
-            'bi-clipboard-check',
-            'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300',
-        ],
+        [__('All checks'), $counts->sum(), 'bi-clipboard', 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300'],
+        [__('Draft'), $counts['draft'] ?? 0, 'bi-pencil-square', 'bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300'],
+        [__('Counting now'), $counts['counting'] ?? 0, 'bi-clipboard-data', 'bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300'],
+        [__('Completed'), $counts['completed'] ?? 0, 'bi-clipboard-check', 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300'],
     ];
 
     $tabs = [
@@ -77,22 +59,33 @@
         'cancelled' => [__('Cancelled'), $counts['cancelled'] ?? 0],
     ];
 
-    // $currentLabel = ['day' => __('Today'), 'week' => __('This week'), 'month' => __('This month')][$period] ?? '';
-
     $filtered = $search !== '' || $status !== '' || $locationId !== '';
     $cur = $checks->currentPage();
     $last = $checks->lastPage();
-    $targets =
-        'search,status,locationId,period,anchor,dateFrom,dateTo,setPeriod,shift,goToCurrent,perPage,gotoPage,nextPage,previousPage,clearFilters';
+    $targets = 'search,status,locationId,dateFrom,dateTo,perPage,gotoPage,nextPage,previousPage,clearFilters';
 @endphp
 
 <div class="space-y-5" x-data="{ top() { this.$refs.list?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }">
     @include('livewire.admin.inventory.partials.toast')
+
+    {{-- Processing overlay: blocks further clicks while saving --}}
+    <div wire:loading.flex wire:target="create,runConfirmed" role="status" aria-live="polite"
+        class="fixed inset-0 z-[80] cursor-wait items-center justify-center bg-slate-900/40 backdrop-blur-[2px]">
+        <div
+            class="flex items-center gap-3 rounded-2xl bg-white px-6 py-4 text-sm font-semibold text-slate-700 shadow-2xl ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10">
+            <span class="h-6 w-6 animate-spin rounded-full border-[3px] border-indigo-600 border-t-transparent"></span>
+            {{ __('Processing…') }}
+        </div>
+    </div>
+
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500 dark:text-slate-400">
             {{ __('Count what is on the shelf, compare it with the system and fix the differences.') }}</p>
-        <button type="button" wire:click="openCreate" class="{{ $primary }}">
-            <i class="bi bi-plus-lg"></i> {{ __('New stock check') }}
+        <button type="button" wire:click="openCreate" wire:loading.attr="disabled" wire:target="openCreate"
+            class="{{ $primary }}">
+            <i class="bi bi-plus-lg" wire:loading.remove wire:target="openCreate"></i>
+            <span wire:loading wire:target="openCreate" class="{{ $spinner }}"></span>
+            {{ __('New stock check') }}
         </button>
     </div>
 
@@ -100,8 +93,7 @@
         @foreach ($tiles as [$text, $value, $icon, $tone])
             <div
                 class="flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-                <span
-                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg {{ $tone }}"><i
+                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg {{ $tone }}"><i
                         class="bi {{ $icon }}"></i></span>
                 <div class="min-w-0">
                     <p class="truncate text-xl font-bold tabular-nums text-slate-900 dark:text-white">
@@ -139,8 +131,7 @@
                     wire:click="$set('status', @js((string) $t))"
                     class="flex shrink-0 items-center gap-2 border-b-2 px-3 pb-3 pt-1 text-sm font-semibold transition {{ $status === (string) $t ? 'border-indigo-500 text-indigo-600 dark:text-indigo-300' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200' }}">
                     {{ $text }}
-                    <span
-                        class="rounded-full bg-slate-100 px-2 text-[11px] dark:bg-white/10">{{ $total }}</span>
+                    <span class="rounded-full bg-slate-100 px-2 text-[11px] dark:bg-white/10">{{ $total }}</span>
                 </button>
             @endforeach
         </div>
@@ -150,20 +141,23 @@
             <div class="relative flex-1">
                 <i
                     class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
-                <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }} pl-10"
-                    id="" placeholder="{{ __('Search check number or note…') }}">
+                <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }} pl-10 pr-10"
+                    placeholder="{{ __('Search check number or note…') }}">
+                <span wire:loading wire:target="search"
+                    class="{{ $spinner }} absolute right-4 top-3 text-indigo-600"></span>
             </div>
             <x-date-range from="dateFrom" to="dateTo" />
             <div class="sm:w-52">
                 <x-searchable-select wire:model.live="locationId" :options="$this->locations" :placeholder="__('Location')" />
             </div>
             @if ($filtered)
-                <button type="button" wire:click="clearFilters" class="{{ $soft }}"><i class="bi bi-x-lg"></i>
+                <button type="button" wire:click="clearFilters" wire:loading.attr="disabled"
+                    wire:target="clearFilters" class="{{ $soft }}">
+                    <i class="bi bi-x-lg" wire:loading.remove wire:target="clearFilters"></i>
+                    <span wire:loading wire:target="clearFilters" class="{{ $spinner }}"></span>
                     {{ __('Clear') }}</button>
             @endif
         </div>
-
-
 
         @if ($checks->isNotEmpty())
             <div
@@ -183,14 +177,9 @@
 
         @if ($checks->isEmpty())
             <div class="flex flex-col items-center px-6 py-16 text-center">
-                {{-- <span
-                    class="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-2xl text-slate-400 dark:bg-white/10"><i
-                        class="bi {{ $period !== '' ? 'bi-calendar-x' : 'bi-clipboard' }}"></i></span> --}}
                 <p class="mt-4 text-sm font-semibold text-slate-900 dark:text-white">{{ __('No stock checks found') }}
                 </p>
                 <p class="mt-1 text-sm text-slate-500">
-                    {{-- @if ($period !== '' && $this->periodLabel !== '')
-                        {{ __('Nothing found for :period.', ['period' => $this->periodLabel]) }} --}}
                     @if ($filtered)
                         {{ __('Try changing your search or filters.') }}
                     @else
@@ -198,17 +187,17 @@
                     @endif
                 </p>
                 @if ($filtered)
-                    <button type="button" wire:click="clearFilters" class="{{ $soft }} mt-4"><i
-                            class="bi bi-x-lg"></i> {{ __('Clear filters') }}</button>
+                    <button type="button" wire:click="clearFilters" wire:loading.attr="disabled"
+                        class="{{ $soft }} mt-4"><i class="bi bi-x-lg"></i> {{ __('Clear filters') }}</button>
                 @else
-                    <button type="button" wire:click="openCreate" class="{{ $primary }} mt-5"><i
-                            class="bi bi-plus-lg"></i>
+                    <button type="button" wire:click="openCreate" wire:loading.attr="disabled"
+                        class="{{ $primary }} mt-5"><i class="bi bi-plus-lg"></i>
                         {{ __('New stock check') }}</button>
                 @endif
             </div>
         @else
-            <div class="divide-y divide-slate-100 transition dark:divide-white/5" wire:loading.class="opacity-60"
-                wire:target="{{ $targets }}">
+            <div class="divide-y divide-slate-100 transition dark:divide-white/5"
+                wire:loading.class="pointer-events-none opacity-60" wire:target="{{ $targets }}">
                 @foreach ($checks as $check)
                     @php
                         [$icon, $tone] = $iconOf[$check->status] ?? $iconOf['draft'];
@@ -279,30 +268,43 @@
                             @switch($check->status)
                                 @case('draft')
                                     <button type="button" wire:click="askConfirm('start', @js((string) $check->id))"
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-500/30 transition hover:brightness-110"><i
-                                            class="bi bi-play-fill"></i><span
-                                            class="hidden sm:inline">{{ __('Start') }}</span></button>
+                                        wire:loading.attr="disabled" wire:target="askConfirm,runConfirmed"
+                                        class="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-sm shadow-indigo-500/30 transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60">
+                                        <i class="bi bi-play-fill" wire:loading.remove
+                                            wire:target="askConfirm('start', @js((string) $check->id))"></i>
+                                        <span wire:loading wire:target="askConfirm('start', @js((string) $check->id))"
+                                            class="{{ $spinner }}"></span>
+                                        <span class="hidden sm:inline">{{ __('Start') }}</span></button>
                                 @break
 
                                 @case('counting')
-                                    <a href="{{ $url }}" wire:navigate
-                                        class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"><i
-                                            class="bi bi-pencil"></i><span
-                                            class="hidden sm:inline">{{ __('Continue') }}</span></a>
+                                    <a href="{{ $url }}" wire:navigate x-data="{ going: false }" @click="going = true"
+                                        class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-600 transition hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25">
+                                        <i class="bi bi-pencil" x-show="!going"></i>
+                                        <span x-show="going" x-cloak class="{{ $spinner }}"></span>
+                                        <span class="hidden sm:inline">{{ __('Continue') }}</span></a>
                                 @break
 
                                 @default
-                                    <a href="{{ $url }}" wire:navigate class="{{ $soft }}"><i
-                                            class="bi bi-eye"></i><span
-                                            class="hidden sm:inline">{{ __('View') }}</span></a>
+                                    <a href="{{ $url }}" wire:navigate x-data="{ going: false }" @click="going = true"
+                                        class="{{ $soft }}">
+                                        <i class="bi bi-eye" x-show="!going"></i>
+                                        <span x-show="going" x-cloak class="{{ $spinner }}"></span>
+                                        <span class="hidden sm:inline">{{ __('View') }}</span></a>
                             @endswitch
 
                             @if (in_array($check->status, ['draft', 'counting', 'cancelled']))
                                 <div x-data="{ open: false }" class="relative">
                                     <button type="button" @click="open = !open" @click.outside="open = false"
+                                        wire:loading.attr="disabled" wire:target="askConfirm,runConfirmed"
                                         aria-label="{{ __('More actions') }}"
-                                        class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-white/10 dark:hover:text-slate-200"><i
-                                            class="bi bi-three-dots-vertical"></i></button>
+                                        class="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:cursor-wait dark:hover:bg-white/10 dark:hover:text-slate-200">
+                                        <i class="bi bi-three-dots-vertical" wire:loading.remove
+                                            wire:target="askConfirm('cancel', @js((string) $check->id)), askConfirm('delete', @js((string) $check->id))"></i>
+                                        <span wire:loading
+                                            wire:target="askConfirm('cancel', @js((string) $check->id)), askConfirm('delete', @js((string) $check->id))"
+                                            class="{{ $spinner }}"></span>
+                                    </button>
                                     <div x-show="open" x-cloak x-transition.origin.top.right
                                         class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-xl bg-white p-1 text-left shadow-xl ring-1 ring-slate-200/70 dark:bg-slate-800 dark:ring-white/10">
                                         <a href="{{ $url }}" wire:navigate
@@ -354,9 +356,12 @@
                         <p class="text-xs text-slate-500 dark:text-slate-400">
                             {{ __('The location cannot be changed after creating.') }}</p>
                     </div>
-                    <button type="button" wire:click="closeCreate" aria-label="{{ __('Close') }}"
-                        class="flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-slate-500 shadow-sm ring-1 ring-slate-200 transition hover:bg-rose-50 hover:text-rose-600 dark:bg-white/10 dark:text-slate-300 dark:ring-white/10"><i
-                            class="bi bi-x-lg"></i></button>
+                    <button type="button" wire:click="closeCreate" wire:loading.attr="disabled"
+                        wire:target="closeCreate,create" aria-label="{{ __('Close') }}"
+                        class="flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-slate-500 shadow-sm ring-1 ring-slate-200 transition hover:bg-rose-50 hover:text-rose-600 disabled:cursor-wait dark:bg-white/10 dark:text-slate-300 dark:ring-white/10">
+                        <i class="bi bi-x-lg" wire:loading.remove wire:target="closeCreate"></i>
+                        <span wire:loading wire:target="closeCreate" class="{{ $spinner }}"></span>
+                    </button>
                 </div>
 
                 <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-6">
@@ -366,8 +371,7 @@
                             {{ __('Location') }} <span class="text-rose-500">*</span></label>
                         <x-searchable-select wire:model="newLocationId" :options="$this->locations" :placeholder="__('Select a location…')" />
                         @error('newLocationId')
-                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}
-                            </p>
+                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}</p>
                         @enderror
                     </div>
 
@@ -379,8 +383,7 @@
                         <textarea id="newNote" wire:model="newNote" rows="3" class="{{ $input }}"
                             placeholder="{{ __('e.g. Monthly count, front shelves only') }}"></textarea>
                         @error('newNote')
-                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}
-                            </p>
+                            <p class="mt-1.5 text-xs font-medium text-rose-600 dark:text-rose-400">{{ $message }}</p>
                         @enderror
                     </div>
 
@@ -393,13 +396,14 @@
 
                 <div
                     class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-4 dark:border-white/10 dark:bg-white/[0.02]">
-                    <button type="button" wire:click="closeCreate"
-                        class="{{ $ghost }}">{{ __('Cancel') }}</button>
+                    <button type="button" wire:click="closeCreate" wire:loading.attr="disabled"
+                        wire:target="closeCreate,create" class="{{ $ghost }}">{{ __('Cancel') }}</button>
                     <button type="submit" wire:loading.attr="disabled" wire:target="create"
                         class="{{ $primary }}">
                         <i wire:loading.remove wire:target="create" class="bi bi-check2"></i>
-                        <i wire:loading wire:target="create" class="bi bi-arrow-repeat animate-spin"></i>
-                        {{ __('Create') }}
+                        <span wire:loading wire:target="create" class="{{ $spinner }}"></span>
+                        <span wire:loading.remove wire:target="create">{{ __('Create') }}</span>
+                        <span wire:loading wire:target="create">{{ __('Processing…') }}</span>
                     </button>
                 </div>
             </form>
@@ -456,11 +460,15 @@
                 </div>
                 <div
                     class="flex justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-6 py-4 dark:border-white/10 dark:bg-white/[0.02]">
-                    <button type="button" wire:click="closeConfirm"
-                        class="{{ $ghost }}">{{ __('Go back') }}</button>
+                    <button type="button" wire:click="closeConfirm" wire:loading.attr="disabled"
+                        wire:target="closeConfirm,runConfirmed" class="{{ $ghost }}">{{ __('Go back') }}</button>
                     <button type="button" wire:click="runConfirmed" wire:loading.attr="disabled"
-                        class="{{ $danger ? 'inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-rose-500/30 transition hover:bg-rose-500 disabled:opacity-60' : $primary }}">
-                        <i class="bi {{ $icon }}"></i> {{ $button }}
+                        wire:target="runConfirmed"
+                        class="{{ $danger ? 'inline-flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-rose-500/30 transition hover:bg-rose-500 disabled:cursor-wait disabled:opacity-60' : $primary }}">
+                        <i class="bi {{ $icon }}" wire:loading.remove wire:target="runConfirmed"></i>
+                        <span wire:loading wire:target="runConfirmed" class="{{ $spinner }}"></span>
+                        <span wire:loading.remove wire:target="runConfirmed">{{ $button }}</span>
+                        <span wire:loading wire:target="runConfirmed">{{ __('Processing…') }}</span>
                     </button>
                 </div>
             </div>

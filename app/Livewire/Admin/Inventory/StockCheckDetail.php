@@ -7,6 +7,7 @@ use App\Livewire\Concerns\WithAlerts;
 use App\Models\Stock;
 use App\Models\StockCheck;
 use App\Services\ImageUploadService;
+use App\Services\StockCheckTelegramMessage;
 use App\Services\StockService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
@@ -485,14 +486,15 @@ class StockCheckDetail extends Component
 
         $this->refreshCheck();
         $this->loadEntries();
+        StockCheckTelegramMessage::send($this->stockCheck, 'started');
         $this->toast('success', __('Counting started. Enter what you find on the shelf.'));
     }
 
     #[On('stock-check-leave')]
     public function leave(string $url): void
     {
-        // same site only
-        if (! str_starts_with($url, url('/'))) {
+        // same site only (a plain prefix check would also accept yoursite.com.example.net)
+        if ($url !== url('/') && ! str_starts_with($url, rtrim(url('/'), '/') . '/')) {
             $this->toast('error', __('This link cannot be opened.'));
             return;
         }
@@ -639,6 +641,9 @@ class StockCheckDetail extends Component
             return;
         }
 
+        // taken before completing: afterwards only the differences remain
+        $summary = $this->stats;
+
         try {
             DB::transaction(function () use ($service) {
                 $this->deleteClearedCounts();
@@ -651,6 +656,8 @@ class StockCheckDetail extends Component
             $this->toast('error', $e->getMessage());
             return;
         }
+
+        StockCheckTelegramMessage::send($this->stockCheck, 'completed', $summary);
 
         $this->showComplete = false;
         $this->entries = [];
@@ -674,6 +681,7 @@ class StockCheckDetail extends Component
         $this->stockCheck->forceFill(['status' => 'cancelled', 'matched_counts' => null])->save();
         $this->entries = [];
         $this->refreshCheck();
+        StockCheckTelegramMessage::send($this->stockCheck, 'cancelled');
         $this->dispatch('counts-saved');
         $this->toast('success', __('Stock check :no cancelled.', ['no' => $this->stockCheck->check_no]));
     }
@@ -815,6 +823,6 @@ class StockCheckDetail extends Component
         }
 
         return view('livewire.admin.inventory.stock-check-detail')
-            ->title('Stock Check' . ' ' . $this->stockCheck->check_no);
+            ->title(__('Stock Check') . ' ' . $this->stockCheck->check_no);
     }
 }

@@ -7,6 +7,10 @@ use App\Models\Sale;
 use App\Models\StockLocation;
 use App\Models\User;
 
+/**
+ * Telegram messages for a sale. Types: 'sale', 'sale_void', 'payment'.
+ * Each type goes to the topic chosen for it on the Alert page.
+ */
 class SaleTelegramMessage
 {
     /** Telegram allows 4096 characters; leave room for the totals. */
@@ -32,6 +36,11 @@ class SaleTelegramMessage
                 ->afterResponse();
         } catch (\Throwable $e) {
             report($e);
+        }
+
+        // a completed sale may have taken items down to their low stock level
+        if ($type === 'sale') {
+            LowStockTelegramMessage::send($sale);
         }
     }
 
