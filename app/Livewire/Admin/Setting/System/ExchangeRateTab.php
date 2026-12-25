@@ -2,117 +2,272 @@
 
 namespace App\Livewire\Admin\Setting\System;
 
+use App\Models\Client;
+use App\Models\ExchangeRate;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 class ExchangeRateTab extends Component
 {
+    public ?int $selectedClientId = null;
+
     public string $baseCurrency = 'USD';
 
     public string $secondaryCurrency = 'KHR';
 
     public $exchangeRate = 4100;
 
+    public string $effectiveDate = '';
+
     public int $khmerDecimals = 0;
 
     public bool $collapsed = false;
 
-    #[Computed]
-    public function scopedClientId(): ?int
+    /**
+     * Check whether the current user is Master Admin.
+     */
+    public function isMasterAdmin(): bool
     {
-        $id = auth()->user()?->client_id;
-
-        return $id ? (int) $id : null;
+        return auth()->user()?->hasRole('Master Admin') ?? false;
     }
 
+    /**
+     * Available clients for Master Admin.
+     */
+    #[Computed]
+    public function clients()
+    {
+        abort_unless($this->isMasterAdmin(), 403);
+
+        return Client::query()
+            ->select('id', 'name_en', 'name_kh', 'base_currency')
+            ->orderBy('name_en')
+            ->get();
+    }
+
+    /**
+     * Get the client ID this component is allowed to manage.
+     */
+    public function scopedClientId(): ?int
+    {
+        $user = auth()->user();
+
+        if (! $user) {
+            return null;
+        }
+
+        if ($user->hasRole('Master Admin')) {
+            return $this->selectedClientId
+                ? (int) $this->selectedClientId
+                : null;
+        }
+
+        return $user->client_id
+            ? (int) $user->client_id
+            : null;
+    }
+
+    /**
+     * Initialize component.
+     */
     public function mount(): void
     {
+        $user = auth()->user();
+
         abort_unless(
-            auth()->user()->hasRole('Master Admin') || $this->scopedClientId,
+            $user && ($user->hasRole('Master Admin') || $user->client_id),
             403
         );
 
-        $client = DB::table('clients')->where('id', $this->scopedClientId)->first();
-        if (! $client) {
+        // Normal users automatically use their own client.
+        if (! $user->hasRole('Master Admin')) {
+            $this->selectedClientId = (int) $user->client_id;
+        }
+
+        $this->effectiveDate = today()->toDateString();
+
+        // Master Admin can select a client first.
+        if ($this->scopedClientId()) {
+            $this->loadClientSettings();
+        }
+    }
+
+    /**
+     * Load settings when Master Admin changes the selected client.
+     */
+    public function updatedSelectedClientId(): void
+    {
+        abort_unless($this->isMasterAdmin(), 403);
+
+        $this->resetValidation();
+
+        unset($this->rateHistory, $this->currentRate);
+
+        if (! $this->selectedClientId) {
+            $this->baseCurrency = 'USD';
+            $this->secondaryCurrency = 'KHR';
+            $this->exchangeRate = 4100;
+
             return;
         }
 
-        if (Schema::hasColumn('clients', 'default_currency') && ! empty($client->default_currency)) {
-            $this->baseCurrency = strtoupper((string) $client->default_currency);
-        }
+        $this->loadClientSettings();
+    }
 
-        if (Schema::hasColumn('clients', 'exchange_rate') && (float) $client->exchange_rate > 0) {
-            $this->exchangeRate = (float) $client->exchange_rate;
-        }
+    /**
+     * Show the rate that applies to the newly picked date.
+     */
+    public function updatedEffectiveDate(): void
+    {
+        $this->resetValidation();
 
-        if (Schema::hasColumn('clients', 'settings') && ! empty($client->settings)) {
-            $decoded = is_array($client->settings) ? $client->settings : json_decode((string) $client->settings, true);
-            if (is_array($decoded)) {
-                $this->baseCurrency = strtoupper((string) ($decoded['base_currency'] ?? $this->baseCurrency));
-                $this->secondaryCurrency = strtoupper((string) ($decoded['secondary_currency'] ?? $this->secondaryCurrency));
-                if (! empty($decoded['exchange_rate']) && (float) $decoded['exchange_rate'] > 0) {
-                    $this->exchangeRate = (float) $decoded['exchange_rate'];
-                }
-                if (isset($decoded['khmer_decimals'])) {
-                    $this->khmerDecimals = (int) $decoded['khmer_decimals'];
-                }
-            }
+        if ($this->effectiveDate) {
+            $this->loadLatestRate();
         }
     }
 
-    public function setPresetRate($rate): void
+    /**
+     * Load the selected client's currency and latest exchange rate.
+     */
+    private function loadClientSettings(): void
     {
-        $this->exchangeRate = (float) $rate;
-    }
+        $clientId = $this->scopedClientId();
 
-    public function save(): void
-    {
-        $clientId = $this->scopedClientId;
         abort_unless($clientId, 403);
 
-        $this->validate([
-            'baseCurrency' => ['required', 'string', 'size:3'],
-            'secondaryCurrency' => ['required', 'string', 'size:3'],
-            'exchangeRate' => ['required', 'numeric', 'gt:0'],
-            'khmerDecimals' => ['required', 'integer', 'min:0', 'max:2'],
-        ]);
+        $client = Client::query()->findOrFail($clientId);
 
-        $base = strtoupper(trim($this->baseCurrency));
-        $secondary = strtoupper(trim($this->secondaryCurrency));
-        $rate = round((float) $this->exchangeRate, 4);
+        $this->baseCurrency = strtoupper($client->base_currency ?: 'USD');
+        $this->secondaryCurrency = 'KHR';
 
-        $updates = [];
+        $this->effectiveDate = today()->toDateString();
 
-        if (Schema::hasColumn('clients', 'default_currency')) {
-            $updates['default_currency'] = $base;
+        $this->loadLatestRate();
+
+        unset($this->rateHistory, $this->currentRate);
+    }
+
+    /**
+     * Load the latest rate effective on or before the selected date.
+     */
+    private function loadLatestRate(): void
+    {
+        $clientId = $this->scopedClientId();
+
+        if (! $clientId) {
+            return;
         }
 
-        if (Schema::hasColumn('clients', 'exchange_rate')) {
-            $updates['exchange_rate'] = $rate;
-        }
+        $rate = ExchangeRate::query()
+            ->where('client_id', $clientId)
+            ->whereDate('effective_date', '<=', $this->effectiveDate)
+            ->orderByDesc('effective_date')
+            ->first();
 
-        if (Schema::hasColumn('clients', 'settings')) {
-            $current = DB::table('clients')->where('id', $clientId)->value('settings');
-            $settings = is_array($current) ? $current : (json_decode((string) $current, true) ?: []);
-            $settings['base_currency'] = $base;
-            $settings['secondary_currency'] = $secondary;
-            $settings['exchange_rate'] = $rate;
-            $settings['khmer_decimals'] = (int) $this->khmerDecimals;
-            $updates['settings'] = json_encode($settings);
-        }
+        $this->exchangeRate = $rate
+            ? (float) $rate->usd_to_khr
+            : 4100;
+    }
 
-        if ($updates !== []) {
-            $updates['updated_at'] = now();
-            DB::table('clients')->where('id', $clientId)->update($updates);
-        }
+    /**
+     * Save daily exchange rate.
+     */
+    public function save(): void
+    {
+        $clientId = $this->scopedClientId();
 
-        $this->baseCurrency = $base;
-        $this->secondaryCurrency = $secondary;
+        abort_unless($clientId, 403);
+
+        // Ensure the selected client exists.
+        Client::query()->findOrFail($clientId);
+
+        $this->validate(
+            [
+                'exchangeRate' => ['required', 'numeric', 'gt:0', 'max:999999999999'],
+                'effectiveDate' => ['required', 'date'],
+                'khmerDecimals' => ['required', 'integer', 'min:0', 'max:2'],
+            ],
+            attributes: [
+                'exchangeRate' => __('Exchange Rate'),
+                'effectiveDate' => __('Effective Date'),
+            ]
+        );
+
+        $rate = round((float) $this->exchangeRate, 2);
+
+        DB::transaction(function () use ($clientId, $rate) {
+            ExchangeRate::updateOrCreate(
+                [
+                    'client_id' => $clientId,
+                    'effective_date' => $this->effectiveDate,
+                ],
+                [
+                    'usd_to_khr' => $rate,
+                    'created_by' => auth()->id(),
+                ]
+            );
+
+            // Ensure the client's base currency is USD.
+            DB::table('clients')
+                ->where('id', $clientId)
+                ->update([
+                    'base_currency' => 'USD',
+                    'updated_at' => now(),
+                ]);
+        });
+
+        $this->baseCurrency = 'USD';
+        $this->secondaryCurrency = 'KHR';
         $this->exchangeRate = $rate;
 
-        $this->dispatch('setting-toast', type: 'success', message: __('Exchange rate saved.'));
+        unset($this->rateHistory, $this->currentRate);
+
+        $this->dispatch(
+            'setting-toast',
+            type: 'success',
+            message: __('Exchange rate saved successfully.')
+        );
+    }
+
+    /**
+     * The rate in effect today.
+     */
+    #[Computed]
+    public function currentRate()
+    {
+        $clientId = $this->scopedClientId();
+
+        if (! $clientId) {
+            return null;
+        }
+
+        return ExchangeRate::query()
+            ->where('client_id', $clientId)
+            ->whereDate('effective_date', '<=', today())
+            ->orderByDesc('effective_date')
+            ->first();
+    }
+
+    /**
+     * Rate history for the selected client.
+     */
+    #[Computed]
+    public function rateHistory()
+    {
+        $clientId = $this->scopedClientId();
+
+        if (! $clientId) {
+            return collect();
+        }
+
+        return ExchangeRate::query()
+            ->with('creator:id,name_en')
+            ->where('client_id', $clientId)
+            ->orderByDesc('effective_date')
+            ->orderByDesc('id')
+            ->limit(30)
+            ->get();
     }
 
     public function render()
