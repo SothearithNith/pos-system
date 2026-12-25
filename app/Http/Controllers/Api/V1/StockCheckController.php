@@ -9,6 +9,7 @@ use App\Http\Resources\Api\V1\StockCheckResource;
 use App\Models\Stock;
 use App\Models\StockCheck;
 use App\Services\CodeGenerator;
+use App\Services\StockCheckTelegramMessage;
 use App\Services\StockService;
 use App\Support\Rules;
 use Illuminate\Http\JsonResponse;
@@ -42,7 +43,6 @@ class StockCheckController extends Controller
         return $this->present($stockCheck);
     }
 
-    /** POST /stock-checks: creates the draft header only */
     public function store(StockCheckRequest $request): JsonResponse
     {
         $data = $request->validated();
@@ -56,7 +56,7 @@ class StockCheckController extends Controller
             'note' => $data['note'] ?? null,
             'created_by' => $user->id,
         ]);
-
+        StockCheckTelegramMessage::send($check, 'created');
         return $this->present($check)->response()->setStatusCode(201);
     }
 
@@ -79,14 +79,15 @@ class StockCheckController extends Controller
         }
 
         $stockCheck->delete(); // items cascade
-
+        StockCheckTelegramMessage::send($stockCheck, 'deleted');
         return response()->json(['message' => 'Stock check deleted successfully.']);
     }
 
     /** POST /stock-checks/{id}/start */
     public function start(StockCheck $stockCheck): StockCheckResource
-    {
-        return $this->present($this->service->startCheck($stockCheck));
+    {$start = $this->service->startCheck($stockCheck);
+        StockCheckTelegramMessage::send($start, 'started');
+        return $this->present($start);
     }
     public function saveCounts(Request $request, StockCheck $stockCheck): StockCheckResource
     {
@@ -118,8 +119,18 @@ class StockCheckController extends Controller
 
     /** POST /stock-checks/{id}/complete */
     public function complete(Request $request, StockCheck $stockCheck): StockCheckResource
-    {
-        DB::transaction(fn() => $this->finish($stockCheck, $request->user()->id));
+    { 
+        $summary = $stockCheck->stats;
+        DB::transaction(function () use ($stockCheck, $request) {
+            $this->finish($stockCheck, $request->user()->id);
+        });
+
+        // Send Telegram notification after successful transaction.
+        StockCheckTelegramMessage::send(
+            $stockCheck->fresh(),
+            'completed',
+            $summary
+        );
 
         return $this->present($stockCheck->fresh());
     }
@@ -131,7 +142,7 @@ class StockCheckController extends Controller
         }
 
         $stockCheck->forceFill(['status' => 'cancelled', 'matched_counts' => null])->save();
-
+        StockCheckTelegramMessage::send($stockCheck, 'cancelled');
         return $this->present($stockCheck);
     }
 
