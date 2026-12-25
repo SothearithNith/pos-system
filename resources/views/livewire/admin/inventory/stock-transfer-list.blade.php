@@ -81,7 +81,30 @@
     $call = fn($a, $id) => $a === 'edit' ? "openEdit('{$id}')" : "askConfirm('{$a}', '{$id}')";
 @endphp
 
-<div class="space-y-4">
+{{-- "sending" starts when a Ship / Receive / Cancel / Delete is confirmed; the server ends it --}}
+<div class="space-y-4" x-data="{ sending: false, timer: null }"
+    @stock-transfer-confirm.window="sending = true; clearTimeout(timer); timer = setTimeout(() => sending = false, 30000)"
+    @transfer-done.window="sending = false; clearTimeout(timer)">
+
+    {{-- Processing screen: only for actions that send a message --}}
+    @teleport('body')
+        <div>
+            @foreach (['confirm', 'save'] as $source)
+                <div @if ($source === 'confirm') x-show="sending" x-cloak style="display: none"
+                    @else wire:loading.flex wire:target="save" @endif
+                    role="status" aria-live="polite"
+                    class="fixed inset-0 z-[10000] flex cursor-wait items-center justify-center bg-slate-900/40 backdrop-blur-[2px]">
+                    <div
+                        class="flex items-center gap-3 rounded-2xl bg-white px-6 py-4 text-sm font-semibold text-slate-700 shadow-2xl ring-1 ring-slate-200 dark:bg-slate-900 dark:text-slate-200 dark:ring-white/10">
+                        <span
+                            class="h-6 w-6 animate-spin rounded-full border-[3px] border-indigo-600 border-t-transparent"></span>
+                        {{ __('Processing…') }}
+                    </div>
+                </div>
+            @endforeach
+        </div>
+    @endteleport
+
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-500 dark:text-slate-400">
             {{ __('Move stock between locations. Shipping removes stock from the source; receiving adds it to the destination.') }}
@@ -108,7 +131,7 @@
     <div class="{{ $card }}">
         <div class="space-y-3 border-b border-slate-100 p-4 dark:border-white/10">
             <div class="grid gap-3 lg:grid-cols-[1fr_13rem_13rem_15rem]">
-                <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }}" id=""
+                <input type="search" wire:model.live.debounce.300ms="search" class="{{ $input }}"
                     placeholder="{{ __('Search transfer no…') }}">
                 <x-searchable-select wire:model.live="fromLocation" :options="$this->locations" :placeholder="__('From: all')" />
                 <x-searchable-select wire:model.live="toLocation" :options="$this->locations" :placeholder="__('To: all')" />
@@ -123,7 +146,8 @@
             @endif
         </div>
 
-        <div class="overflow-x-auto" wire:loading.class="opacity-60">
+        <div class="overflow-x-auto" wire:loading.class="opacity-60"
+            wire:target="search,fromLocation,toLocation,dateFrom,dateTo,setStatus,resetFilters,gotoPage,nextPage,previousPage">
             <table class="w-full min-w-[820px] text-left text-sm">
                 <thead>
                     <tr

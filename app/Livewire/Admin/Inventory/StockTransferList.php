@@ -11,6 +11,7 @@ use App\Models\Variant;
 use App\Services\CodeGenerator;
 use App\Services\ImageUploadService;
 use App\Services\StockService;
+use App\Services\StockTransferTelegramMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -479,6 +480,8 @@ class StockTransferList extends Component
             return;
         }
 
+        StockTransferTelegramMessage::send($transfer, $wasEditing ? 'updated' : 'created');
+
         $this->showForm = false;
         $this->resetForm();
         $this->resetPage();
@@ -509,6 +512,9 @@ class StockTransferList extends Component
     #[On('stock-transfer-confirm')]
     public function runConfirmed(StockService $service, string $action, string $id): void
     {
+        // tells the page to hide the processing screen, whatever happens below
+        $this->dispatch('transfer-done');
+
         $transfer = StockTransfer::find($id);
 
         if (! $transfer) {
@@ -526,6 +532,13 @@ class StockTransferList extends Component
                 'cancel' => $service->cancelTransfer($transfer, $user),
                 'delete' => $this->deleteTransfer($transfer),
             };
+
+            StockTransferTelegramMessage::send($transfer, match ($action) {
+                'ship' => 'shipped',
+                'receive' => 'received',
+                'cancel' => 'cancelled',
+                'delete' => 'deleted',
+            });
 
             $this->toast('success', match ($action) {
                 'ship' => __('Transfer :no shipped. Stock has left the source location.', ['no' => $no]),
@@ -550,6 +563,8 @@ class StockTransferList extends Component
             throw new StockException(__('Only pending or cancelled transfers can be deleted.'));
         }
 
+        // the message needs the items after they are gone
+        $transfer->load(['items.variant.product', 'items.variant.color', 'items.variant.size']);
         $transfer->delete();
     }
 
