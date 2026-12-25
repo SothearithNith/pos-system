@@ -73,11 +73,7 @@ class StockCheckList extends Component
         $this->reset('search', 'status', 'locationId', 'dateFrom', 'dateTo');
         $this->resetPage();
     }
-
-    /* ---------------------------------------------------------------
-     |  Date filter
-     | --------------------------------------------------------------- */
-
+ 
     private function parseDate(string $value): ?CarbonImmutable
     {
         if ($value === '') {
@@ -198,18 +194,18 @@ class StockCheckList extends Component
 
         $this->validate([
             'newLocationId' => ['required', Rule::exists('stock_locations', 'id')->where('client_id', $user->client_id)],
-            'newNote'       => ['nullable', 'string', 'max:1000'],
+            'newNote' => ['nullable', 'string', 'max:1000'],
         ], [
             'newLocationId.required' => __('Please select a stock location.'),
             'newLocationId.exists'   => __('The selected stock location does not exist or does not belong to your client.'),
         ]);
 
         $check = StockCheck::create([
-            'client_id'   => $user->client_id,
+            'client_id' => $user->client_id,
             'location_id' => $this->newLocationId,
-            'check_no'    => CodeGenerator::generate($user->client_id, 'stock_check', 'CHK'),
-            'status'      => 'draft',
-            'note'        => trim($this->newNote) ?: null,
+            'check_no' => CodeGenerator::generate($user->client_id, 'stock_check', 'CHK'),
+            'status' => 'draft',
+            'note' => trim($this->newNote) ?: null,
             'created_by'  => $user->id,
         ]);
 
@@ -222,10 +218,6 @@ class StockCheckList extends Component
 
         return $this->redirectRoute('admin.stock-checks.show', $check, navigate: true);
     }
-
-    /* ---------------------------------------------------------------
-     |  Row actions (always confirmed first)
-     | --------------------------------------------------------------- */
 
     public function askConfirm(string $action, $id): void
     {
