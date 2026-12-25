@@ -8,6 +8,7 @@ use App\Http\Requests\Api\V1\StockAdjustmentRequest;
 use App\Http\Resources\Api\V1\StockAdjustmentResource;
 use App\Models\StockAdjustment;
 use App\Services\CodeGenerator;
+use App\Services\StockAdjustmentTelegramMessage;
 use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,7 +85,7 @@ class StockAdjustmentController extends Controller
 
             $this->saveItems($adjustment, $data['items']);
             $this->ensureSomethingChanges($adjustment);
-
+            StockAdjustmentTelegramMessage::send($adjustment,   'created');
             return $adjustment;
         });
 
@@ -94,16 +95,11 @@ class StockAdjustmentController extends Controller
     public function update(StockAdjustmentRequest $request, StockAdjustment $stockAdjustment): StockAdjustmentResource
     {
         $data = $request->validated();
-
         DB::transaction(function () use ($data, $stockAdjustment) {
             $adjustment = $this->lockDraft($stockAdjustment);
             $oldLocation = $adjustment->location_id;
-
             $adjustment->update(collect($data)->only(['location_id', 'reason', 'note'])->all());
-
             $items = $data['items'] ?? null;
-
-            // new location without items: recalculate the snapshot of the current lines
             if ($items === null && $adjustment->location_id != $oldLocation) {
                 $items = $adjustment->items()->get(['variant_id', 'qty_after', 'unit_cost', 'note'])->toArray();
             }
@@ -115,6 +111,7 @@ class StockAdjustmentController extends Controller
             }
         });
 
+        StockAdjustmentTelegramMessage::send($stockAdjustment,   'updated');
         return $this->present($stockAdjustment->fresh());
     }
 
@@ -126,19 +123,21 @@ class StockAdjustmentController extends Controller
 
         $stockAdjustment->delete();
 
+        StockAdjustmentTelegramMessage::send($stockAdjustment,   'deleted');
         return response()->json(['message' => 'Stock adjustment deleted successfully.']);
     }
 
     /** POST /stock-adjustments/{id}/approve: stock changes here */
     public function approve(Request $request, StockAdjustment $stockAdjustment): StockAdjustmentResource
-    {
-        return $this->present($this->stock->approveAdjustment($stockAdjustment, $request->user()->id));
+    {$app= $this->stock->approveAdjustment($stockAdjustment, $request->user()->id);
+        StockAdjustmentTelegramMessage::send($stockAdjustment, 'approved');
+        return $this->present($app);
     }
 
     public function cancel(StockAdjustment $stockAdjustment): StockAdjustmentResource
     {
         DB::transaction(fn() => $this->lockDraft($stockAdjustment)->update(['status' => 'cancelled']));
-
+        StockAdjustmentTelegramMessage::send($stockAdjustment,   'cancelled');
         return $this->present($stockAdjustment->fresh());
     }
 

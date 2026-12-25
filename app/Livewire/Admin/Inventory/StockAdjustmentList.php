@@ -560,12 +560,12 @@ class StockAdjustmentList extends Component
                     $before = $system[$id] ?? 0;
 
                     $adj->items()->create([
-                        'variant_id'     => (string) $id,
-                        'qty_before'     => $before,
-                        'qty_after'      => (int) $row['qty'],
+                        'variant_id' => (string) $id,
+                        'qty_before' => $before,
+                        'qty_after' => (int) $row['qty'],
                         'difference_qty' => (int) $row['qty'] - $before,
-                        'unit_cost'      => filled($row['cost']) ? (float) $row['cost'] : null,
-                        'note'           => filled($row['note']) ? mb_substr(trim($row['note']), 0, 255) : null,
+                        'unit_cost' => filled($row['cost']) ? (float) $row['cost'] : null,
+                        'note' => filled($row['note']) ? mb_substr(trim($row['note']), 0, 255) : null,
                     ]);
                 }
 
