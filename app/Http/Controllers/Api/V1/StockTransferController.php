@@ -9,6 +9,7 @@ use App\Http\Resources\Api\V1\StockTransferResource;
 use App\Models\StockTransfer;
 use App\Services\CodeGenerator;
 use App\Services\StockService;
+use App\Services\StockTransferTelegramMessage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,7 @@ class StockTransferController extends Controller
             return $transfer;
         });
 
+        StockTransferTelegramMessage::send($transfer,  'created');
         return (new StockTransferResource($transfer->load(['fromLocation', 'toLocation', 'items.variant'])))
             ->response()->setStatusCode(201);
     }
@@ -67,8 +69,6 @@ class StockTransferController extends Controller
         $this->ensurePending($stockTransfer);
 
         $data = $request->validated();
-
-        // validate the from/to pair even on partial updates
         $from = $data['from_location_id'] ?? $stockTransfer->from_location_id;
         $to   = $data['to_location_id'] ?? $stockTransfer->to_location_id;
         if ($from === $to) {
@@ -83,7 +83,7 @@ class StockTransferController extends Controller
                 $stockTransfer->items()->createMany($data['items']);
             }
         });
-
+        StockTransferTelegramMessage::send($stockTransfer,  'updated');
         return new StockTransferResource($stockTransfer->load(['fromLocation', 'toLocation', 'items.variant']));
     }
 
@@ -94,7 +94,7 @@ class StockTransferController extends Controller
         }
 
         $stockTransfer->delete();
-
+        StockTransferTelegramMessage::send($stockTransfer,  'deleted');
         return response()->json(['message' => 'Stock transfer deleted successfully.']);
     }
 
@@ -102,7 +102,7 @@ class StockTransferController extends Controller
     public function ship(Request $request, StockTransfer $stockTransfer): StockTransferResource
     {
         $t = $this->stock->shipTransfer($stockTransfer, $request->user()->id);
-
+        StockTransferTelegramMessage::send($t,  'shipped');
         return new StockTransferResource($t->load(['fromLocation', 'toLocation', 'items.variant']));
     }
 
@@ -111,13 +111,14 @@ class StockTransferController extends Controller
     {
         $t = $this->stock->receiveTransfer($stockTransfer, $request->user()->id);
 
+        StockTransferTelegramMessage::send($t,  'received');
         return new StockTransferResource($t->load(['fromLocation', 'toLocation', 'items.variant']));
     }
 
     public function cancel(Request $request, StockTransfer $stockTransfer): StockTransferResource
     {
         $t = $this->stock->cancelTransfer($stockTransfer, $request->user()->id);
-
+        StockTransferTelegramMessage::send($t,  'cancelled');
         return new StockTransferResource($t->load(['fromLocation', 'toLocation', 'items.variant']));
     }
 
