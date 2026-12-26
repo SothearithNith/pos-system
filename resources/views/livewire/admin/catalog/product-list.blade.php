@@ -182,8 +182,6 @@
             </div>
         @else
             @php $n = $products->firstItem() - 1; @endphp
-
-            {{-- Desktop Table --}}
             <div class="hidden overflow-x-auto md:block">
                 <table class="w-full text-left text-sm">
                     <thead>

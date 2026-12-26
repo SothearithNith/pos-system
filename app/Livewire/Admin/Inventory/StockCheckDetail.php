@@ -25,18 +25,14 @@ class StockCheckDetail extends Component
 {
     use WithAlerts;
 
-    private const VARIANT_WITH = ['variant.product', 'variant.color', 'variant.size'];
+    private const VARIANT_WITH = ['variant.product.category', 'variant.color', 'variant.size'];
 
     public const PER_PAGE = [25, 50, 100];
 
     public StockCheck $stockCheck;
-
-    /**
-     * What staff typed, keyed by variant_id: ['qty' => int|string|null, 'note' => ?string].
-     * Pre-filled for every line while counting so JS receives an object, not an empty array.
-     */
     public array $entries = [];
-
+    #[Url(except: '')]
+    public string $category = '';
     #[Url(except: '')]
     public string $search = '';
 
@@ -93,13 +89,16 @@ class StockCheckDetail extends Component
         $this->page = 1;
     }
 
-    public function showAll(): void
+    public function updatedCategory(): void
     {
-        $this->reset('search', 'filter');
         $this->page = 1;
     }
 
-    /* ---------- pagination over the in-memory lines ---------- */
+    public function showAll(): void
+    {
+        $this->reset('search', 'filter', 'category');
+        $this->page = 1;
+    }
 
     public function lastPage(): int
     {
@@ -121,15 +120,6 @@ class StockCheckDetail extends Component
         $this->gotoPage($this->page - 1);
     }
 
-    /* ---------------------------------------------------------------
-     |  Data
-     | --------------------------------------------------------------- */
-
-    /**
-     * counting  -> every variant of the location (live from `stocks`) with saved counts merged in
-     *              (differences from `stock_check_items`, matches from `stock_checks.matched_counts`)
-     * otherwise -> only the stored rows
-     */
     #[Computed]
     public function lines(): Collection
     {
@@ -200,6 +190,7 @@ class StockCheckDetail extends Component
     private function line(string $variantId, $variant, $systemQty, $row = null, $stock = null): array
     {
         $product = $variant?->product;
+        $category = $product?->category;
 
         $productImage = $this->imageUrl($product);
         $ownImage = $this->imageUrl($variant);
@@ -209,6 +200,9 @@ class StockCheckDetail extends Component
         return [
             'variant_id' => $variantId,
             'product_id' => (string) ($product?->getKey() ?? "variant-{$variantId}"),
+            'category_id' => (string) ($product?->category_id ?? 'none'),
+            'category_name' => $this->localized($category) ?? __('Uncategorized'),
+            'category_name_alt' => app()->getLocale() === 'km' ? $category?->name_en : $category?->name_kh,
             'sku' => (string) ($variant?->sku ?? '—'),
             'barcode' => (string) ($variant?->barcode ?? ''),
             'name' => $product?->name_en ?? $variant?->sku ?? __('Unknown product'),
@@ -226,7 +220,21 @@ class StockCheckDetail extends Component
         ];
     }
 
-    /* ---------- images (Product and Variant: image_url = stored path, image_link = external URL) ---------- */
+    /** only the categories that appear in this check */
+    #[Computed]
+    public function categories(): Collection
+    {
+        return $this->lines
+            ->unique('category_id')
+            ->map(fn($l) => [
+                'id' => $l['category_id'],
+                'name' => $l['category_name'],
+                'name_en' => $l['category_name'],   // label, already in the current language
+                'name_kh' => $l['category_name_alt'], // sub-label: the other language
+            ])
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+    }
 
     private function imageUrl($model): ?string
     {
@@ -323,10 +331,12 @@ class StockCheckDetail extends Component
             if ($q !== '' && ! str_contains(mb_strtolower("{$l['sku']} {$l['barcode']} {$l['name']} {$l['name_kh']} {$l['meta']}"), $q)) {
                 return false;
             }
-
+            if ($this->category !== '' && $l['category_id'] !== $this->category) {
+                return false;
+            }
             return match ($this->filter) {
                 'pending' => $this->diffOf($l) === null,
-                'diff'    => ! in_array($this->diffOf($l), [null, 0], true),
+                'diff' => ! in_array($this->diffOf($l), [null, 0], true),
                 'matched' => $this->diffOf($l) === 0,
                 default   => true,
             };
@@ -364,7 +374,6 @@ class StockCheckDetail extends Component
         return $this->filteredLines->forPage($this->page, $this->perPage)->values();
     }
 
-    /** paginator over the in-memory lines, for <x-pill-pagination> */
     #[Computed]
     public function paginator(): LengthAwarePaginator
     {
@@ -375,7 +384,11 @@ class StockCheckDetail extends Component
             $this->page,
             [
                 'path'  => route('admin.stock-checks.show', $this->stockCheck),
-                'query' => array_filter(['search' => $this->search, 'filter' => $this->filter !== 'all' ? $this->filter : null]),
+                'query' => array_filter([
+                    'search' => $this->search,
+                    'filter' => $this->filter !== 'all' ? $this->filter : null,
+                    'category' => $this->category,
+                ]),
             ],
         );
     }
@@ -661,7 +674,7 @@ class StockCheckDetail extends Component
 
         $this->showComplete = false;
         $this->entries = [];
-        $this->reset('search', 'filter');
+        $this->reset('search', 'filter', 'category');
         $this->page = 1;
         $this->refreshCheck();
         $this->dispatch('counts-saved');
@@ -778,7 +791,7 @@ class StockCheckDetail extends Component
         }
 
         if ($navigate) {
-            $this->reset('search', 'filter');
+            $this->reset('search', 'filter', 'category');
             $this->forgetComputed();
             $index = $this->filteredLines->search(fn($l) => $l['variant_id'] === $firstBad);
             $this->page = $index === false ? 1 : intdiv($index, $this->perPage) + 1;
@@ -805,7 +818,7 @@ class StockCheckDetail extends Component
     private function refreshCheck(): void
     {
         $this->stockCheck->refresh()->load('location');
-        unset($this->lines, $this->stockCount);
+        unset($this->lines, $this->stockCount, $this->categories);
         $this->forgetComputed();
     }
 
@@ -824,5 +837,16 @@ class StockCheckDetail extends Component
 
         return view('livewire.admin.inventory.stock-check-detail')
             ->title(__('Stock Check') . ' ' . $this->stockCheck->check_no);
+    }
+    /** name in the current language, falling back to the other one */
+    private function localized($model): ?string
+    {
+        if (! $model) {
+            return null;
+        }
+
+        return app()->getLocale() === 'km'
+            ? ($model->name_kh ?: $model->name_en)
+            : ($model->name_en ?: $model->name_kh);
     }
 }
