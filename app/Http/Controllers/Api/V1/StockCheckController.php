@@ -12,6 +12,7 @@ use App\Services\CodeGenerator;
 use App\Services\StockCheckTelegramMessage;
 use App\Services\StockService;
 use App\Support\Rules;
+use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -20,7 +21,9 @@ use Illuminate\Validation\Rule;
 
 class StockCheckController extends Controller
 {
-    private const VARIANT_WITH = ['variant.product', 'variant.color', 'variant.size'];
+    private const VARIANT_WITH = ['variant.product.category', 'variant.color', 'variant.size'];
+
+    private const UNCATEGORIZED = 'none';
 
     public function __construct(private StockService $service) {}
 
@@ -38,9 +41,12 @@ class StockCheckController extends Controller
         return StockCheckResource::collection($checks);
     }
 
-    public function show(StockCheck $stockCheck): StockCheckResource
+    /** GET /stock-checks/{id}?category_id= */
+    public function show(Request $request, StockCheck $stockCheck): StockCheckResource
     {
-        return $this->present($stockCheck);
+        $data = $request->validate(['category_id' => $this->categoryRules()]);
+
+        return $this->present($stockCheck, $this->categoryFrom($data));
     }
 
     public function store(StockCheckRequest $request): JsonResponse
@@ -56,7 +62,9 @@ class StockCheckController extends Controller
             'note' => $data['note'] ?? null,
             'created_by' => $user->id,
         ]);
+
         StockCheckTelegramMessage::send($check, 'created');
+
         return $this->present($check)->response()->setStatusCode(201);
     }
 
@@ -80,15 +88,20 @@ class StockCheckController extends Controller
 
         $stockCheck->delete(); // items cascade
         StockCheckTelegramMessage::send($stockCheck, 'deleted');
+
         return response()->json(['message' => 'Stock check deleted successfully.']);
     }
 
     /** POST /stock-checks/{id}/start */
     public function start(StockCheck $stockCheck): StockCheckResource
-    {$start = $this->service->startCheck($stockCheck);
+    {
+        $start = $this->service->startCheck($stockCheck);
         StockCheckTelegramMessage::send($start, 'started');
+
         return $this->present($start);
     }
+
+    /** PUT /stock-checks/{id}/counts */
     public function saveCounts(Request $request, StockCheck $stockCheck): StockCheckResource
     {
         $needsItems = ! $request->boolean('complete') && ! $request->boolean('match_uncounted');
@@ -100,41 +113,42 @@ class StockCheckController extends Controller
             'items.*.note' => ['nullable', 'string', 'max:255'],
             'match_uncounted' => ['sometimes', 'boolean'],
             'complete' => ['sometimes', 'boolean'],
+            'category_id' => $this->categoryRules(),
         ]);
 
         if ($request->boolean('complete')) {
             abort_unless($request->user()->can('stock-checks.approve'), 403, 'User does not have the right permissions.');
         }
 
-        DB::transaction(function () use ($request, $stockCheck, $data) {
-            $this->saveDraft($stockCheck, $data['items'] ?? [], $request->boolean('match_uncounted'));
+        $categoryId = $this->categoryFrom($data);
+
+        DB::transaction(function () use ($request, $stockCheck, $data, $categoryId) {
+            $this->saveDraft($stockCheck, $data['items'] ?? [], $request->boolean('match_uncounted'), $categoryId);
 
             if ($request->boolean('complete')) {
                 $this->finish($stockCheck, $request->user()->id);
             }
         });
 
-        return $this->present($stockCheck->fresh());
+        return $this->present($stockCheck->fresh(), $categoryId);
     }
 
     /** POST /stock-checks/{id}/complete */
     public function complete(Request $request, StockCheck $stockCheck): StockCheckResource
-    { 
+    {
         $summary = $stockCheck->stats;
+
         DB::transaction(function () use ($stockCheck, $request) {
             $this->finish($stockCheck, $request->user()->id);
         });
 
         // Send Telegram notification after successful transaction.
-        StockCheckTelegramMessage::send(
-            $stockCheck->fresh(),
-            'completed',
-            $summary
-        );
+        StockCheckTelegramMessage::send($stockCheck->fresh(), 'completed', $summary);
 
         return $this->present($stockCheck->fresh());
     }
 
+    /** POST /stock-checks/{id}/cancel */
     public function cancel(StockCheck $stockCheck): StockCheckResource
     {
         if (! in_array($stockCheck->status, ['draft', 'counting'], true)) {
@@ -143,6 +157,7 @@ class StockCheckController extends Controller
 
         $stockCheck->forceFill(['status' => 'cancelled', 'matched_counts' => null])->save();
         StockCheckTelegramMessage::send($stockCheck, 'cancelled');
+
         return $this->present($stockCheck);
     }
 
@@ -153,7 +168,7 @@ class StockCheckController extends Controller
         $check->refresh()->forceFill(['matched_counts' => null])->save();
     }
 
-    private function saveDraft(StockCheck $stockCheck, array $items, bool $matchUncounted): void
+    private function saveDraft(StockCheck $stockCheck, array $items, bool $matchUncounted, ?string $categoryId = null): void
     {
         // lock so two devices cannot overwrite each other's matched_counts
         $check = StockCheck::whereKey($stockCheck->getKey())->lockForUpdate()->firstOrFail();
@@ -203,7 +218,10 @@ class StockCheckController extends Controller
         }
 
         if ($matchUncounted) {
-            foreach ($stock as $id => $quantity) {
+            // with a category selected, only that category is marked as matching
+            $targets = $categoryId === null ? $stock : $this->stockInCategory($check, $categoryId);
+
+            foreach ($targets as $id => $quantity) {
                 if (! $rows->has($id) && ! isset($matched[$id]) && ! in_array($id, $cleared)) {
                     $matched[$id] = ['qty' => (int) $quantity, 'note' => null];
                 }
@@ -211,6 +229,16 @@ class StockCheckController extends Controller
         }
 
         $check->forceFill(['matched_counts' => $matched !== [] ? json_encode($matched) : null])->touch();
+    }
+
+    /** [variant_id => quantity] of one category at the check's location */
+    private function stockInCategory(StockCheck $check, string $categoryId): Collection
+    {
+        return Stock::with('variant.product')
+            ->where('location_id', $check->location_id)
+            ->get()
+            ->filter(fn($stock) => $this->categoryOf($stock->variant) === $categoryId)
+            ->pluck('quantity', 'variant_id');
     }
 
     private function matchedCounts(StockCheck $check): array
@@ -227,8 +255,9 @@ class StockCheckController extends Controller
     /**
      * counting: every variant of the location with saved counts merged in.
      * otherwise: only the stored difference rows.
+     * $categoryId limits the returned lines; the category list always covers the whole check.
      */
-    private function present(StockCheck $check): StockCheckResource
+    private function present(StockCheck $check, ?string $categoryId = null): StockCheckResource
     {
         $check->load('location');
 
@@ -238,10 +267,53 @@ class StockCheckController extends Controller
             ? $this->liveLines($check, $stored)
             : $stored->map(fn($row) => $this->storedLine($row));
 
+        $categories = $this->categoryList($lines);
+
+        if ($categoryId !== null) {
+            $lines = $lines->filter(fn($l) => $this->categoryOf($l['variant']) === $categoryId);
+        }
+
         $check->loadCount('items');
         $check->setAttribute('lines', $this->sortLines($lines));
 
-        return new StockCheckResource($check);
+        return (new StockCheckResource($check))->additional(['categories' => $categories]);
+    }
+
+    private function categoryList(Collection $lines): Collection
+    {
+        $categories = $lines
+            ->map(fn($l) => $l['variant']?->product?->category)
+            ->filter()
+            ->unique('id')
+            ->sortBy('name_en', SORT_NATURAL | SORT_FLAG_CASE)
+            ->map(fn($c) => ['id' => (string) $c->id, 'name_en' => $c->name_en, 'name_kh' => $c->name_kh])
+            ->values();
+
+        if ($lines->contains(fn($l) => $this->categoryOf($l['variant']) === self::UNCATEGORIZED)) {
+            $categories->push(['id' => self::UNCATEGORIZED, 'name_en' => 'Uncategorized', 'name_kh' => null]);
+        }
+
+        return $categories;
+    }
+
+    private function categoryOf($variant): string
+    {
+        return (string) ($variant?->product?->category_id ?? self::UNCATEGORIZED);
+    }
+
+    /** accepts a string or a number (integer or uuid ids) */
+    private function categoryRules(): array
+    {
+        return ['nullable', function (string $attribute, mixed $value, Closure $fail) {
+            if (! is_string($value) && ! is_int($value)) {
+                $fail("The {$attribute} field must be a string or an integer.");
+            }
+        }];
+    }
+
+    private function categoryFrom(array $data): ?string
+    {
+        return isset($data['category_id']) ? (string) $data['category_id'] : null;
     }
 
     private function liveLines(StockCheck $check, Collection $stored): Collection
