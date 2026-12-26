@@ -1274,5 +1274,13 @@
     "Rate (KHR)": "អត្រា (KHR)",
     "Created By": "បង្កើតដោយ",
     "No exchange rate history found.": "មិនមានប្រវត្តិអត្រាប្តូរប្រាក់ទេ។",
-    "Exchange rate saved successfully.": "បានរក្សាទុកអត្រាប្តូរប្រាក់ដោយជោគជ័យ។"
+    "Opening cash (riel)": "សាច់ប្រាក់ដើមគ្រា (រៀល)",
+    "Counted riel": "ប្រាក់រៀលដែលបានរាប់",
+    "expected": "រំពឹងទុក",
+    "Cash received": "សាច់ប្រាក់បានទទួល",
+    "Change given": "ប្រាក់អាប់",
+    "Exchange rate saved successfully.": "បានរក្សាទុកអត្រាប្តូរប្រាក់ដោយជោគជ័យ។",
+    "Try adjusting your search or filters, or create a new product.": "សាកល្បងកែសម្រួលការស្វែងរក ឬតម្រងរបស់អ្នក ឬបង្កើតផលិតផលថ្មី។",
+    "No categories found": "រកមិនឃើញប្រភេទទេ",
+    "Try changing your search or filters, or add a new category.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ឬតម្រងរបស់អ្នក ឬបន្ថែមប្រភេទថ្មី។"
 }

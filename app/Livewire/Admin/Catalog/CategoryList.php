@@ -34,7 +34,7 @@ class CategoryList extends Component
     #[Url(except: '')]
     public string $level = '';
 
-    /** 'table' = flat paginated table, 'list' = tree (main category with sub-categories indented) */
+    /** 'table' = flat paginated table, 'list' = tree */
     #[Url(except: 'table')]
     public string $view = 'table';
 
@@ -44,7 +44,7 @@ class CategoryList extends Component
     public bool $showForm = false;
     public ?int $editingId = null;
 
-    public string $client_id = '';
+    public string $client_id = ''; // '' = shared by all clients
     public string $parent_id = '';
     public string $name_en = '';
     public string $name_kh = '';
@@ -58,12 +58,31 @@ class CategoryList extends Component
         return auth()->user()->client_id ?: null;
     }
 
-    private function baseQuery()
+    /* ---------------------------------------------------------------
+     | Queries and permissions
+     * ------------------------------------------------------------- */
+
+    /** Own categories + shared ones. The closure keeps the OR grouped. */
+    private function visible($query)
     {
-        return Category::query()
-            ->when($this->scopedClientId, fn($q, $id) => $q->where('client_id', $id));
+        return $query->when($this->scopedClientId, fn($q, $id) => $q->where(
+            fn($q) => $q->where('client_id', $id)->orWhereNull('client_id')
+        ));
     }
 
+    private function baseQuery()
+    {
+        return $this->visible(Category::query());
+    }
+
+    /** Shared (null) + the given client's categories. */
+    private function usableBy($query, ?int $clientId)
+    {
+        return $query->where(fn($q) => $q->whereNull('client_id')
+            ->when($clientId, fn($q) => $q->orWhere('client_id', $clientId)));
+    }
+
+    /** For edit, delete and status: client users only touch their own. */
     private function findAuthorized(int $id): Category
     {
         $category = Category::findOrFail($id);
@@ -100,12 +119,7 @@ class CategoryList extends Component
     #[Computed]
     public function parentOptions()
     {
-        if ($this->client_id === '') {
-            return collect();
-        }
-
-        $all = Category::query()
-            ->where('client_id', (int) $this->client_id)
+        $all = $this->usableBy(Category::query(), (int) $this->client_id ?: null)
             ->get(['id', 'parent_id', 'name_en']);
 
         $byId = $all->keyBy('id');
@@ -158,21 +172,22 @@ class CategoryList extends Component
 
     protected function rules(): array
     {
-        $clientId = (int) $this->client_id;
-        $parentId = $this->parent_id !== '' ? (int) $this->parent_id : null;
+        $clientId = (int) $this->client_id ?: null;
+        $parentId = (int) $this->parent_id ?: null;
 
         return [
-            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')],
+            'client_id' => ['nullable', 'integer', Rule::exists('clients', 'id')],
             'parent_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('categories', 'id')->where('client_id', $clientId),
-                function (string $attribute, mixed $value, \Closure $fail) use ($clientId) {
+                // A shared category can only sit under a shared parent.
+                Rule::exists('categories', 'id')->where(fn($q) => $this->usableBy($q, $clientId)),
+                function (string $attribute, mixed $value, \Closure $fail) {
                     if (! $this->editingId || ! $value) {
                         return;
                     }
 
-                    $all = Category::where('client_id', $clientId)->get(['id', 'parent_id']);
+                    $all = Category::get(['id', 'parent_id']);
 
                     if ((int) $value === $this->editingId) {
                         $fail(__('A category cannot be its own parent.'));
@@ -186,8 +201,14 @@ class CategoryList extends Component
                 'string',
                 'max:255',
                 Rule::unique('categories', 'name_en')
-                    ->where('client_id', $clientId)
-                    ->where(fn($q) => $parentId ? $q->where('parent_id', $parentId) : $q->whereNull('parent_id'))
+                    ->where(function ($q) use ($clientId, $parentId) {
+                        $parentId ? $q->where('parent_id', $parentId) : $q->whereNull('parent_id');
+
+                        // Client: check own + shared. Shared: check everyone.
+                        if ($clientId) {
+                            $this->usableBy($q, $clientId);
+                        }
+                    })
                     ->ignore($this->editingId),
             ],
             'name_kh' => ['nullable', 'string', 'max:255'],
@@ -198,7 +219,6 @@ class CategoryList extends Component
     protected function messages(): array
     {
         return [
-            'client_id.required' => __('Please select a client.'),
             'parent_id.exists' => __('The selected parent category does not exist or belongs to another client.'),
             'name_en.required' => __('The English category name is required.'),
             'name_en.unique' => __('This category name already exists under the selected parent.'),
@@ -213,32 +233,42 @@ class CategoryList extends Component
     {
         $this->resetPage();
     }
+
     public function updatedStatus(): void
     {
         $this->resetPage();
     }
+
     public function updatedClientFilter(): void
     {
         $this->resetPage();
     }
+
     public function updatedLevel(): void
     {
         $this->resetPage();
     }
+
     public function updatedPerPage(): void
     {
         $this->resetPage();
     }
+
     public function updatedView(): void
     {
         $this->view = $this->view === 'list' ? 'list' : 'table';
         $this->resetPage();
     }
 
-    /** Parents belong to one client, so changing client clears the parent. */
+    /** A shared parent stays valid when the client changes. */
     public function updatedClientId(): void
     {
-        $this->parent_id = '';
+        $isShared = $this->parent_id !== ''
+            && Category::whereKey((int) $this->parent_id)->whereNull('client_id')->exists();
+
+        if (! $isShared) {
+            $this->parent_id = '';
+        }
     }
 
     /* ---------------------------------------------------------------
@@ -252,13 +282,13 @@ class CategoryList extends Component
         $this->showForm = true;
     }
 
-    /** "Add sub-category" shortcut from a row. */
+    /** "Add sub-category" shortcut. Shared parents are allowed. */
     public function createChild(int $parentId): void
     {
-        $parent = $this->findAuthorized($parentId);
+        $parent = $this->baseQuery()->findOrFail($parentId);
 
         $this->resetForm();
-        $this->client_id = (string) $parent->client_id;
+        $this->client_id = (string) ($parent->client_id ?? $this->scopedClientId ?? $this->clientFilter);
         $this->parent_id = (string) $parent->id;
         $this->showForm = true;
     }
@@ -269,7 +299,7 @@ class CategoryList extends Component
 
         $this->resetForm();
         $this->editingId = $category->id;
-        $this->client_id = (string) $category->client_id;
+        $this->client_id = (string) ($category->client_id ?? '');
         $this->parent_id = (string) ($category->parent_id ?? '');
         $this->name_en = (string) $category->name_en;
         $this->name_kh = (string) $category->name_kh;
@@ -289,7 +319,7 @@ class CategoryList extends Component
 
         // The owner never changes after creation; client users stay inside their own client.
         if ($existing) {
-            $this->client_id = (string) $existing->client_id;
+            $this->client_id = (string) ($existing->client_id ?? '');
         } elseif ($this->scopedClientId) {
             $this->client_id = (string) $this->scopedClientId;
         }
@@ -303,7 +333,7 @@ class CategoryList extends Component
         $data = collect($validated)
             ->map(fn($v) => $v === '' ? null : $v)
             ->all();
-        $data['client_id'] = (int) $data['client_id'];
+        $data['client_id'] = $data['client_id'] !== null ? (int) $data['client_id'] : null;
         $data['parent_id'] = $data['parent_id'] !== null ? (int) $data['parent_id'] : null;
 
         if ($existing) {
@@ -316,7 +346,7 @@ class CategoryList extends Component
         }
 
         $this->closeForm();
-        $this->toast('success',   $message);
+        $this->toast('success', $message);
     }
 
     public function toggleStatus(int $id): void
@@ -363,6 +393,10 @@ class CategoryList extends Component
         $this->resetValidation();
     }
 
+    /* ---------------------------------------------------------------
+     | Render
+     * ------------------------------------------------------------- */
+
     public function render()
     {
         $base = $this->baseQuery();
@@ -378,8 +412,13 @@ class CategoryList extends Component
         $isGrouped = ! $this->scopedClientId;
         $mode = $this->view === 'list' ? 'list' : 'table';
 
-        $filtered = fn() => (clone $base)
-            ->when($isGrouped && $this->clientFilter !== '', fn($q) => $q->where('client_id', (int) $this->clientFilter))
+        // Filtering by a client shows its categories plus the shared ones.
+        $byClient = fn($q) => $q->when(
+            $isGrouped && $this->clientFilter !== '',
+            fn($q) => $this->usableBy($q, (int) $this->clientFilter)
+        );
+
+        $filtered = fn() => $byClient(clone $base)
             ->when($this->level === 'main', fn($q) => $q->whereNull('parent_id'))
             ->when($this->level === 'sub', fn($q) => $q->whereNotNull('parent_id'))
             ->when($this->status !== '', fn($q) => $q->where('is_active', $this->status === '1'))
@@ -392,16 +431,21 @@ class CategoryList extends Component
                 });
             });
 
+        // Shared categories first, then by client name.
         $orderByClient = fn($q) => $q
+            ->orderByRaw('categories.client_id IS NOT NULL')
             ->orderBy(Client::select('name_en')->whereColumn('clients.id', 'categories.client_id'))
             ->orderBy('name_en');
 
         $clientCols = 'client:id,name_en,name_kh,logo,is_active';
 
+        // Don't count other clients' sub-categories.
+        $childCount = ['children' => fn($q) => $this->visible($q)];
+
         if ($mode === 'table') {
             $categories = $filtered()
                 ->with([$clientCols, 'parent:id,name_en'])
-                ->withCount('children')
+                ->withCount($childCount)
                 ->when($isGrouped, $orderByClient, fn($q) => $q->orderBy('name_en'))
                 ->paginate($this->perPage);
 
@@ -412,8 +456,7 @@ class CategoryList extends Component
             return view('livewire.admin.catalog.category-list', compact('categories', 'groups', 'stats', 'isGrouped', 'mode'));
         }
 
-        $all = (clone $base)
-            ->when($isGrouped && $this->clientFilter !== '', fn($q) => $q->where('client_id', (int) $this->clientFilter))
+        $all = $byClient(clone $base)
             ->get(['id', 'parent_id', 'client_id'])
             ->keyBy('id');
 
@@ -453,31 +496,31 @@ class CategoryList extends Component
         $full = Category::query()
             ->whereIn('id', $ids)
             ->with($clientCols)
-            ->withCount('children')
+            ->withCount($childCount)
             ->get();
 
         $byId = $full->keyBy('id');
         $fullChildren = $full->groupBy('parent_id')
             ->map(fn($g) => $g->sortBy('name_en', SORT_NATURAL | SORT_FLAG_CASE)->values());
 
-        // Flatten depth-first into [category, depth] rows.
+        // Flatten depth-first. 'group' is the main category's owner.
         $rows = collect();
-        $walk = function ($category, int $depth) use (&$walk, &$rows, $fullChildren) {
-            $rows->push(['category' => $category, 'depth' => $depth]);
+        $walk = function ($category, int $depth, ?int $group) use (&$walk, &$rows, $fullChildren) {
+            $rows->push(['category' => $category, 'depth' => $depth, 'group' => $group]);
 
             foreach ($fullChildren[$category->id] ?? [] as $child) {
-                $walk($child, $depth + 1);
+                $walk($child, $depth + 1, $group);
             }
         };
 
         foreach ($categories->getCollection() as $root) {
             if (isset($byId[$root->id])) {
-                $walk($byId[$root->id], 0);
+                $walk($byId[$root->id], 0, $root->client_id);
             }
         }
 
         $groups = $isGrouped
-            ? $rows->groupBy(fn($r) => $r['category']->client_id)
+            ? $rows->groupBy('group')
             : collect([0 => $rows]);
 
         return view('livewire.admin.catalog.category-list', compact('categories', 'groups', 'stats', 'isGrouped', 'mode'));

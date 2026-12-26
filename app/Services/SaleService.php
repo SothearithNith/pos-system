@@ -431,6 +431,9 @@ class SaleService
         $added = 0.0;
         $cash = 0.0;
         $khr = 0.0;
+        $cashRow = null;
+        // the shift that receives the money (a due can be paid in a later shift)
+        $shiftId = CashShift::withoutGlobalScopes()->where('cashier_id', $userId)->where('status', 'open')->value('id');
 
         foreach ($payments as $p) {
             $amount = Money::number($p['amount'] ?? 0);
@@ -455,7 +458,8 @@ class SaleService
 
             $base = Money::convert($amount, $currency, $sale->currency, $khrRate);
 
-            $sale->payments()->forceCreate([
+            $row = $sale->payments()->forceCreate([
+                'cash_shift_id' => $shiftId,
                 'payment_method_id' => $method->id,
                 'amount' => $amount,
                 'currency' => $currency,
@@ -471,6 +475,7 @@ class SaleService
             $khr += $currency === 'KHR' ? $amount : 0;
             if ($method->is_cash) {
                 $cash += $base;
+                $cashRow ??= $row;
             }
         }
 
@@ -487,6 +492,12 @@ class SaleService
 
         if ($newChange > round($cash, 2) + 0.005) {
             throw new StockException('Overpayment can only be given back as cash change.');
+        }
+
+        // remember which notes went out, so the drawer can be counted
+        if ($newChange > 0 && $cashRow) {
+            $split = $khrRate > 0 ? Money::splitChange($newChange, $sale->currency, $khrRate) : ['usd' => $newChange, 'khr' => 0];
+            $cashRow->forceFill(['change_usd' => $split['usd'], 'change_khr' => $split['khr']])->save();
         }
 
         $sale->forceFill([
@@ -768,8 +779,7 @@ class SaleService
             ];
         }
 
-        $g = $customer->relationLoaded('group') ? $customer->group : $customer->group()->first();
-
+        $g = $customer->relationLoaded('group') ? $customer->group : $customer->group()->first(); 
         if ($g && $g->is_active && $g->discount_type && (float) $g->discount_value > 0) {
             return [
                 'source' => 'group',

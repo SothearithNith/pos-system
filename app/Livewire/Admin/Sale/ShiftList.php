@@ -10,6 +10,7 @@ use App\Models\Client;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\ShiftService;
+use App\Support\ShiftCash;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
@@ -61,12 +62,14 @@ class ShiftList extends Component
     public bool $showOpen = false;
     public $openRegisterId = '';
     public $openingCash = '';
+    public $openingCashKhr = '';
     public string $openPin = '';
     public string $openNote = '';
 
     // Close-shift modal
     public ?int $closingId = null;
     public $closingCash = '';
+    public $closingCashKhr = '';
     public string $closeNote = '';
 
     // Report modal
@@ -202,17 +205,19 @@ class ShiftList extends Component
     public function resetFilters(): void
     {
         $this->reset('search', 'status', 'clientFilter', 'registerFilter', 'cashierFilter');
-
         $this->from = $this->to = now()->toDateString();
-
         $this->resetPage();
     }
+
+    /* ----------------------------------------------------------------- */
+    /* Open shift                                                        */
+    /* ----------------------------------------------------------------- */
 
     public function startOpen(): void
     {
         abort_if(! $this->scopedClientId, 403);
 
-        $this->reset('openRegisterId', 'openingCash', 'openPin', 'openNote');
+        $this->reset('openRegisterId', 'openingCash', 'openingCashKhr', 'openPin', 'openNote');
         $this->resetValidation();
         $this->showOpen = true;
     }
@@ -232,11 +237,13 @@ class ShiftList extends Component
             'openRegisterId' => ['required', Rule::exists('cash_registers', 'id')
                 ->where('client_id', $this->scopedClientId)->where('is_active', true)],
             'openingCash' => ['required', 'numeric', 'min:0'],
+            'openingCashKhr' => ['nullable', 'numeric', 'min:0'],
             'openPin' => ['required', 'string', 'max:20'],
             'openNote' => ['nullable', 'string'],
         ], [], [
             'openRegisterId' => __('cash register'),
             'openingCash' => __('opening cash'),
+            'openingCashKhr' => __('opening cash (riel)'),
             'openPin' => __('POS PIN'),
             'openNote' => __('note'),
         ]);
@@ -265,12 +272,22 @@ class ShiftList extends Component
         $this->reset('openPin');
 
         try {
-            app(ShiftService::class)->open(
-                $user,
-                (int) $data['openRegisterId'],
-                (float) $data['openingCash'],
-                $data['openNote'] ?: null,
-            );
+            // both writes succeed together or not at all
+            DB::transaction(function () use ($user, $data) {
+                app(ShiftService::class)->open(
+                    $user,
+                    (int) $data['openRegisterId'],
+                    (float) $data['openingCash'],
+                    $data['openNote'] ?: null,
+                );
+
+                CashShift::withoutGlobalScopes()
+                    ->where('cashier_id', $user->id)
+                    ->where('status', 'open')
+                    ->firstOrFail()
+                    ->forceFill(['opening_cash_khr' => (float) ($data['openingCashKhr'] ?: 0)])
+                    ->save();
+            });
         } catch (StockException $e) {
             $this->toast($e->getMessage(), 'error');
 
@@ -283,7 +300,7 @@ class ShiftList extends Component
 
         $this->closeOpenModal();
         $this->resetPage();
-        $this->toast('sucees', __('Shift opened.'));
+        $this->toast(__('Shift opened.'), 'success');
     }
 
     /* ----------------------------------------------------------------- */
@@ -318,7 +335,7 @@ class ShiftList extends Component
             return;
         }
 
-        $this->reset('closingCash', 'closeNote');
+        $this->reset('closingCash', 'closingCashKhr', 'closeNote');
         $this->resetValidation();
         $this->viewingId = null;
         $this->closingId = $shift->id;
@@ -336,9 +353,11 @@ class ShiftList extends Component
 
         $data = $this->validate([
             'closingCash' => ['required', 'numeric', 'min:0'],
+            'closingCashKhr' => ['required', 'numeric', 'min:0'],
             'closeNote' => ['nullable', 'string'],
         ], [], [
             'closingCash' => __('closing cash'),
+            'closingCashKhr' => __('closing cash (riel)'),
             'closeNote' => __('note'),
         ]);
 
@@ -357,11 +376,25 @@ class ShiftList extends Component
         }
 
         try {
-            $shift = app(ShiftService::class)->close(
-                $target,
-                (float) $data['closingCash'],
-                $data['closeNote'] ?: null,
-            );
+            $shift = DB::transaction(function () use ($target, $data) {
+                $shift = app(ShiftService::class)->close(
+                    $target,
+                    (float) $data['closingCash'],
+                    $data['closeNote'] ?: null,
+                );
+
+                // replace the single-total figures with one per currency
+                $drawer = ShiftCash::expected($shift);
+                $shift->forceFill([
+                    'expected_cash' => $drawer['usd'],
+                    'difference' => round((float) $data['closingCash'] - $drawer['usd'], 2),
+                    'closing_cash_khr' => (float) $data['closingCashKhr'],
+                    'expected_cash_khr' => $drawer['khr'],
+                    'difference_khr' => round((float) $data['closingCashKhr'] - $drawer['khr']),
+                ])->save();
+
+                return $shift;
+            });
         } catch (StockException $e) {
             $this->closingId = null;
             $this->toast($e->getMessage(), 'error');
@@ -371,7 +404,7 @@ class ShiftList extends Component
 
         $this->closingId = null;
         $this->viewingId = $shift->id;
-        $this->toast('suceess', __('Shift closed.'));
+        $this->toast(__('Shift closed.'), 'success');
     }
 
     /* ----------------------------------------------------------------- */
@@ -387,9 +420,6 @@ class ShiftList extends Component
     {
         $this->viewingId = null;
     }
-
-
-    /* ----------------------------------------------------------------- */
 
     public function render()
     {
@@ -424,6 +454,7 @@ class ShiftList extends Component
             'open' => (clone $base)->where('status', 'open')->count(),
             'closed' => (clone $base)->where('status', 'closed')->count(),
             'difference' => round((float) (clone $base)->where('status', 'closed')->sum('difference'), 2),
+            'difference_khr' => round((float) (clone $base)->where('status', 'closed')->sum('difference_khr')),
         ];
 
         $myOpenShift = $this->scopedClientId
@@ -439,10 +470,10 @@ class ShiftList extends Component
         $closing = null;
         if ($this->closingId) {
             $shift = $this->scopedQuery()->with('register:id,code,name_en')->find($this->closingId);
-            $closing = $shift ? [
-                'shift' => $shift,
-                'expected' => round((float) $shift->opening_cash + $service->cashIn($shift->id), 2),
-            ] : null;
+            if ($shift) {
+                $drawer = ShiftCash::expected($shift);
+                $closing = ['shift' => $shift, 'expected' => $drawer['usd'], 'expected_khr' => $drawer['khr']];
+            }
         }
 
         $detail = null;
