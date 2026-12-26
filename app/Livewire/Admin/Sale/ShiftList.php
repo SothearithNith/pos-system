@@ -383,17 +383,7 @@ class ShiftList extends Component
                     $data['closeNote'] ?: null,
                 );
 
-                // replace the single-total figures with one per currency
-                $drawer = ShiftCash::expected($shift);
-                $shift->forceFill([
-                    'expected_cash' => $drawer['usd'],
-                    'difference' => round((float) $data['closingCash'] - $drawer['usd'], 2),
-                    'closing_cash_khr' => (float) $data['closingCashKhr'],
-                    'expected_cash_khr' => $drawer['khr'],
-                    'difference_khr' => round((float) $data['closingCashKhr'] - $drawer['khr']),
-                ])->save();
-
-                return $shift;
+                return ShiftCash::finalize($shift, (float) $data['closingCash'], (float) $data['closingCashKhr']);
             });
         } catch (StockException $e) {
             $this->closingId = null;
