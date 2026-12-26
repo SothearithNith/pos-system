@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('categories', function (Blueprint $t) {
             $t->id();
-            $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
+            $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
             $t->foreignId('parent_id')->nullable()->constrained('categories')->nullOnDelete();
             $t->string('name_en');
             $t->string('name_kh')->nullable();

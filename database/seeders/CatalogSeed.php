@@ -189,8 +189,7 @@ class CatalogSeed extends Seeder
                 $categoryIds = [];
                 foreach ($categories as $category) {
                     DB::table('categories')->updateOrInsert(
-                        [
-                            'client_id' => $client->id,
+                        [ 
                             'parent_id' => null,
                             'name_en' => $category['name_en'],
                         ],
@@ -261,7 +260,7 @@ class CatalogSeed extends Seeder
                         ->where('name_en', $brand['name_en'])
                         ->value('id');
                 }
- 
+
                 $variantIdBySku = [];
 
                 $standardProducts = [

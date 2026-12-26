@@ -350,7 +350,9 @@ class ProductFormPage extends Component
 
         return view('livewire.admin.catalog.product-form-page', [
             'formCategories' => $clientId
-                ? Category::where('client_id', $clientId)->orderBy('name_en')->get(['id', 'name_en'])
+                ? Category::where(fn($q) => $q->where('client_id', $clientId)->orWhereNull('client_id'))
+                ->orderBy('name_en')
+                ->get(['id', 'name_en'])
                 : collect(),
             'formBrands' => $clientId
                 ? Brand::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId))
