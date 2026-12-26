@@ -46,4 +46,20 @@ class ShiftCash
                 SUM(CASE WHEN p.currency = 'KHR' THEN p.amount ELSE 0 END) as khr")
             ->get();
     }
+
+    /** After ShiftService::close(): store each currency's figures. Web and API both use this. */
+    public static function finalize(CashShift $shift, float $countedUsd, float $countedKhr): CashShift
+    {
+        $drawer = self::expected($shift);
+
+        $shift->forceFill([
+            'expected_cash' => $drawer['usd'],
+            'difference' => round($countedUsd - $drawer['usd'], 2),
+            'closing_cash_khr' => $countedKhr,
+            'expected_cash_khr' => $drawer['khr'],
+            'difference_khr' => round($countedKhr - $drawer['khr']),
+        ])->save();
+
+        return $shift;
+    }
 }
