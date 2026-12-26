@@ -1282,5 +1282,7 @@
     "Exchange rate saved successfully.": "បានរក្សាទុកអត្រាប្តូរប្រាក់ដោយជោគជ័យ។",
     "Try adjusting your search or filters, or create a new product.": "សាកល្បងកែសម្រួលការស្វែងរក ឬតម្រងរបស់អ្នក ឬបង្កើតផលិតផលថ្មី។",
     "No categories found": "រកមិនឃើញប្រភេទទេ",
-    "Try changing your search or filters, or add a new category.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ឬតម្រងរបស់អ្នក ឬបន្ថែមប្រភេទថ្មី។"
+    "Try changing your search or filters, or add a new category.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ឬតម្រងរបស់អ្នក ឬបន្ថែមប្រភេទថ្មី។",
+    "Master users can only have platform roles.": "អ្នកប្រើប្រាស់កម្រិតមេ (Master users) អាចមានតួនាទីនៅក្នុងប្រព័ន្ធ (platform roles) បានតែប៉ុណ្ណោះ។",
+    "Set an exchange rate to accept riel.": "កំណត់អត្រាប្តូរប្រាក់ដើម្បីទទួលយកប្រាក់រៀល។"
 }

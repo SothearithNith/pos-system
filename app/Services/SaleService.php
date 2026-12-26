@@ -496,7 +496,11 @@ class SaleService
 
         // remember which notes went out, so the drawer can be counted
         if ($newChange > 0 && $cashRow) {
-            $split = $khrRate > 0 ? Money::splitChange($newChange, $sale->currency, $khrRate) : ['usd' => $newChange, 'khr' => 0];
+            $typed = collect($payments)->first(fn($p) => isset($p['change_usd']) || isset($p['change_khr'])) ?? [];
+            $split = Money::resolveChange($newChange, $khrRate, $typed['change_usd'] ?? '', $typed['change_khr'] ?? '');
+            if (! $split['ok']) {
+                throw new StockException('The change in USD and riel does not match the change due.');
+            }
             $cashRow->forceFill(['change_usd' => $split['usd'], 'change_khr' => $split['khr']])->save();
         }
 
@@ -779,7 +783,8 @@ class SaleService
             ];
         }
 
-        $g = $customer->relationLoaded('group') ? $customer->group : $customer->group()->first(); 
+        $g = $customer->relationLoaded('group') ? $customer->group : $customer->group()->first();
+
         if ($g && $g->is_active && $g->discount_type && (float) $g->discount_value > 0) {
             return [
                 'source' => 'group',

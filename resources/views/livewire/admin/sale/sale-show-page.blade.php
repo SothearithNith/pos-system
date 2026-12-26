@@ -10,12 +10,18 @@
     $dueRate = $this->khrRate ?: $sale->exchange_rate;
     $lastRate = (float) $sale->payments->last()?->exchange_rate;
     $split = Money::splitChange((float) $sale->change_amount, $sale->currency, $lastRate > 1 ? $lastRate : 0);
+    // prefer what the cashier really handed back
+    $givenUsd = (float) $sale->payments->sum('change_usd');
+    $givenKhr = (float) $sale->payments->sum('change_khr');
+    if ($givenUsd > 0 || $givenKhr > 0) {
+        $split = ['usd' => $givenUsd, 'khr' => $givenKhr];
+    }
 
     $card = 'rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10';
     $head = 'border-b border-slate-100 px-5 py-3.5 text-sm font-bold text-slate-900 dark:border-white/10 dark:text-white';
     $input = 'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10';
     $primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50';
-    $soft = 'inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200';
+    $soft = 'inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15';
 
     [$statusText, $statusClass, $statusIcon] = match ($sale->status) {
         'completed' => [__('Completed'), 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300', 'bi-check-circle-fill'],
@@ -27,7 +33,7 @@
 <div class="mx-auto max-w-6xl space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
-            <a href="{{ route('admin.sales') }}" wire:navigate class="flex h-10 w-10 items-center justify-center {{ $card }} text-slate-500 hover:text-indigo-600"><i class="bi bi-arrow-left"></i></a>
+            <a href="{{ route('admin.sales') }}" wire:navigate class="flex h-10 w-10 items-center justify-center {{ $card }} text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300"><i class="bi bi-arrow-left"></i></a>
             <div>
                 <div class="flex flex-wrap items-center gap-2">
                     <h1 class="font-mono text-lg font-bold text-slate-900 dark:text-white">{{ $sale->invoice_no }}</h1>
@@ -68,11 +74,11 @@
                             @endif
                             <div class="min-w-0 flex-1">
                                 <p class="truncate font-semibold text-slate-900 dark:text-white">{{ $item->product_name_en }}</p>
-                                <p class="truncate text-xs text-slate-500">{{ $item->variant_name_en }} · <span class="font-mono">{{ $item->sku }}</span></p>
-                                <p class="text-xs text-slate-400">
+                                <p class="truncate text-xs text-slate-500 dark:text-slate-400">{{ $item->variant_name_en }} · <span class="font-mono">{{ $item->sku }}</span></p>
+                                <p class="text-xs text-slate-400 dark:text-slate-500">
                                     {{ $item->quantity }} × {{ $money($item->unit_price) }}
                                     @if ($item->discount_amount > 0)
-                                        <span class="text-emerald-600">−{{ $money($item->discount_amount) }}</span>
+                                        <span class="text-emerald-600 dark:text-emerald-400">−{{ $money($item->discount_amount) }}</span>
                                     @endif
                                 </p>
                             </div>
@@ -91,9 +97,9 @@
                                 <span class="text-slate-700 dark:text-slate-200">
                                     <i class="bi {{ $p->paymentMethod?->is_cash ? 'bi-cash-stack' : 'bi-qr-code' }} mr-2 text-indigo-500"></i>
                                     {{ $p->paymentMethod?->name_en ?? '—' }}
-                                    <span class="ml-1 text-xs text-slate-400">{{ $p->reference_no }}</span>
+                                    <span class="ml-1 text-xs text-slate-400 dark:text-slate-500">{{ $p->reference_no }}</span>
                                     @if ($p->currency === 'KHR' && $p->exchange_rate > 1)
-                                        <span class="ml-1 text-xs text-emerald-600">$1 = {{ number_format($p->exchange_rate) }}៛</span>
+                                        <span class="ml-1 text-xs text-emerald-600 dark:text-emerald-400">$1 = {{ number_format($p->exchange_rate) }}៛</span>
                                     @endif
                                 </span>
                                 <b class="tabular-nums text-slate-900 dark:text-white">{{ $money($p->amount, $p->currency) }}</b>
@@ -110,7 +116,7 @@
                     </button>
                     <div x-show="open" x-cloak class="divide-y divide-slate-100 border-t border-slate-100 dark:divide-white/5 dark:border-white/10">
                         @foreach ($movements as $m)
-                            <div class="flex justify-between gap-3 px-5 py-2.5 text-xs text-slate-500">
+                            <div class="flex justify-between gap-3 px-5 py-2.5 text-xs text-slate-500 dark:text-slate-400">
                                 <span>{{ $m->note }}</span>
                                 <b>{{ \Illuminate\Support\Str::headline($m->type) }}</b>
                             </div>
@@ -123,10 +129,10 @@
         <div class="space-y-4 lg:sticky lg:top-4">
             <div class="{{ $card }} space-y-3 p-5">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15"><i class="bi bi-person"></i></span>
+                    <span class="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300"><i class="bi bi-person"></i></span>
                     <div class="min-w-0">
                         <p class="truncate text-sm font-semibold text-slate-900 dark:text-white">{{ $sale->customer?->name_en ?? __('Walk-in') }}</p>
-                        <p class="text-xs text-slate-400">{{ $sale->customer?->phone }}</p>
+                        <p class="text-xs text-slate-400 dark:text-slate-500">{{ $sale->customer?->phone }}</p>
                     </div>
                 </div>
 
@@ -136,7 +142,7 @@
                         <dd class="tabular-nums">{{ $money($sale->subtotal) }}</dd>
                     </div>
                     @if ($sale->discount_amount > 0)
-                        <div class="flex justify-between text-emerald-600">
+                        <div class="flex justify-between text-emerald-600 dark:text-emerald-400">
                             <dt>{{ __('Discount') }} ({{ __($sale->discount_source) }})</dt>
                             <dd class="tabular-nums">−{{ $money($sale->discount_amount) }}</dd>
                         </div>
@@ -159,7 +165,7 @@
                         <dd><x-dual-money :usd="$sale->paid_amount" :rate="$sale->exchange_rate" :currency="$sale->currency" /></dd>
                     </div>
                     @if ($remainingDue > 0)
-                        <div class="flex items-start justify-between font-semibold text-amber-600">
+                        <div class="flex items-start justify-between font-semibold text-amber-600 dark:text-amber-400">
                             <dt>{{ __('Remaining Due') }}</dt>
                             <dd><x-dual-money :usd="$remainingDue" :rate="$dueRate" :currency="$sale->currency" /></dd>
                         </div>
@@ -169,7 +175,7 @@
                             <dd class="text-right tabular-nums">
                                 {{ $money($sale->change_amount) }}
                                 @if ($split['khr'] > 0)
-                                    <span class="block text-xs text-emerald-600">${{ $split['usd'] }} + {{ number_format($split['khr']) }}៛</span>
+                                    <span class="block text-xs text-emerald-600 dark:text-emerald-400">${{ $split['usd'] }} + {{ number_format($split['khr']) }}៛</span>
                                 @endif
                             </dd>
                         </div>
@@ -193,7 +199,7 @@
 
             @if ($canOperate && $sale->status === 'completed')
                 <div x-data="{ open: @js($errors->has('reason')) }" class="{{ $card }} p-4">
-                    <button type="button" @click="open = !open" class="w-full text-sm font-semibold text-rose-600"><i class="bi bi-x-octagon"></i> {{ __('Void this sale') }}</button>
+                    <button type="button" @click="open = !open" class="w-full text-sm font-semibold text-rose-600 dark:text-rose-300"><i class="bi bi-x-octagon"></i> {{ __('Void this sale') }}</button>
                     <div x-show="open" x-cloak class="mt-3 space-y-2">
                         <input type="text" wire:model="reason" maxlength="255" placeholder="{{ __('Reason') }}" class="{{ $input }}">
                         @error('reason')

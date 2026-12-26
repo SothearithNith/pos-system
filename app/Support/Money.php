@@ -112,4 +112,34 @@ class Money
             'khr' => (int) floor(($cents % 100) * $rate / 10000) * 100,
         ];
     }
+
+    /**
+     * The change the cashier hands back, in USD and riel. A blank box is worked
+     * out from the other one. diff = riel still to give (negative = too much).
+     */
+    public static function resolveChange(float $change, float $rate, mixed $usd = '', mixed $khr = ''): array
+    {
+        if ($rate <= 0) {
+            return ['usd' => round($change, 2), 'khr' => 0, 'diff' => 0, 'ok' => true];
+        }
+
+        $hasUsd = trim((string) $usd) !== '';
+        $hasKhr = trim((string) $khr) !== '';
+
+        if (! $hasUsd && ! $hasKhr) {
+            return self::splitChange($change, 'USD', $rate) + ['diff' => 0, 'ok' => true];
+        }
+
+        $k = $hasKhr ? self::number($khr) : 0.0;
+        $u = $hasUsd ? self::number($usd) : max(floor(round($change - $k / $rate, 2)), 0);
+
+        if (! $hasKhr) {
+            $k = max(floor(round(($change - $u) * $rate, 2) / 100) * 100, 0);
+        }
+
+        $diff = (int) round(($change - $u) * $rate - $k);
+
+        // under 100 riel is rounding
+        return ['usd' => $u, 'khr' => $k, 'diff' => $diff, 'ok' => abs($diff) < 100 && $u >= 0 && $k >= 0];
+    }
 }
