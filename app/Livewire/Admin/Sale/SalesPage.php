@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\Customer;
 use App\Models\User;
 use App\Services\SaleService;
+use App\Support\Money;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\On;
@@ -20,7 +21,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.app')]
 class SalesPage extends Component
 {
-    use InteractsWithSales, WithPagination,  ScopesLocations;
+    use InteractsWithSales, WithPagination, ScopesLocations;
 
     #[Url] public string $search = '';
     #[Url] public string $status = '';
@@ -139,19 +140,27 @@ class SalesPage extends Component
                     ->where(fn($c) => $c->where('name_en', 'ilike', $term)->orWhere('phone', 'ilike', $term))
                     ->select('id'))));
 
-        $completedBase = (clone $base)->where('status', 'completed');
+        $completed = (clone $base)->where('status', 'completed');
+        $owing = (clone $completed)->whereIn('payment_status', ['unpaid', 'partial']);
+
+        // today's rate is used only for old rows saved without a real rate
+        $today = $client ? Money::usdToKhr($client) : 0;
+        $rate = 'CASE WHEN exchange_rate > 1 THEN exchange_rate ELSE ? END';
+        $due = "GREATEST(total - paid_amount, 0) / CASE WHEN currency = 'KHR' THEN NULLIF(exchange_rate, 0) ELSE 1 END";
+        $sum = fn($query, string $sql, array $bind = []) => (float) (clone $query)
+            ->selectRaw("COALESCE(SUM($sql), 0) as s", $bind)
+            ->value('s');
 
         $stats = [
             'total' => (clone $base)->count(),
-            'completed' => (clone $completedBase)->count(),
+            'completed' => (clone $completed)->count(),
             'hold' => (clone $base)->where('status', 'hold')->count(),
             'void' => (clone $base)->where('status', 'void')->count(),
-            'revenue' => (float) (clone $completedBase)->sum('total_base'),
-            'due_count' => (clone $completedBase)->whereIn('payment_status', ['unpaid', 'partial'])->count(),
-            'due_total' => (float) (clone $completedBase)
-                ->whereIn('payment_status', ['unpaid', 'partial'])
-                ->selectRaw('COALESCE(SUM(GREATEST(total - paid_amount, 0)), 0) as due')
-                ->value('due'),
+            'revenue' => (float) (clone $completed)->sum('total_base'),
+            'revenue_khr' => $sum($completed, "total_base * $rate", [$today]),
+            'due_count' => (clone $owing)->count(),
+            'due_total' => $sum($owing, $due),
+            'due_khr' => $sum($owing, "($due) * $rate", [$today]),
         ];
 
         $sales = $base

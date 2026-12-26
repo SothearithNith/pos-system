@@ -117,6 +117,7 @@ return new class extends Migration
             $t->id();
             $t->foreignUuid('sale_id')->constrained('sales')->cascadeOnDelete();
             $t->foreignId('payment_method_id')->constrained('payment_methods')->restrictOnDelete();
+            $t->foreignId('exchange_rate_id')->nullable()->constrained('exchange_rates')->restrictOnDelete();
             // Actual received amount
             $t->decimal('amount', 12, 2);
             // USD | KHR

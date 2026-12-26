@@ -14,36 +14,21 @@ use App\Models\Sale;
 use App\Models\Stock;
 use App\Models\User;
 use App\Models\Variant;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
-use Livewire\Attributes\On;
 
 class SaleService
 {
     public function __construct(private StockService $stock) {}
-    #[On('sales-delete')]
-    public function delete($id, SaleService $service): void
-    {
-        $this->guardOperator();
-        $sale = $this->findSale($id);
-
-        if ($sale->status !== 'hold') {
-            $this->toast('error', __('Only held sales can be deleted.'));
-
-            return;
-        }
-
-        if ($this->attempt(fn() => $service->deleteHold($sale, auth()->user()))) {
-            $this->toast('success', __('Held sale deleted and stock returned.'));
-        }
-    }
 
     public function create(User $user, array $data): Sale
     {
         return DB::transaction(function () use ($user, $data) {
             $shift = $this->openShift($user);
             $locationId = $shift->register->location_id;
-            $rate = (float) ($data['exchange_rate'] ?? 1);
-            $rate = $rate > 0 ? $rate : 1.0;
+            $this->assertUsd($data['currency'] ?? 'USD');
+            // from the server, never from the browser/API
+            $snapshot = Money::snapshot($user->client_id);
 
             $customer = $this->resolveCustomer($user, $data);
 
@@ -65,8 +50,8 @@ class SaleService
                     type: 'invoice',
                     prefix: 'INV',
                 ),
-                'currency' => $data['currency'] ?? 'USD',
-                'exchange_rate' => $rate,
+                'currency' => 'USD',
+                'exchange_rate' => $snapshot['exchange_rate'],
                 'subtotal' => $subtotal,
                 'discount_id' => $discountId,
                 'discount_source' => $source,
@@ -75,7 +60,7 @@ class SaleService
                 'discount_amount' => $amount,
                 'tax_amount' => 0,
                 'total' => $total,
-                'total_base' => round($total * $rate, 2),
+                'total_base' => $total, // base currency is USD
                 'paid_amount' => 0,
                 'change_amount' => 0,
                 'payment_status' => $total > 0 ? 'unpaid' : 'paid',
@@ -84,6 +69,9 @@ class SaleService
                 'created_by' => $user->id,
                 'sold_at' => now(),
             ]);
+
+            // forceFill: not lost if the column is missing from $fillable
+            $sale->forceFill(['exchange_rate_id' => $snapshot['exchange_rate_id']])->save();
 
             $sale->items()->createMany($lines);
 
@@ -141,8 +129,8 @@ class SaleService
 
             $customerId = array_key_exists('customer_id', $data) ? $data['customer_id'] : $s->customer_id;
             $customer = $customerId ? Customer::with('group')->find($customerId) : null;
-            $rate = (float) ($data['exchange_rate'] ?? $s->exchange_rate);
-            $rate = $rate > 0 ? $rate : 1.0;
+            $this->assertUsd($data['currency'] ?? $s->currency);
+            $snapshot = Money::snapshot($s->client_id);
 
             $lines = $this->buildLines($s->location_id, $data['items']);
             $subtotal = round(collect($lines)->sum('line_total'), 2);
@@ -154,10 +142,10 @@ class SaleService
             $s->items()->delete();
             $s->items()->createMany($lines);
 
+            $s->forceFill($snapshot)->save();
+
             $s->update([
                 'customer_id' => $customer?->id,
-                'currency' => $data['currency'] ?? $s->currency,
-                'exchange_rate' => $rate,
                 'subtotal' => $subtotal,
                 'discount_id' => $discountId,
                 'discount_source' => $source,
@@ -165,7 +153,7 @@ class SaleService
                 'discount_value' => $value,
                 'discount_amount' => $amount,
                 'total' => $total,
-                'total_base' => round($total * $rate, 2),
+                'total_base' => $total,
                 'note' => array_key_exists('note', $data) ? $data['note'] : $s->note,
             ]);
 
@@ -206,7 +194,7 @@ class SaleService
 
             $payments = $this->paymentsFor($payMode, (float) $s->total, $payments);
 
-            $s->update(['cash_shift_id' => $shift->id]);
+            $s->forceFill(['cash_shift_id' => $shift->id, ...Money::snapshot($s->client_id)])->save();
             $this->finalizePaymentAndStats($s, $user, $payments);
 
             return $s->refresh();
@@ -335,7 +323,6 @@ class SaleService
                 continue;
             }
 
-
             $this->stock->move(
                 clientId: $sale->client_id,
                 locationId: $sale->location_id,
@@ -350,6 +337,7 @@ class SaleService
             );
         }
     }
+
     private function resolveComboComponent(Variant $component, Variant $comboVariant): Variant
     {
         if (! $comboVariant->size_id || $component->size_id === $comboVariant->size_id) {
@@ -417,6 +405,7 @@ class SaleService
             );
         }
     }
+
     private function variantCost(int $locationId, string $variantId, float $fallback = 0): float
     {
         $avg = (float) Stock::withoutGlobalScopes()
@@ -427,10 +416,12 @@ class SaleService
         return $avg > 0 ? $avg : $fallback;
     }
 
+    /** Accepts USD and KHR rows on the same sale. */
     private function savePayments(Sale $sale, array $payments, int $userId, bool $append = false): void
     {
         $total = (float) $sale->total;
-        $rate = (float) $sale->exchange_rate > 0 ? (float) $sale->exchange_rate : 1.0;
+        $snapshot = Money::snapshot($sale->client_id); // from the server, never from the browser/API
+        $khrRate = $snapshot['exchange_rate_id'] ? (float) $snapshot['exchange_rate'] : 0.0;
 
         $methods = PaymentMethod::withoutGlobalScopes()
             ->whereIn('id', collect($payments)->pluck('payment_method_id'))
@@ -439,42 +430,57 @@ class SaleService
 
         $added = 0.0;
         $cash = 0.0;
+        $khr = 0.0;
 
         foreach ($payments as $p) {
-            $amount = (float) ($p['amount'] ?? 0);
+            $amount = Money::number($p['amount'] ?? 0);
             if ($amount <= 0) {
                 continue;
             }
 
-            $currency = $p['currency'] ?? $sale->currency;
-            $payRate = $currency === $sale->currency ? $rate : (float) ($p['exchange_rate'] ?? 0);
-
-            if ($payRate <= 0) {
-                throw new StockException("Exchange rate is required for {$currency} payments.");
+            $currency = strtoupper(($p['currency'] ?? '') ?: $sale->currency);
+            if (! in_array($currency, ['USD', 'KHR'], true)) {
+                throw new StockException('Only USD and KHR are accepted.');
+            }
+            if ($currency !== $sale->currency && $khrRate <= 0) {
+                throw new StockException('Set the exchange rate first.');
             }
 
-            $base = round($amount * $payRate / $rate, 2);
+            $method = $methods->get($p['payment_method_id'])
+                ?? throw new StockException('Payment method not found.');
 
-            $sale->payments()->create([
-                'payment_method_id' => $p['payment_method_id'],
+            if ($currency === 'KHR' && $sale->currency !== 'KHR' && ! $method->is_cash) {
+                throw new StockException('Riel is accepted with a cash method only.');
+            }
+
+            $base = Money::convert($amount, $currency, $sale->currency, $khrRate);
+
+            $sale->payments()->forceCreate([
+                'payment_method_id' => $method->id,
                 'amount' => $amount,
                 'currency' => $currency,
-                'exchange_rate' => $payRate,
-                'amount_base' => $base,
+                // riel per USD on the day of this payment
+                ...$snapshot,
+                'amount_base' => round($base, 2),
                 'reference_no' => $p['reference_no'] ?? null,
                 'created_by' => $userId,
                 'paid_at' => now(),
             ]);
 
             $added += $base;
-            if ($methods[$p['payment_method_id']]?->is_cash) {
+            $khr += $currency === 'KHR' ? $amount : 0;
+            if ($method->is_cash) {
                 $cash += $base;
             }
         }
 
-        $added = round($added, 2);
         $previouslyPaid = $append ? (float) $sale->paid_amount : 0.0;
-        $totalPaid = round($previouslyPaid + $added, 2);
+        $totalPaid = $previouslyPaid + $added;
+        if (Money::isRoundingShort($total, $totalPaid, $khr, $sale->currency, $khrRate)) {
+            $totalPaid = $total;
+        }
+        $totalPaid = round($totalPaid, 2);
+
         $change = max(round($totalPaid - $total, 2), 0);
         $previousChange = $append ? (float) $sale->change_amount : 0.0;
         $newChange = max(round($change - $previousChange, 2), 0);
@@ -798,12 +804,17 @@ class SaleService
             return;
         }
 
-        $discount = round(((float)$sale->discount_amount + (float) $sale->items()->sum('discount_amount')) * (float)$sale->exchange_rate, 2);
+        $discount = round(Money::convert(
+            (float) $sale->discount_amount + (float) $sale->items()->sum('discount_amount'),
+            $sale->currency,
+            'USD',
+            (float) $sale->exchange_rate,
+        ), 2);
 
         $c->forceFill([
             'total_spent' => max(round((float) $c->total_spent + $sign * (float) $sale->total_base, 2), 0),
             'total_orders' => max($c->total_orders + $sign, 0),
-            'total_discount' => max(round((float)$c->total_discount + $sign * $discount, 2), 0),
+            'total_discount' => max(round((float) $c->total_discount + $sign * $discount, 2), 0),
         ]);
 
         if ($sign > 0) {
@@ -819,12 +830,20 @@ class SaleService
 
             $current = $c->customer_group_id ? CustomerGroup::withoutGlobalScopes()->find($c->customer_group_id) : null;
 
-            if ($best && (!$current || (float) $best->min_total_spent > (float)$current->min_total_spent)) {
+            if ($best && (! $current || (float) $best->min_total_spent > (float) $current->min_total_spent)) {
                 $c->customer_group_id = $best->id;
             }
         }
 
         $c->save();
+    }
+
+    /** Variant prices are USD, so the sale is USD. Riel is a way of paying. */
+    private function assertUsd(string $currency): void
+    {
+        if (strtoupper($currency) !== 'USD') {
+            throw new StockException('Sales are priced in USD. Riel is accepted as payment.');
+        }
     }
 
     private function openShift(User $user): CashShift
