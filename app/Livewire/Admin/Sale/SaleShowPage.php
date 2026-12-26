@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin\Sale;
 
 use App\Livewire\Concerns\InteractsWithSales;
+use App\Livewire\Concerns\PaysInKhr;
 use App\Models\User;
 use App\Services\SaleService;
 use App\Services\SaleTelegramMessage;
@@ -18,7 +19,7 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class SaleShowPage extends Component
 {
-    use InteractsWithSales;
+    use InteractsWithSales, PaysInKhr;
 
     #[Locked] public $saleId;
 
@@ -45,39 +46,33 @@ class SaleShowPage extends Component
             }
         }
     }
- 
+
     public function checkout(SaleService $service): void
     {
         $this->guardOperator();
         $sale = $this->findSale($this->saleId);
         $wasHold = $sale->status === 'hold';
 
-        $cleaned = collect($this->cleanPayments())
-            ->map(fn($p) => isset($p['amount']) ? [...$p, 'amount' => (float) $p['amount']] : $p)
-            ->values()
-            ->all();
+        // USD row + riel row
+        $cleaned = $this->withKhr($this->cleanPayments());
 
-        $rules = ((float) $sale->total > 0 || $sale->status === 'completed')
-            ? Rules::payments($this->scopedClientId, 'required')
-            : [];
-
-        $data = $rules
-            ? Validator::make(['payments' => $cleaned], $rules)->validate()
-            : ['payments' => $cleaned];
+        if ((float) $sale->total > 0 || $sale->status === 'completed') {
+            Validator::make(['payments' => $cleaned], Rules::payments($this->scopedClientId, 'required'))->validate();
+        }
 
         // remember what was already paid, so the message shows only the new payment
         $before = $sale->payments()->get()->modelKeys();
 
-        $updated = $this->attempt(function () use ($service, $sale, $data, $wasHold) {
+        $updated = $this->attempt(function () use ($service, $sale, $cleaned, $wasHold) {
             if ($wasHold) {
-                return $service->checkout($sale, auth()->user(), $data['payments'] ?? []);
+                return $service->checkout($sale, auth()->user(), $cleaned);
             }
 
-            return $service->addPayment($sale, auth()->user(), $data['payments'] ?? []);
+            return $service->addPayment($sale, auth()->user(), $cleaned);
         });
 
         if ($updated) {
-            $this->reset('payments');
+            $this->reset('payments', 'khrReceived');
             $this->prefillPayment($updated);
             $this->toast('success', __('Payment recorded for :no.', ['no' => $sale->invoice_no]));
             $new = array_values(array_diff($updated->payments()->get()->modelKeys(), $before));
@@ -153,7 +148,7 @@ class SaleShowPage extends Component
             'images' => $this->variantImages($sale->items->pluck('variant_id')),
             'movements' => $sale->stockMovements(),
             'cashier' => User::query()->whereKey($sale->created_by)->value('name_en'),
-            'summary' => $this->paymentSummary($remainingDue, $sale->currency, (float) $sale->exchange_rate),
+            'summary' => $this->tender($remainingDue, $sale->currency),
             'methods' => $this->paymentMethods(),
         ]);
     }

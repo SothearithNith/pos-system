@@ -5,6 +5,7 @@ namespace App\Livewire\Admin\Sale;
 use App\Exceptions\StockException;
 use App\Http\Requests\Api\V1\SaleRequest;
 use App\Livewire\Concerns\InteractsWithSales;
+use App\Livewire\Concerns\PaysInKhr;
 use App\Models\Customer;
 use App\Models\Discount;
 use App\Models\Product;
@@ -25,7 +26,7 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class SaleFormPage extends Component
 {
-    use InteractsWithSales;
+    use InteractsWithSales, PaysInKhr;
 
     #[Locked] public $saleId = null;
 
@@ -46,7 +47,7 @@ class SaleFormPage extends Component
     public string $currency = 'USD';
     public $exchange_rate = 1;
     public string $coupon_code = '';
-    // CHANGED 1: default type is percent. An empty value means "no discount".
+    // default type is percent. An empty value means "no discount".
     public array $discount = ['type' => 'percent', 'value' => ''];
     public string $note = '';
     public array $items = [];
@@ -105,7 +106,6 @@ class SaleFormPage extends Component
             'variant' => $i->variant_name_en,
             'price' => (float) $i->unit_price,
             'quantity' => (int) $i->quantity,
-            // CHANGED 2: default type is percent
             'discount_type' => $i->discount_type ?: 'percent',
             'discount_value' => $i->discount_type ? (float) $i->discount_value : '',
         ])->values()->all();
@@ -223,7 +223,6 @@ class SaleFormPage extends Component
             'variant' => $v->name_en,
             'price' => (float) $v->price,
             'quantity' => 1,
-            // CHANGED 3: default type is percent, empty value = no discount
             'discount_type' => 'percent',
             'discount_value' => '',
         ];
@@ -274,7 +273,7 @@ class SaleFormPage extends Component
     public function clearCart(): void
     {
         // reset('discount') goes back to the default: percent, empty value
-        $this->reset('items', 'payments', 'coupon_code', 'discount', 'note');
+        $this->reset('items', 'payments', 'khrReceived', 'coupon_code', 'discount', 'note');
         $this->payMode = 'full';
         $this->selectDefaultCustomer();
         $this->resetValidation();
@@ -317,6 +316,7 @@ class SaleFormPage extends Component
     public function setPayMode(string $mode, float $total): void
     {
         $this->payMode = $mode;
+        $this->reset('khrReceived');
         $this->resetValidation();
 
         if ($mode === 'due') {
@@ -338,7 +338,7 @@ class SaleFormPage extends Component
     {
         $this->step = 'shop';
         $this->payMode = 'full';
-        $this->reset('payments');
+        $this->reset('payments', 'khrReceived');
         $this->resetValidation();
     }
 
@@ -385,7 +385,7 @@ class SaleFormPage extends Component
 
                 return $hold
                     ? $updated
-                    : $service->checkout($updated, auth()->user(), $data['payments'] ?? [], $data['pay_mode']); // NEW arg
+                    : $service->checkout($updated, auth()->user(), $data['payments'] ?? [], $data['pay_mode']);
             }
 
             return $service->create(auth()->user(), $data);
@@ -583,11 +583,12 @@ class SaleFormPage extends Component
     {
         $payload = $this->payload($skipPayments);
 
-        if (! $skipPayments && $this->payMode !== 'due' && $this->payments) {
-            $payload['payments'] = collect($this->cleanPayments())
-                ->map(fn($p) => isset($p['amount']) ? [...$p, 'amount' => (float) $p['amount']] : $p)
-                ->values()
-                ->all();
+        // USD row + riel row
+        if (! $skipPayments && $this->payMode !== 'due') {
+            $rows = $this->withKhr($this->payments ? $this->cleanPayments() : []);
+            if ($rows) {
+                $payload['payments'] = $rows;
+            }
         }
 
         $request = new SaleRequest();
@@ -608,14 +609,19 @@ class SaleFormPage extends Component
         }
 
         try {
-            return Validator::make($payload, $rules, $request->messages())->validate();
+            $data = Validator::make($payload, $rules, $request->messages())->validate();
         } catch (\Illuminate\Validation\ValidationException $e) {
             $this->toast('error', $e->validator->errors()->first());
 
             throw $e;
         }
-    }
 
+        if (! $skipPayments && isset($payload['payments'])) {
+            $data['payments'] = $payload['payments']; // keep currency on every row
+        }
+
+        return $data;
+    }
 
     private function quote(SaleService $service): array
     {
@@ -691,10 +697,18 @@ class SaleFormPage extends Component
 
         if ($sale->status !== 'hold') {
             $this->toast('error', __('Only held sales can be deleted.'));
+
             return;
         }
 
-        if ($this->attempt(fn() => $service->deleteHold($sale, auth()->user()))) {
+        // deleteHold() returns nothing, so report success from inside the attempt
+        $deleted = $this->attempt(function () use ($service, $sale) {
+            $service->deleteHold($sale, auth()->user());
+
+            return true;
+        });
+
+        if ($deleted) {
             $this->toast('success', __('Held sale deleted and stock returned.'));
         }
     }
@@ -766,7 +780,8 @@ class SaleFormPage extends Component
                 ->groupBy(fn($v) => $v->color_id ? (string) $v->color_id : 'none');
         }
 
-        $summary = $this->paymentSummary($quote['total'] ?? 0, strtoupper($this->currency ?: 'USD'), (float) $this->exchange_rate);
+        // USD + KHR together
+        $summary = $this->tender((float) ($quote['total'] ?? 0), strtoupper($this->currency ?: 'USD'));
         $methods = $this->paymentMethods();
         $myShift = $this->myShift();
 
