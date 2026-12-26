@@ -6,9 +6,23 @@ use App\Support\Money;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 
+/**
+ * Riel cash next to the normal payment row. Save as app/Livewire/Concerns/PaysInKhr.php
+ * Needs InteractsWithSales ($payments, $scopedClientId, paymentMethods()).
+ */
 trait PaysInKhr
 {
     public string $khrReceived = '';
+
+    // change handed back, as typed by the cashier
+    public string $changeUsd = '';
+
+    public string $changeKhr = '';
+
+    public function changeIn(string $currency): void
+    {
+        [$this->changeUsd, $this->changeKhr] = $currency === 'KHR' ? ['0', ''] : ['', '0'];
+    }
 
     #[Computed]
     public function khrRate(): float
@@ -41,7 +55,7 @@ trait PaysInKhr
 
         $khr = $this->khr();
         if ($khr <= 0) {
-            return $rows;
+            return $this->withChange($rows);
         }
 
         $error = match (true) {
@@ -59,6 +73,21 @@ trait PaysInKhr
             'currency' => 'KHR',
             'exchange_rate' => $this->khrRate, // the service reads its own rate again
         ];
+
+        return $this->withChange($rows);
+    }
+
+    /** Send the typed change along with the cash row */
+    protected function withChange(array $rows): array
+    {
+        $cashId = (string) $this->cashMethod()?->id;
+
+        foreach ($rows as $i => $row) {
+            if ($cashId !== '' && (string) $row['payment_method_id'] === $cashId) {
+                $rows[$i] = [...$row, 'change_usd' => $this->changeUsd, 'change_khr' => $this->changeKhr];
+                break;
+            }
+        }
 
         return $rows;
     }
@@ -90,7 +119,7 @@ trait PaysInKhr
             'paid' => $paid,
             'balance' => $balance,
             'change' => $change,
-            'change_split' => Money::splitChange($change, $currency, $rate),
+            'change_split' => Money::resolveChange($change, $rate, $this->changeUsd, $this->changeKhr),
             'usd_needed' => max(round($due - $riel, 2), 0),
         ];
     }

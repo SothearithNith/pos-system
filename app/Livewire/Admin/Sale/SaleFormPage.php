@@ -273,7 +273,7 @@ class SaleFormPage extends Component
     public function clearCart(): void
     {
         // reset('discount') goes back to the default: percent, empty value
-        $this->reset('items', 'payments', 'khrReceived', 'coupon_code', 'discount', 'note');
+        $this->reset('items', 'payments', 'khrReceived', 'changeUsd', 'changeKhr', 'coupon_code', 'discount', 'note');
         $this->payMode = 'full';
         $this->selectDefaultCustomer();
         $this->resetValidation();
@@ -316,7 +316,7 @@ class SaleFormPage extends Component
     public function setPayMode(string $mode, float $total): void
     {
         $this->payMode = $mode;
-        $this->reset('khrReceived');
+        $this->reset('khrReceived', 'changeUsd', 'changeKhr');
         $this->resetValidation();
 
         if ($mode === 'due') {
@@ -338,7 +338,7 @@ class SaleFormPage extends Component
     {
         $this->step = 'shop';
         $this->payMode = 'full';
-        $this->reset('payments', 'khrReceived');
+        $this->reset('payments', 'khrReceived', 'changeUsd', 'changeKhr');
         $this->resetValidation();
     }
 

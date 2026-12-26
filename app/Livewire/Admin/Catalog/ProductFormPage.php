@@ -161,22 +161,29 @@ class ProductFormPage extends Component
         unset($this->comboItems[$index]);
         $this->comboItems = array_values($this->comboItems);
     }
-
-    /* ------------------------------------------------------------------ */
-    /*  Save                                                               */
-    /* ------------------------------------------------------------------ */
-
     protected function rules(): array
     {
-        $clientId = $this->effectiveClientId();
+        $clientId = (int) $this->effectiveClientId();
 
         return [
             'client_id' => [$this->scopedClientId ? 'nullable' : 'required', 'exists:clients,id'],
             'type' => ['required', 'integer', Rule::in([0, 1, 2])],
-            'category_id' => ['nullable', Rule::exists('categories', 'id')->where('client_id', $clientId)],
+            'category_id' => [
+                'nullable',
+                // Shared (no client) OR this client's own category.
+                Rule::exists('categories', 'id')->where(
+                    fn($q) => $q->where(
+                        fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId)
+                    )
+                ),
+            ],
             'brand_id' => [
                 'nullable',
-                Rule::exists('brands', 'id')->where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId)),
+                Rule::exists('brands', 'id')->where(
+                    fn($q) => $q->where(
+                        fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId)
+                    )
+                ),
             ],
             'name_en' => [
                 'required',
@@ -349,11 +356,11 @@ class ProductFormPage extends Component
             : collect();
 
         return view('livewire.admin.catalog.product-form-page', [
-            'formCategories' => $clientId
-                ? Category::where(fn($q) => $q->where('client_id', $clientId)->orWhereNull('client_id'))
+            'formCategories' => Category::query()
+                ->where(fn($q) => $q->whereNull('client_id')
+                    ->when($clientId, fn($q) => $q->orWhere('client_id', $clientId)))
                 ->orderBy('name_en')
-                ->get(['id', 'name_en'])
-                : collect(),
+                ->get(['id', 'name_en']),
             'formBrands' => $clientId
                 ? Brand::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId))
                 ->orderBy('name_en')->get(['id', 'name_en'])

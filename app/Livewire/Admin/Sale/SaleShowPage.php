@@ -72,7 +72,7 @@ class SaleShowPage extends Component
         });
 
         if ($updated) {
-            $this->reset('payments', 'khrReceived');
+            $this->reset('payments', 'khrReceived', 'changeUsd', 'changeKhr');
             $this->prefillPayment($updated);
             $this->toast('success', __('Payment recorded for :no.', ['no' => $sale->invoice_no]));
             $new = array_values(array_diff($updated->payments()->get()->modelKeys(), $before));

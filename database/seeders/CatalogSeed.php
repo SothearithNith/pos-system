@@ -189,7 +189,7 @@ class CatalogSeed extends Seeder
                 $categoryIds = [];
                 foreach ($categories as $category) {
                     DB::table('categories')->updateOrInsert(
-                        [ 
+                        [
                             'parent_id' => null,
                             'name_en' => $category['name_en'],
                         ],
@@ -201,8 +201,7 @@ class CatalogSeed extends Seeder
                         ]
                     );
 
-                    $parentId = DB::table('categories')
-                        ->where('client_id', $client->id)
+                    $parentId = DB::table('categories') 
                         ->whereNull('parent_id')
                         ->where('name_en', $category['name_en'])
                         ->value('id');
@@ -212,7 +211,6 @@ class CatalogSeed extends Seeder
                     foreach ($category['children'] as $child) {
                         DB::table('categories')->updateOrInsert(
                             [
-                                'client_id' => $client->id,
                                 'parent_id' => $parentId,
                                 'name_en' => $child['name_en'],
                             ],
@@ -225,7 +223,6 @@ class CatalogSeed extends Seeder
                         );
 
                         $childId = DB::table('categories')
-                            ->where('client_id', $client->id)
                             ->where('parent_id', $parentId)
                             ->where('name_en', $child['name_en'])
                             ->value('id');

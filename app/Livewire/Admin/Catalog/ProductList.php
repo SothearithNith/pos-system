@@ -493,11 +493,12 @@ class ProductList extends Component
             'isGrouped' => $isGrouped,
             'stats' => $stats,
             'filterCategories' => Category::query()
-                ->when(
-                    $this->scopedClientId ?? ($this->clientFilter !== '' ? $this->clientFilter : null),
+                ->whereHas('products', fn($q) => $q->when(
+                    $this->scopedClientId ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null),
                     fn($q, $id) => $q->where('client_id', $id)
-                )
-                ->orderBy('name_en')->get(['id', 'name_en']),
+                ))
+                ->orderBy('name_en')
+                ->get(['id', 'name_en']),
             'variants' => $this->variantProductId
                 ? Variant::with(['color', 'size'])->where('product_id', $this->variantProductId)->latest()->get()
                 : collect(),

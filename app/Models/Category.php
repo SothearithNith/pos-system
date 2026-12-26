@@ -44,4 +44,10 @@ class Category extends Model
     {
         return $this->children()->with('allChildren');
     }
+
+    // app/Models/Category.php
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class);
+    }
 }

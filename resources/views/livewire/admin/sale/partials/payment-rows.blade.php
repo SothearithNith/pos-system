@@ -1,7 +1,7 @@
 @php
     $compact = $compact ?? false;
     $field =
-        'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 transition placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10';
+        'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 transition placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:focus:bg-slate-800';
     $cur = $summary['currency'];
     $due = $summary['due'];
     $balance = $summary['balance'];
@@ -76,7 +76,7 @@
                     </label>
                     <div class="relative">
                         <span
-                            class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400">
+                            class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400 dark:text-slate-500">
                             {{ $cur === 'USD' ? $symbol : $cur }}
                         </span>
                         <input id="pay-amount" type="number" step="0.01" min="0" inputmode="decimal"
@@ -91,11 +91,12 @@
                         <label for="pay-khr"
                             class="mb-1 flex justify-between text-sm font-semibold text-slate-700 dark:text-slate-200">
                             <span>{{ __('Received') }} (KHR)</span>
-                            <span class="text-xs font-normal text-slate-500">$1 = {{ number_format($rate) }}៛</span>
+                            <span class="text-xs font-normal text-slate-500 dark:text-slate-400">$1 =
+                                {{ number_format($rate) }}៛</span>
                         </label>
                         <div class="relative">
                             <span
-                                class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400">៛</span>
+                                class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400 dark:text-slate-500">៛</span>
                             <input id="pay-khr" type="text" inputmode="numeric"
                                 wire:model.live.debounce.400ms="khrReceived" placeholder="0"
                                 class="{{ $field }} !bg-white dark:!bg-slate-900 py-3.5 pl-12 text-right text-2xl font-bold tabular-nums">
@@ -105,7 +106,8 @@
             </div>
 
             @if ($isCash && $cur === 'USD' && $rate <= 0)
-                <p class="text-xs text-amber-600">{{ __('Set an exchange rate to accept riel.') }}</p>
+                <p class="text-xs text-amber-600 dark:text-amber-400">{{ __('Set an exchange rate to accept riel.') }}
+                </p>
             @endif
 
             <div class="flex flex-wrap gap-1.5">
@@ -127,11 +129,11 @@
                 @endforeach
                 @if ($twoInputs)
                     <button type="button" wire:click="payRestInKhr({{ $due }}, '{{ $cur }}')"
-                        class="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
+                        class="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300">
                         {{ __('Rest in riel') }}
                     </button>
                     <button type="button" wire:click="payAllInKhr({{ $due }}, '{{ $cur }}')"
-                        class="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200">
+                        class="rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300">
                         {{ __('All in riel') }}
                     </button>
                 @endif
@@ -174,6 +176,44 @@
                 @endif
             </span>
         </div>
+        @if ($balance < 0 && $isCash && $rate > 0)
+            @php $back = $summary['change_split']; @endphp
+            <div wire:key="change-box"
+                class="space-y-3 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200/70 dark:bg-white/[0.03] dark:ring-white/10">
+                <div class="flex justify-between text-sm font-semibold text-slate-700 dark:text-slate-200">
+                    <span>{{ __('Give back') }} {{ $fmt($balance) }}</span>
+                    <span class="text-xs font-normal text-slate-500 dark:text-slate-400">$1 =
+                        {{ number_format($rate) }}៛</span>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">USD
+                        <input type="text" inputmode="decimal" wire:model.live.debounce.400ms="changeUsd"
+                            placeholder="{{ $back['usd'] }}"
+                            class="{{ $field }} mt-1 text-right text-xl font-bold tabular-nums">
+                    </label>
+                    <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">KHR ៛
+                        <input type="text" inputmode="numeric" wire:model.live.debounce.400ms="changeKhr"
+                            placeholder="{{ number_format($back['khr']) }}"
+                            class="{{ $field }} mt-1 text-right text-xl font-bold tabular-nums">
+                    </label>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" wire:click="changeIn('USD')"
+                        class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white">{{ __('Change in USD') }}</button>
+                    <button type="button" wire:click="changeIn('KHR')"
+                        class="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">{{ __('Change in riel') }}</button>
+                </div>
+                <p
+                    class="text-sm font-semibold {{ $back['ok'] ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-300' }}">
+                    @if ($back['ok'])
+                        ✓ ${{ $back['usd'] }} + {{ number_format($back['khr']) }}៛
+                    @else
+                        {{ $back['diff'] > 0 ? __('Still to give') : __('Too much') }}
+                        {{ number_format(abs($back['diff'])) }}៛
+                    @endif
+                </p>
+            </div>
+        @endif
         @if ($short && $summary['paid'] > 0)
             <p class="px-1 text-xs text-slate-500 dark:text-slate-400">
                 {{ __('Completing now records a partial payment; the rest stays as due balance.') }}
