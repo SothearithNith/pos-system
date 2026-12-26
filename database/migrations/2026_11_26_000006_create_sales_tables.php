@@ -41,6 +41,10 @@ return new class extends Migration
             $t->decimal('expected_cash', 12, 2)->nullable();
             $t->decimal('closing_cash', 12, 2)->nullable();
             $t->decimal('difference', 12, 2)->nullable();
+            $t->decimal('opening_cash_khr', 12, 2)->default(0);
+            $t->decimal('expected_cash_khr', 12, 2)->nullable();
+            $t->decimal('closing_cash_khr', 12, 2)->nullable();
+            $t->decimal('difference_khr', 12, 2)->nullable();
             $t->string('status', 20)->default('open');
             $t->text('note')->nullable();
             $t->timestamp('opened_at')->useCurrent();
@@ -118,6 +122,9 @@ return new class extends Migration
             $t->foreignUuid('sale_id')->constrained('sales')->cascadeOnDelete();
             $t->foreignId('payment_method_id')->constrained('payment_methods')->restrictOnDelete();
             $t->foreignId('exchange_rate_id')->nullable()->constrained('exchange_rates')->restrictOnDelete();
+            $t->unsignedBigInteger('cash_shift_id')->nullable()->index();
+            $t->decimal('change_usd', 15, 2)->default(0);
+            $t->decimal('change_khr', 15, 2)->default(0);
             // Actual received amount
             $t->decimal('amount', 12, 2);
             // USD | KHR
