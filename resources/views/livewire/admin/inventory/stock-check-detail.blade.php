@@ -139,7 +139,6 @@
     @counts-dirty.window="dirty = true"
     @keydown.window="if (($event.ctrlKey || $event.metaKey) && $event.key.toLowerCase() === 's' && root()?.dataset.counting === '1') { $event.preventDefault(); $wire.save() }">
 
-    {{-- Processing overlay --}}
     <div wire:loading.flex wire:target="complete,saveAndExit" role="status" aria-live="polite"
         class="fixed inset-0 z-[10000] cursor-wait items-center justify-center bg-slate-900/40 backdrop-blur-[2px]">
         <div class="{{ $card }} flex items-center gap-3 px-6 py-4 text-sm font-semibold {{ $strong }}">
@@ -152,7 +151,6 @@
         <i class="bi bi-arrow-left"></i> {{ __('All stock checks') }}
     </a>
 
-    {{-- Header --}}
     <div class="{{ $card }} overflow-hidden">
         <div
             class="flex flex-wrap items-center gap-4 bg-gradient-to-br from-indigo-50 via-white to-violet-50 px-5 py-4 dark:from-indigo-500/10 dark:via-slate-900 dark:to-violet-500/10">
@@ -266,6 +264,11 @@
                         placeholder="{{ __('Scan barcode or search product, SKU, color, size…') }}">
                     <span wire:loading wire:target="search"
                         class="{{ $spinner }} absolute right-4 top-3 text-indigo-600"></span>
+                </div>
+
+                <div class="sm:w-64">
+                  <x-searchable-select wire:model.live="category" :options="$this->categories" subLabelKey="name_alt"
+    :placeholder="__('All categories')" />
                 </div>
                 @if ($counting && $s['pending'] > 0)
                     <button type="button" wire:click="askMatch" wire:loading.attr="disabled"
