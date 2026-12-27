@@ -109,7 +109,7 @@
                 <x-searchable-select wire:model.live="clientFilter" :options="collect([['id' => 'master', 'name_en' => __('Master users only')]])->concat(
                     $this->filterClients,
                 )" :placeholder="__('All users')"
-                    :all-label="__('All users')" :search-placeholder="__('Search client…')" class="lg:w-52" />
+                    :all-label="__('All users')" :search-placeholder="__('Search client…')" class="w-full lg:w-52 lg:min-w-52" />
             @endif
             <x-searchable-select wire:model.live="roleFilter" :options="$this->filterRoles" label-key="name" sub-label-key="name_kh"
                 :placeholder="__('Filter by role')" :all-label="__('All roles')" class="lg:w-44" />
