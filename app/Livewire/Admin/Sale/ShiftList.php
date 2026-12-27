@@ -300,7 +300,7 @@ class ShiftList extends Component
 
         $this->closeOpenModal();
         $this->resetPage();
-        $this->toast(__('Shift opened.'), 'success');
+        $this->toast('success',__('Shift opened.'));
     }
 
     /* ----------------------------------------------------------------- */
@@ -394,7 +394,7 @@ class ShiftList extends Component
 
         $this->closingId = null;
         $this->viewingId = $shift->id;
-        $this->toast(__('Shift closed.'), 'success');
+        $this->toast('success',__('Shift closed.'));
     }
 
     /* ----------------------------------------------------------------- */
