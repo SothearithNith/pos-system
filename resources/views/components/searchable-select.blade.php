@@ -44,11 +44,15 @@
     },
     position() {
         const rect = this.$refs.trigger.getBoundingClientRect();
+        const width = Math.max(rect.width, 260); // minimum dropdown width in px
+        const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
         const spaceBelow = window.innerHeight - rect.bottom;
         const dropUp = spaceBelow < 260 && rect.top > spaceBelow;
-        this.style = dropUp ?
-            `position:fixed; left:${rect.left}px; bottom:${window.innerHeight - rect.top + 6}px; width:${rect.width}px; z-index:9999;` :
-            `position:fixed; left:${rect.left}px; top:${rect.bottom + 6}px; width:${rect.width}px; z-index:9999;`;
+        const vertical = dropUp ?
+            `bottom:${window.innerHeight - rect.top + 6}px;` :
+            `top:${rect.bottom + 6}px;`;
+
+        this.style = `position:fixed; left:${left}px; ${vertical} width:${width}px; z-index:9999;`;
     },
     toggle() {
         if (@js($disabled)) return;
