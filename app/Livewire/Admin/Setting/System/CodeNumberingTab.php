@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\System;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Services\CodeGenerator;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
@@ -9,6 +10,7 @@ use Livewire\Component;
 
 class CodeNumberingTab extends Component
 {
+    use WithAlerts;
     public array $rows = [];
 
     public array $collapsed = [];
@@ -220,7 +222,7 @@ class CodeNumberingTab extends Component
         });
 
         $this->loadRows();
-        $this->dispatch('setting-toast', type: 'success', message: __('Code numbering saved.'));
+        $this->toast('success', __('Code numbering saved.')); 
     }
 
     public function render()

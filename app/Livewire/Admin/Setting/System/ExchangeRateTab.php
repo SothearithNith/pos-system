@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin\Setting\System;
 
+use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\ExchangeRate;
 use Illuminate\Support\Facades\DB;
@@ -9,7 +10,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 class ExchangeRateTab extends Component
-{
+{use WithAlerts;
     public ?int $selectedClientId = null;
 
     public string $baseCurrency = 'USD';
@@ -222,12 +223,7 @@ class ExchangeRateTab extends Component
         $this->exchangeRate = $rate;
 
         unset($this->rateHistory, $this->currentRate);
-
-        $this->dispatch(
-            'setting-toast',
-            type: 'success',
-            message: __('Exchange rate saved successfully.')
-        );
+        $this->toast('success', __('Exchange rate saved successfully.'));
     }
 
     /**
