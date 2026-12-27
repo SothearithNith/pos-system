@@ -8,6 +8,7 @@ use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
 use App\Services\PurchaseTelegramMessage;
 use App\Support\Rules;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -91,12 +92,22 @@ class PurchaseList extends Component
         return $id ? (int) $id : null;
     }
 
+    #[Computed]
+    public function allowedLocationIds(): array
+    {
+        return Auth::user()->locations->pluck('id')->toArray();
+    }
+
     private function scoped()
     {
         // master admin (no client) sees every client's purchases, so client-scoping global scopes are skipped
-        return $this->clientId
-            ? Purchase::query()->where('client_id', $this->clientId)
-            : Purchase::withoutGlobalScopes();
+        if (! $this->clientId) {
+            return Purchase::withoutGlobalScopes();
+        }
+
+        return Purchase::query()
+            ->where('client_id', $this->clientId)
+            ->whereIn('location_id', $this->allowedLocationIds);
     }
 
     public function mount(): void
@@ -378,7 +389,6 @@ class PurchaseList extends Component
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
         $term = trim($this->search);
         $variantTerm = trim($this->variantSearch);
-
         $purchases = $this->dated()
             ->with(['supplier', 'location', 'items.variant.product'])->withCount('items')
             ->withSum('items as ordered_qty', 'quantity')
