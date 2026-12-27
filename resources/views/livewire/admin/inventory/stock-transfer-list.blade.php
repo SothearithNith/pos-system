@@ -127,7 +127,6 @@
         @endforeach
     </div>
 
-    {{-- Filters + table + pagination in one card --}}
     <div class="{{ $card }}">
         <div class="space-y-3 border-b border-slate-100 p-4 dark:border-white/10">
             <div class="grid gap-3 lg:grid-cols-[1fr_13rem_13rem_15rem]">

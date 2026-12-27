@@ -113,7 +113,8 @@ class StockTransferList extends Component
     #[Computed]
     public function locations()
     {
-        return StockLocation::orderBy('name_en')->get(['id', 'name_en', 'name_kh', 'code']);
+        $clientId = auth()->user()->client_id;
+        return StockLocation::where('client_id', $clientId)->orderBy('name_en')->get(['id', 'name_en', 'name_kh', 'code']);
     }
 
     #[Computed]

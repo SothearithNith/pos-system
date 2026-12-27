@@ -21,8 +21,7 @@
             <button type="button" wire:click="closeForm" aria-label="{{ __('Close') }}" class="flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-slate-500 shadow-sm ring-1 ring-slate-200 transition hover:bg-rose-50 hover:text-rose-600 dark:bg-white/10 dark:text-slate-300 dark:ring-white/10"><i class="bi bi-x-lg"></i></button>
         </div>
 
-        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm">
-            {{-- Locations --}}
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 text-sm"> 
             <div class="{{ $box }} relative z-20 space-y-3">
                 <div class="grid items-center gap-3 sm:grid-cols-[1fr_auto_1fr]">
                     <div wire:key="form-from">
