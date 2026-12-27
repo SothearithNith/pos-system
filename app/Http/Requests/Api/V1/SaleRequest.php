@@ -1,7 +1,8 @@
-<?php
+<?php // app/Http/Requests/Api/V1/SaleRequest.php
 
 namespace App\Http\Requests\Api\V1;
 
+use App\Support\PaymentRules;
 use App\Support\Rules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -21,17 +22,11 @@ class SaleRequest extends FormRequest
             'hold' => ['sometimes', 'boolean'],
             'pay_mode' => ['sometimes', Rule::in(['full', 'partial', 'due'])],
             'customer_id' => ['nullable', Rule::exists('customers', 'id')->where('client_id', $clientId)],
-            'currency' => ['sometimes', 'string', 'size:3'],
-            'exchange_rate' => ['sometimes', 'numeric', 'gt:0'],
+            'currency' => ['sometimes', Rule::in(['USD'])],
             'coupon_code' => ['nullable', 'string', 'max:30'],
             'discount' => ['nullable', 'array'],
             'discount.type' => ['required_with:discount', Rule::in(['percent', 'fixed'])],
-            'discount.value' => [
-                'required_with:discount',
-                'numeric',
-                'gt:0',
-                Rule::when($this->input('discount.type') === 'percent', ['max:100']),
-            ],
+            'discount.value' => ['required_with:discount', 'numeric', 'gt:0', Rule::when($this->input('discount.type') === 'percent', ['max:100'])],
             'note' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.variant_id' => ['required', 'uuid', Rules::variant($clientId), 'distinct'],
@@ -40,15 +35,11 @@ class SaleRequest extends FormRequest
             'items.*.discount_value' => ['nullable', 'numeric', 'min:0'],
         ];
 
-        $skipPayments = $this->boolean('hold') || $this->input('pay_mode') === 'due';
-
-        if (! $skipPayments && $this->filled('payments')) {
-            $rules = [...$rules, ...Rules::payments($clientId, 'sometimes')];
-        } else {
-            $rules['payments'] = ['sometimes', 'nullable', 'array'];
+        if (! $this->skipsPayments() && $this->filled('payments')) {
+            return [...$rules, ...PaymentRules::rules($clientId, 'sometimes')];
         }
 
-        return $rules;
+        return [...$rules, 'payments' => ['sometimes', 'nullable', 'array']];
     }
 
     public function messages(): array
@@ -56,36 +47,37 @@ class SaleRequest extends FormRequest
         return [
             'hold.boolean' => 'The hold status must be true or false.',
             'customer_id.exists' => 'The selected customer is invalid.',
-            'currency.string' => 'The currency must be a valid text.',
-            'currency.size' => 'The currency must be exactly 3 characters.',
-            'exchange_rate.numeric' => 'The exchange rate must be a number.',
-            'exchange_rate.gt' => 'The exchange rate must be greater than 0.',
-            'coupon_code.string' => 'The coupon code must be a valid text.',
+            'currency.in' => 'Sales are priced in USD. Send riel as a payment with currency KHR.',
             'coupon_code.max' => 'The coupon code may not exceed 30 characters.',
-            'discount.array' => 'The discount must be a valid object.',
             'discount.type.required_with' => 'Please select a discount type.',
             'discount.type.in' => 'The discount type must be percent or fixed.',
             'discount.value.required_with' => 'Please enter a discount value.',
-            'discount.value.numeric' => 'The discount value must be a number.',
             'discount.value.gt' => 'The discount value must be greater than 0.',
             'discount.value.max' => 'The percentage discount may not exceed 100%.',
-            'note.string' => 'The note must be a valid text.',
             'items.required' => 'Please add at least one sale item.',
-            'items.array' => 'The sale items must be an array.',
             'items.min' => 'Please add at least one sale item.',
             'items.*.variant_id.required' => 'Please select a product variant for each item.',
-            'items.*.variant_id.uuid' => 'The selected product variant ID must be a valid UUID.',
             'items.*.variant_id.distinct' => 'Each product variant must be unique in the sale.',
             'items.*.quantity.required' => 'Please enter the quantity for each item.',
-            'items.*.quantity.integer' => 'The quantity must be a whole number.',
             'items.*.quantity.min' => 'The quantity must be at least 1.',
             'items.*.discount_type.required_with' => 'Please select a discount type for the item.',
-            'items.*.discount_type.in' => 'The item discount type must be percent or fixed.',
-            'items.*.discount_value.numeric' => 'The item discount value must be a number.',
-            'items.*.discount_value.min' => 'The item discount value must be at least 0.',
             'pay_mode.in' => 'The pay mode must be full, partial or due.',
+            'payments.*.change_khr.multiple_of' => 'Riel change must be in steps of 100.',
         ];
     }
+
+    protected function passedValidation(): void
+    {
+        if (! $this->skipsPayments()) {
+            PaymentRules::check((array) $this->input('payments', []), $this->user()->client_id);
+        }
+    }
+
+    private function skipsPayments(): bool
+    {
+        return $this->boolean('hold') || $this->input('pay_mode') === 'due';
+    }
+
     protected function prepareForValidation(): void
     {
         $merge = [];
