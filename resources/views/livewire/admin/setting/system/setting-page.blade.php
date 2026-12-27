@@ -7,22 +7,7 @@
             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-white');
 @endphp
 
-<div class="space-y-5" x-data="{ toast: null, t: null }"
-    @setting-toast.window="toast = $event.detail; clearTimeout(t); t = setTimeout(() => toast = null, 3500)">
-
-    {{-- Toast notification --}}
-    <div x-show="toast" x-transition.opacity.duration.200ms style="display: none;"
-        class="fixed right-5 top-5 z-50 flex items-center gap-2.5 rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg"
-        :class="{
-            'bg-emerald-600': toast?.type === 'success',
-            'bg-rose-600': toast?.type === 'error',
-            'bg-amber-600': toast?.type === 'warning',
-            'bg-indigo-600': !toast?.type || toast?.type === 'info'
-        }">
-        <i class="bi bi-check-circle-fill" x-show="toast?.type === 'success'"></i>
-        <i class="bi bi-exclamation-triangle-fill" x-show="toast?.type !== 'success'"></i>
-        <span x-text="toast?.message"></span>
-    </div>
+<div class="space-y-5" x-data="{ toast: null, t: null }">
 
     {{-- Page Title --}}
     <div>
