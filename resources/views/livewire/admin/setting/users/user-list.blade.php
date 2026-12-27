@@ -106,26 +106,13 @@
             </div>
 
             @if ($isPlatform)
-                <select wire:model.live="clientFilter" aria-label="{{ __('Filter by client') }}"
-                    class="{{ $input }} lg:w-52">
-                    <option value="">{{ __('All users') }}</option>
-                    <option value="master">{{ __('Master users only') }}</option>
-                    <optgroup label="{{ __('Clients') }}">
-                        @foreach ($this->filterClients as $c)
-                            <option value="{{ $c->id }}">{{ $c->name_en }}</option>
-                        @endforeach
-                    </optgroup>
-                </select>
+                <x-searchable-select wire:model.live="clientFilter" :options="collect([['id' => 'master', 'name_en' => __('Master users only')]])->concat(
+                    $this->filterClients,
+                )" :placeholder="__('All users')"
+                    :all-label="__('All users')" :search-placeholder="__('Search client…')" class="lg:w-52" />
             @endif
-
-            <select wire:model.live="roleFilter" aria-label="{{ __('Filter by role') }}"
-                class="{{ $input }} lg:w-44">
-                <option value="">{{ __('All roles') }}</option>
-                @foreach ($this->filterRoles as $r)
-                    <option value="{{ $r->id }}">{{ $r->name }}</option>
-                @endforeach
-            </select>
-
+            <x-searchable-select wire:model.live="roleFilter" :options="$this->filterRoles" label-key="name" sub-label-key="name_kh"
+                :placeholder="__('Filter by role')" :all-label="__('All roles')" class="lg:w-44" />
             @if ($isPlatform)
                 <div class="inline-flex shrink-0 rounded-xl bg-slate-100 p-1 dark:bg-white/10" role="group"
                     aria-label="{{ __('View') }}">
@@ -555,16 +542,8 @@
                                     <div class="sm:col-span-2">
                                         <label for="client_id"
                                             class="{{ $label }}">{{ __('Belongs to') }}</label>
-                                        <select id="client_id" wire:model.live="client_id"
-                                            class="{{ $input }}">
-                                            <option value="">{{ __('Master user (platform, no client)') }}
-                                            </option>
-                                            @foreach ($this->clientOptions as $c)
-                                                <option value="{{ $c->id }}">
-                                                    {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}
-                                                </option>
-                                            @endforeach
-                                        </select>
+                                        <x-searchable-select wire:model.live="client_id" :options="$this->clientOptions"
+                                            :placeholder="__('Master user (platform, no client)')" />
                                         @if ($editingId)
                                             <p class="mt-1 text-xs text-slate-400">
                                                 {{ __('Moving a user to another client clears their locations and requires a new role.') }}
