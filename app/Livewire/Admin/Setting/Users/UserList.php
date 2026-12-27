@@ -111,8 +111,21 @@ class UserList extends Component
             ->when($this->scopedClientId, fn($q, $cid) => $q
                 ->where('is_platform', false)
                 ->where(fn($w) => $w->whereNull('client_id')->orWhere('client_id', $cid)))
+            // only roles that at least one user has
+            ->whereHas('users', fn($q) => $q
+                ->when($this->scopedClientId, fn($u, $cid) => $u->where('client_id', $cid)))
             ->orderBy('name')
-            ->get(['id', 'name', 'name_kh']);
+            ->get(['id', 'name', 'name_kh'])
+            ->map(function ($r) {
+                $label = app()->getLocale() === 'km' && $r->name_kh ? $r->name_kh : $r->name;
+
+                return (object) [
+                    'id' => $r->id,
+                    'value' => $r->id,
+                    'name' => $label,
+                    'label' => $label,
+                ];
+            });
     }
 
     #[Computed]

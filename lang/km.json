@@ -1285,5 +1285,12 @@
     "Try changing your search or filters, or add a new category.": "សាកល្បងផ្លាស់ប្តូរការស្វែងរក ឬតម្រងរបស់អ្នក ឬបន្ថែមប្រភេទថ្មី។",
     "Master users can only have platform roles.": "អ្នកប្រើប្រាស់កម្រិតមេ (Master users) អាចមានតួនាទីនៅក្នុងប្រព័ន្ធ (platform roles) បានតែប៉ុណ្ណោះ។",
     "Set an exchange rate to accept riel.": "កំណត់អត្រាប្តូរប្រាក់ដើម្បីទទួលយកប្រាក់រៀល។",
-    "You have no POS PIN yet. Ask an admin to set one.": "អ្នកមិនទាន់មានលេខកូដសម្ងាត់ (PIN) សម្រាប់ប្រព័ន្ធ POS នៅឡើយទេ។ សូមស្នើឱ្យអ្នកគ្រប់គ្រងកំណត់លេខកូដនេះជូនអ្នក។"
+    "You have no POS PIN yet. Ask an admin to set one.": "អ្នកមិនទាន់មានលេខកូដសម្ងាត់ (PIN) សម្រាប់ប្រព័ន្ធ POS នៅឡើយទេ។ សូមស្នើឱ្យអ្នកគ្រប់គ្រងកំណត់លេខកូដនេះជូនអ្នក។",
+    "Master user (platform, no client)": "អ្នកប្រើប្រាស់មេ (នៅលើប្រព័ន្ធ មិនមែនជាកម្មវិធីអតិថិជនទេ)",
+    "Manage Master users and the users of every client.": "គ្រប់គ្រងអ្នកប្រើប្រាស់មេ (Master users) និងអ្នកប្រើប្រាស់របស់អតិថិជនម្នាក់ៗ។",
+    "Filter by role": "ត្រងតាមតួនាទី",
+    "All roles": "តួនាទីទាំងអស់",
+    "Master users": "អ្នកប្រើប្រាស់មេ",
+    "Manage platform, default and client roles and what each one can do.": "គ្រប់គ្រងវេទិកា តួនាទីលំនាំដើម និងតួនាទីរបស់អតិថិជន ព្រមទាំងកំណត់ថាអ្នកកាន់តួនាទីនីមួយៗអាចធ្វើអ្វីបានខ្លះ។",
+    "Platform roles": "តួនាទីនៅលើវេទិកា"
 }
