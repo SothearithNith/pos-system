@@ -5,10 +5,6 @@ namespace App\Support;
 use App\Models\Menu;
 use App\Models\User;
 
-/**
- * Builds the sidebar menu tree, containing only what the user may see.
- * Same logic as AuthController::menusFor(), so web and mobile always match.
- */
 class MenuBuilder
 {
     public function forUser(User $user): array
@@ -28,10 +24,10 @@ class MenuBuilder
         $children = $menus->whereNotNull('parent_id')->groupBy('parent_id');
 
         $item = fn($m) => [
-            'slug'       => $m->slug,
-            'name_en'    => $m->name_en,
-            'name_kh'    => $m->name_kh,
-            'icon'       => $m->icon,
+            'slug' => $m->slug,
+            'name_en' => $m->name_en,
+            'name_kh' => $m->name_kh,
+            'icon' => $m->icon,
             'route_name' => $m->route_name,
         ];
 

@@ -1,4 +1,4 @@
-<?php
+<?php // app/Http/Resources/Api/V1/SaleResource.php
 
 namespace App\Http\Resources\Api\V1;
 
@@ -10,6 +10,9 @@ class SaleResource extends JsonResource
     public function toArray(Request $request): array
     {
         $remainingDue = max(round((float) $this->total - (float) $this->paid_amount, 2), 0);
+        $rate = (float) $this->exchange_rate;
+        // null for old sales saved without a real rate
+        $khr = fn($usd) => $this->currency === 'USD' && $rate > 1 ? ceil(round((float) $usd * $rate, 2) / 100) * 100 : null;
 
         return [
             'id' => $this->id,
@@ -24,6 +27,7 @@ class SaleResource extends JsonResource
             ] : null),
             'cash_shift_id' => $this->cash_shift_id,
             'currency' => $this->currency,
+            'exchange_rate_id' => $this->exchange_rate_id,
             'exchange_rate' => $this->exchange_rate,
             'subtotal' => $this->subtotal,
             'discount_id' => $this->discount_id,
@@ -33,10 +37,16 @@ class SaleResource extends JsonResource
             'discount_amount' => $this->discount_amount,
             'tax_amount' => $this->tax_amount,
             'total' => $this->total,
+            'total_khr' => $khr($this->total),
             'total_base' => $this->total_base,
             'paid_amount' => $this->paid_amount,
             'remaining_due' => $remainingDue,
+            'remaining_due_khr' => $khr($remainingDue),
             'change_amount' => $this->change_amount,
+            'change_back' => $this->whenLoaded('payments', fn() => [
+                'usd' => (float) $this->payments->sum('change_usd'),
+                'khr' => (float) $this->payments->sum('change_khr'),
+            ]),
             'payment_status' => $this->payment_status,
             'status' => $this->status,
             'note' => $this->note,
@@ -73,9 +83,12 @@ class SaleResource extends JsonResource
                 ] : null,
                 'amount' => $p->amount,
                 'currency' => $p->currency,
+                'exchange_rate_id' => $p->exchange_rate_id,
                 'exchange_rate' => $p->exchange_rate,
                 'amount_base' => $p->amount_base,
                 'change_amount' => $p->paymentMethod?->is_cash ? $this->change_amount : '0.00',
+                'change_usd' => $p->change_usd,
+                'change_khr' => $p->change_khr,
                 'reference_no' => $p->reference_no,
                 'paid_at' => $p->paid_at,
             ])),
