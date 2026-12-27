@@ -1300,5 +1300,7 @@
     "No client — default or platform role": "គ្មានអតិថិជន — តួនាទីលំនាំដើម ឬតួនាទីលើប្រព័ន្ធ",
     "Platform role": "តួនាទីនៅលើវេទិកា",
     "For Master users and can use platform-only permissions. Leave off for a default role shared by every client.": "សម្រាប់អ្នកប្រើប្រាស់កម្រិតមេ (Master users) ដែលអាចប្រើប្រាស់សិទ្ធិក្នុងកម្រិតផ្លាតហ្វម (platform-only permissions)។ សូមទុកជម្រើសនេះឱ្យនៅទំនេរ (មិនត្រូវជ្រើសរើស) ប្រសិនបើជាតួនាទីលំនាំដើមដែលត្រូវបានប្រើប្រាស់រួមគ្នាដោយអតិថិជនទាំងអស់។",
-    "": ""
+    "Access denied": "មិនអាចចូលប្រើបានទេ",
+    "You do not have permission to open this page. Ask an administrator if you think this is a mistake.": "អ្នកមិនមានសិទ្ធិបើកទំព័រនេះទេ។ សូមសាកសួរអ្នកគ្រប់គ្រង ប្រសិនបើអ្នកគិតថាការនេះគឺជាកំហុស។",
+    "Home": "ទំព័រដើម"
 }
