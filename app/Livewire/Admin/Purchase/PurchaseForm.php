@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use App\Services\CodeGenerator;
 use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -72,6 +73,7 @@ class PurchaseForm extends Component
 
         $p = Purchase::query()
             ->where('client_id', $this->clientId)
+            ->whereIn('location_id', $this->allowedLocationIds)
             ->findOrFail($purchase)
             ->load(['items.variant.product', 'items.variant.size:id,name_en', 'items.variant.color:id,name_en,code']);
 
@@ -119,9 +121,16 @@ class PurchaseForm extends Component
     }
 
     #[Computed]
+    public function allowedLocationIds(): array
+    {
+        return Auth::user()->locations->pluck('id')->toArray();
+    }
+
+    #[Computed]
     public function locations()
     {
         return (new Purchase)->location()->getRelated()->newQuery()
+            ->whereIn('id', $this->allowedLocationIds)
             ->where('client_id', $this->clientId)
             ->orderBy('name_en')
             ->get();
@@ -376,12 +385,6 @@ class PurchaseForm extends Component
         }
     }
 
-    /**
-     * Livewire's validate() treats every rule key as a component property.
-     * The API request may define rules for fields that don't exist here
-     * (e.g. `invoice_file`), so keep only rules/messages whose root key
-     * is a real public property of this component.
-     */
     private function onlyComponentKeys(array $items): array
     {
         return collect($items)
@@ -402,7 +405,11 @@ class PurchaseForm extends Component
         $messages = $this->onlyComponentKeys($request->messages());
 
         $data = $this->validate($rules, $messages);
-
+        if (! $this->locations->contains('id', $data['location_id'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'location_id' => __('You do not have access to this location.'),
+            ]);
+        }
         $cleanNote = trim(strip_tags((string) ($data['note'] ?? ''), '<b><strong><i><em><u><ul><ol><li><br><p>'));
         $cleanNote = trim(strip_tags($cleanNote)) === '' ? null : $cleanNote;
 
