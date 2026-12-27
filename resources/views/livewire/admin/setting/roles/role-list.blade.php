@@ -97,17 +97,11 @@
             </div>
 
             @if ($isPlatform)
-                <select wire:model.live="clientFilter" aria-label="{{ __('Filter roles') }}"
-                    class="{{ $input }} lg:w-52">
-                    <option value="">{{ __('All roles') }}</option>
-                    <option value="platform">{{ __('Platform roles') }}</option>
-                    <option value="default">{{ __('Default roles') }}</option>
-                    <optgroup label="{{ __('Client roles') }}">
-                        @foreach ($this->filterClients as $c)
-                            <option value="{{ $c->id }}">{{ $c->name_en }}</option>
-                        @endforeach
-                    </optgroup>
-                </select>
+                <x-searchable-select wire:model.live="clientFilter" :options="collect([
+                    ['id' => 'platform', 'name_en' => __('Platform roles')],
+                    ['id' => 'default', 'name_en' => __('Default roles')],
+                ])->concat($this->filterClients)" :placeholder="__('All roles')"
+                    :all-label="__('All roles')" :search-placeholder="__('Search client…')" class="w-full lg:w-52 lg:min-w-52" />
 
                 <div class="inline-flex shrink-0 rounded-xl bg-slate-100 p-1 dark:bg-white/10" role="group"
                     aria-label="{{ __('View') }}">
@@ -149,7 +143,6 @@
             @php $n = $roles->firstItem() - 1; @endphp
 
             @if ($mode === 'client')
-                {{-- By client: Platform roles, Default roles, then each client; roles indented underneath --}}
                 <div class="divide-y divide-slate-100 dark:divide-white/5">
                     @foreach ($groups as $gk => $items)
                         @php
@@ -244,8 +237,7 @@
 
                                         @if ($can)
                                             <button type="button" wire:click="toggleStatus({{ $role->id }})"
-                                                role="switch"
-                                                aria-checked="{{ $role->is_active ? 'true' : 'false' }}"
+                                                role="switch" aria-checked="{{ $role->is_active ? 'true' : 'false' }}"
                                                 title="{{ __('Toggle status') }}" class="flex items-center gap-2">
                                                 <span
                                                     class="relative h-6 w-11 shrink-0 rounded-full transition {{ $role->is_active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600' }}">
@@ -530,15 +522,9 @@
                                     <p class="mt-1 text-xs text-slate-400">
                                         {{ __('The owner of a role cannot be changed.') }}</p>
                                 @else
-                                    <select id="client_id" wire:model.live="client_id" class="{{ $input }}">
-                                        <option value="">{{ __('No client — default or platform role') }}
-                                        </option>
-                                        @foreach ($this->clientOptions as $c)
-                                            <option value="{{ $c->id }}">
-                                                {{ $c->name_en }}{{ $c->name_kh ? ' · ' . $c->name_kh : '' }}
-                                            </option>
-                                        @endforeach
-                                    </select>
+                                    <x-searchable-select wire:model.live="client_id" :options="$this->clientOptions"
+                                        sub-label-key="name_kh" :placeholder="__('No client — default or platform role')" :all-label="__('No client — default or platform role')"
+                                        :search-placeholder="__('Search client…')" />
                                 @endif
                                 @error('client_id')
                                     <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
@@ -547,14 +533,29 @@
 
                             @if (!$editingId && $client_id === '')
                                 <label
-                                    class="relative flex cursor-pointer items-start gap-3 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70 has-[:checked]:ring-2 has-[:checked]:ring-violet-500 dark:bg-slate-900 dark:ring-white/10">
-                                    <input type="checkbox" wire:model.live="is_platform"
-                                        class="mt-0.5 h-4 w-4 rounded border-slate-300 text-violet-600 focus:ring-violet-500">
-                                    <span>
+                                    class="group flex cursor-pointer items-center gap-4 rounded-2xl bg-white p-4 ring-1 ring-slate-200/70 transition hover:ring-violet-300 has-[:checked]:bg-violet-50/60 has-[:checked]:ring-2 has-[:checked]:ring-violet-500 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-violet-500 dark:bg-slate-900 dark:ring-white/10 dark:hover:ring-violet-400/50 dark:has-[:checked]:bg-violet-500/10">
+                                    <span
+                                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-500 transition group-has-[:checked]:bg-violet-600 group-has-[:checked]:text-white dark:bg-white/5 dark:text-slate-400">
+                                        <i class="bi bi-shield-lock text-lg"></i>
+                                    </span>
+
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block text-sm font-semibold text-slate-700 dark:text-slate-200">
+                                            {{ __('Platform role') }}
+                                        </span>
                                         <span
-                                            class="block text-sm font-semibold text-slate-700 dark:text-slate-200">{{ __('Platform role') }}</span>
+                                            class="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                                            {{ __('For Master users and can use platform-only permissions. Leave off for a default role shared by every client.') }}
+                                        </span>
+                                    </span>
+
+                                    <span class="relative inline-flex shrink-0">
+                                        <input type="checkbox" role="switch" wire:model.live="is_platform"
+                                            class="peer sr-only">
                                         <span
-                                            class="block text-xs text-slate-500 dark:text-slate-400">{{ __('For Master users and can use platform-only permissions. Leave off for a default role shared by every client.') }}</span>
+                                            class="h-6 w-11 rounded-full bg-slate-200 transition peer-checked:bg-violet-600 dark:bg-white/10"></span>
+                                        <span
+                                            class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></span>
                                     </span>
                                 </label>
                             @endif

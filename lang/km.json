@@ -1292,5 +1292,12 @@
     "All roles": "តួនាទីទាំងអស់",
     "Master users": "អ្នកប្រើប្រាស់មេ",
     "Manage platform, default and client roles and what each one can do.": "គ្រប់គ្រងវេទិកា តួនាទីលំនាំដើម និងតួនាទីរបស់អតិថិជន ព្រមទាំងកំណត់ថាអ្នកកាន់តួនាទីនីមួយៗអាចធ្វើអ្វីបានខ្លះ។",
-    "Platform roles": "តួនាទីនៅលើវេទិកា"
+    "Platform roles": "តួនាទីនៅលើវេទិកា",
+    "For Master users, not under any client": "សម្រាប់អ្នកប្រើប្រាស់ Master មិនស្ថិតនៅក្រោមអតិថិជនណាមួយឡើយ។",
+    "Shared by every client": "ចែករំលែកដោយអតិថិជនគ្រប់រូប",
+    "Search client…": "ស្វែងរកអតិថិជន…",
+    "Default roles": "តួនាទីលំនាំដើម",
+    "No client — default or platform role": "គ្មានអតិថិជន — តួនាទីលំនាំដើម ឬតួនាទីលើប្រព័ន្ធ",
+    "Platform role": "តួនាទីនៅលើវេទិកា",
+    "For Master users and can use platform-only permissions. Leave off for a default role shared by every client.": "សម្រាប់អ្នកប្រើប្រាស់កម្រិតមេ (Master users) ដែលអាចប្រើប្រាស់សិទ្ធិក្នុងកម្រិតផ្លាតហ្វម (platform-only permissions)។ សូមទុកជម្រើសនេះឱ្យនៅទំនេរ (មិនត្រូវជ្រើសរើស) ប្រសិនបើជាតួនាទីលំនាំដើមដែលត្រូវបានប្រើប្រាស់រួមគ្នាដោយអតិថិជនទាំងអស់។ "
 }
