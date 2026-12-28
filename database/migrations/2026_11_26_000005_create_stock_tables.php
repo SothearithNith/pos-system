@@ -167,7 +167,23 @@ return new class extends Migration
 
             $t->unique(['stock_transfer_id', 'variant_id']);
         });
+        Schema::create('serial_numbers', function (Blueprint $t) {
+            $t->uuid('id')->primary();
+            $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
+            $t->foreignId('location_id')->nullable()->constrained('stock_locations')->restrictOnDelete();
+            $t->foreignUuid('variant_id')->constrained('variants')->restrictOnDelete();
+            $t->string('serial_number', 100);
+            $t->unsignedTinyInteger('status')->default(0);
+            $t->decimal('cost_price', 12, 2)->nullable();
+            $t->date('warranty_expires_at')->nullable();
+            $t->timestamps();
+
+            $t->unique(['variant_id', 'serial_number']);
+            $t->index(['client_id', 'serial_number']); // search by scan
+            $t->index(['variant_id', 'location_id', 'status']);       // count stock
+        });
     }
+
 
     public function down(): void
     {
@@ -185,5 +201,6 @@ return new class extends Migration
             $t->dropForeign(['default_location_id']);
         });
         Schema::dropIfExists('stock_locations');
+        Schema::dropIfExists('serial_numbers');
     }
 };

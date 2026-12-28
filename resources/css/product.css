@@ -1,0 +1,95 @@
+/* Product feature styles (light + dark), same look as the category page */
+@layer components {
+    .pf-card {
+        @apply rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200/70;
+    }
+    .pf-input {
+        @apply w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200/80 transition placeholder:text-slate-400 disabled:cursor-not-allowed disabled:opacity-60;
+        line-height: 1.5;
+    }
+    .pf-input:focus {
+        @apply bg-white outline-none ring-2 ring-indigo-500;
+    }
+    .pf-label {
+        @apply mb-1.5 block text-xs font-semibold text-slate-600;
+    }
+    .pf-title {
+        @apply text-base font-bold text-slate-900;
+    }
+    .pf-btn {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .pf-icon-btn {
+        @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600;
+    }
+
+    html.dark .pf-card {
+        @apply bg-slate-900 ring-white/10;
+    }
+    html.dark .pf-input {
+        @apply bg-slate-800/60 text-white ring-white/10 placeholder:text-slate-500;
+    }
+    html.dark .pf-input:focus {
+        @apply bg-slate-800 ring-indigo-500;
+    }
+    html.dark .pf-label {
+        @apply text-slate-300;
+    }
+    html.dark .pf-title {
+        @apply text-white;
+    }
+    html.dark .pf-icon-btn {
+        @apply text-slate-400 hover:bg-indigo-500/10 hover:text-indigo-300;
+    }
+}
+
+/* Checkbox: plain CSS, so it looks the same with or without the Tailwind forms plugin */
+@layer components {
+    .pf-check {
+        appearance: none;
+        width: 1.25rem;
+        height: 1.25rem;
+        flex-shrink: 0;
+        cursor: pointer;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 0.375rem;
+        background: #fff center / 100% no-repeat;
+        vertical-align: middle;
+        transition:
+            background-color 0.15s,
+            border-color 0.15s;
+    }
+    .pf-check:hover {
+        border-color: #6366f1;
+    }
+    .pf-check:focus-visible {
+        outline: 2px solid #6366f1;
+        outline-offset: 2px;
+    }
+    .pf-check:checked {
+        border-color: #4f46e5;
+        background-color: #4f46e5;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5l2.7 2.7L12 5.5'/%3E%3C/svg%3E");
+    }
+    .pf-check[data-some="true"] {
+        border-color: #4f46e5;
+        background-color: #4f46e5;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' stroke='white' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4.5 8h7'/%3E%3C/svg%3E");
+    }
+    html.dark .pf-check:not(:checked):not([data-some="true"]) {
+        border-color: #475569;
+        background-color: #0f172a;
+    }
+    .pf-btn-soft {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100;
+    }
+    html.dark .pf-btn-soft {
+        @apply text-slate-300 hover:bg-white/10;
+    }
+    .pf-foot {
+        @apply sticky bottom-0 z-10 flex justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4;
+    }
+    html.dark .pf-foot {
+        @apply border-white/10 bg-slate-900;
+    }
+}

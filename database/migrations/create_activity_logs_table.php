@@ -14,7 +14,7 @@ return new class extends Migration
             $t->unsignedBigInteger('user_id')->nullable();
             $t->string('event', 30);                 // created, updated, deleted, login, logout
             $t->string('subject_type')->nullable();
-            $t->unsignedBigInteger('subject_id')->nullable();
+            $t->string('subject_id')->nullable();
             $t->json('old_values')->nullable();
             $t->json('new_values')->nullable();
             $t->string('ip_address', 45)->nullable();
