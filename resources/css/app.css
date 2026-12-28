@@ -6,22 +6,66 @@
 
 @theme {
     --font-sans:
-        "Instrument Sans", ui-sans-serif, system-ui, sans-serif,
-        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
-        "Noto Color Emoji";
+        "Kantumruy Pro", ui-sans-serif, system-ui, sans-serif,
+        "Apple Color Emoji", "Segoe UI Emoji";
+
+    /* soft indigo-blue: every "indigo-*" class uses it */
+    --color-indigo-50: #eef2ff;
+    --color-indigo-100: #e0e7ff;
+    --color-indigo-200: #c7d2fe;
+    --color-indigo-300: #a5b8fc;
+    --color-indigo-400: #7f95f8;
+    --color-indigo-500: #5b72f0;
+    --color-indigo-600: #4358e0;
+    --color-indigo-700: #3645c0;
+    --color-indigo-800: #2f3a9a;
+    --color-indigo-900: #2b357a;
+
+    /* neutral surfaces for dark mode */
+    --color-slate-700: #2e374a;
+    --color-slate-800: #1c2333;
+    --color-slate-900: #131927;
+    --color-slate-950: #0b0f19;
 }
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* =====================================================================
-   Alerts (SweetAlert2): toast, dialog and confirm. Light + dark.
-   Written as plain CSS so it always wins over SweetAlert's own styles.
+   PREMIUM THEME
    ===================================================================== */
+body {
+    background-color: #f5f6fa;
+}
 
-/* ---- theme tokens ---- */
+html.dark body {
+    background-color: #0b0f19;
+}
+
+::selection {
+    background: rgba(91, 114, 240, 0.25);
+}
+
+/* thin scrollbars */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.3) transparent;
+}
+
+/* ---- sidebar: clean surface; the active style comes from sidebar.blade.php ---- */
+#app-sidebar {
+    box-shadow: 0 12px 32px -24px rgba(15, 23, 42, 0.25);
+}
+
+html.dark #app-sidebar {
+    box-shadow: 0 16px 36px -24px rgba(0, 0, 0, 0.8);
+}
+
+/* =====================================================================
+   Alerts (SweetAlert2): toast, dialog and confirm. Light + dark.
+   ===================================================================== */
 .swal2-popup.app-toast,
 .swal2-popup.app-modal {
-    --accent: #6366f1;
+    --accent: #5b72f0;
     --surface: #ffffff;
     --surface-2: #f1f5f9;
     --text: #0f172a;
@@ -35,8 +79,8 @@
 
 html.dark .swal2-popup.app-toast,
 html.dark .swal2-popup.app-modal {
-    --surface: #111827;
-    --surface-2: #1e293b;
+    --surface: #131927;
+    --surface-2: #1c2333;
     --text: #f1f5f9;
     --muted: #94a3b8;
     --border: rgba(255, 255, 255, 0.1);
@@ -45,7 +89,6 @@ html.dark .swal2-popup.app-modal {
         0 4px 14px -6px rgba(0, 0, 0, 0.6);
 }
 
-/* ---- type colors ---- */
 .swal2-popup.app-success {
     --accent: #10b981;
 }
@@ -59,19 +102,19 @@ html.dark .swal2-popup.app-modal {
     --accent: #0ea5e9;
 }
 .swal2-popup.app-question {
-    --accent: #6366f1;
+    --accent: #5b72f0;
 }
 
-/* ---- backdrop: dialogs only ---- */
+/* backdrop: dialogs only */
 .swal2-container:has(.app-modal).swal2-backdrop-show {
     background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(3px);
+    backdrop-filter: blur(4px);
 }
 html.dark .swal2-container:has(.app-modal).swal2-backdrop-show {
     background: rgba(2, 6, 23, 0.7);
 }
 
-/* ---- toasts never get a backdrop, blur or shade ---- */
+/* toasts never get a backdrop, blur or shade */
 .swal2-container:has(.app-toast),
 .swal2-container:has(.app-toast).swal2-backdrop-show {
     background: transparent !important;
@@ -79,9 +122,7 @@ html.dark .swal2-container:has(.app-modal).swal2-backdrop-show {
     -webkit-backdrop-filter: none !important;
 }
 
-/* =====================================================================
-   TOAST
-   ===================================================================== */
+/* ---- toast ---- */
 .swal2-popup.app-toast {
     position: relative;
     overflow: hidden;
@@ -95,7 +136,6 @@ html.dark .swal2-container:has(.app-modal).swal2-backdrop-show {
     box-shadow: var(--shadow);
 }
 
-/* colored accent bar on the left */
 .swal2-popup.app-toast::before {
     content: "";
     position: absolute;
@@ -148,7 +188,6 @@ html[lang="km"] .swal2-popup.app-toast .swal2-title {
     background: var(--accent);
 }
 
-/* slide in / out (replaces the default tilt) */
 @keyframes app-toast-in {
     from {
         opacity: 0;
@@ -176,9 +215,7 @@ html[lang="km"] .swal2-popup.app-toast .swal2-title {
     animation: app-toast-out 0.2s ease-in both;
 }
 
-/* =====================================================================
-   DIALOG / CONFIRM
-   ===================================================================== */
+/* ---- dialog / confirm ---- */
 .swal2-popup.app-modal {
     width: min(26rem, calc(100vw - 2rem));
     padding: 1.9rem 1.5rem 1.5rem;
@@ -259,11 +296,10 @@ html[lang="km"] .swal2-popup.app-modal .swal2-html-container {
     outline: 3px solid color-mix(in srgb, var(--accent) 35%, transparent);
     outline-offset: 2px;
 }
-
 .swal2-popup .app-btn--primary {
-    background: linear-gradient(135deg, #6366f1, #7c3aed);
+    background: linear-gradient(135deg, #5b72f0, #3645c0);
     color: #fff;
-    box-shadow: 0 8px 18px -8px rgba(99, 102, 241, 0.8);
+    box-shadow: 0 8px 18px -8px rgba(91, 114, 240, 0.8);
 }
 .swal2-popup .app-btn--danger {
     background: linear-gradient(135deg, #f43f5e, #e11d48);
@@ -274,7 +310,6 @@ html[lang="km"] .swal2-popup.app-modal .swal2-html-container {
 .swal2-popup .app-btn--danger:hover {
     filter: brightness(1.08);
 }
-
 .swal2-popup .app-btn--ghost {
     background: var(--surface-2);
     color: var(--text);
@@ -287,7 +322,7 @@ html.dark .swal2-popup .app-btn--ghost:hover {
     filter: brightness(1.15);
 }
 
-/* Success checkmark has white mask pieces that show up in dark mode */
+/* success checkmark mask pieces show up in dark mode */
 .swal2-success-circular-line-left,
 .swal2-success-circular-line-right,
 .swal2-success-fix {

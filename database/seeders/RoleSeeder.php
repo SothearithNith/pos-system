@@ -9,69 +9,106 @@ use Spatie\Permission\PermissionRegistrar;
 
 class RoleSeeder extends Seeder
 {
+    private const CRUD = ['view', 'create', 'update', 'delete'];
+
     /** module => actions. Permission name = "module.action". */
     public const MODULES = [
         // menu groups
         'dashboard' => ['view'],
         'sales-cash' => ['view'],
         'purchasing' => ['view'],
+        'accounting' => ['view'],
         'inventory' => ['view'],
         'catalog' => ['view'],
         'customer-management' => ['view'],
         'reports' => ['view'],
+        'inventory-reports' => ['view'],
+        'finance-reports' => ['view'],
         'settings' => ['view'],
 
         // sales & cash register
-        'sales' => ['view', 'create', 'void'],
+        'sales' => ['view', 'create', 'update', 'void'],
+        'quotations' => self::CRUD,
+        'sale-returns' => ['view', 'create', 'approve'],
+        'customer-dues' => ['view'],
+        'customer-payments' => ['view', 'create', 'void'],
         'shifts' => ['view', 'create', 'update'],      // create = open shift, update = close shift
-        'cash-registers' => ['view', 'create', 'update', 'delete'],
+        'cash-registers' => self::CRUD,
 
         // purchasing
         'purchase-orders' => ['view', 'create', 'update', 'delete', 'receive'],
-        'suppliers' => ['view', 'create', 'update', 'delete'],
+        'goods-receiving' => ['view', 'create'],
+        'purchase-returns' => ['view', 'create', 'approve'],
+        'supplier-dues' => ['view'],
+        'supplier-payments' => ['view', 'create', 'void'],
+        'suppliers' => self::CRUD,
+
+        // expenses & income
+        'expenses' => self::CRUD,
+        'expense-categories' => self::CRUD,
+        'incomes' => self::CRUD,
+        'accounts' => self::CRUD,
 
         // inventory
-        'stocks' => ['view', 'create', 'update'],                          // create = opening stock, update = min_quantity
+        'stocks' => ['view', 'create', 'update'],      // create = opening stock, update = min_quantity
+        'stock-alerts' => ['view'],
         'stock-movements' => ['view'],
-        'stock-checks' => ['view', 'create', 'update', 'delete', 'approve'],     // start / counts / cancel = update, complete = approve
-        'stock-adjustments' => ['view', 'create', 'update', 'delete', 'approve'],     // cancel = update
-        'stock-transfers' => ['view', 'create', 'update', 'delete', 'receive'],     // ship / cancel = update
+        'stock-checks' => ['view', 'create', 'update', 'delete', 'approve'],
+        'stock-adjustments' => ['view', 'create', 'update', 'delete', 'approve'],
+        'stock-transfers' => ['view', 'create', 'update', 'delete', 'receive'],
 
         // catalog (variants use the products.* permissions)
-        'products' => ['view', 'create', 'update', 'delete'],
-        'brands' => ['view', 'create', 'update', 'delete'],
-        'categories' => ['view', 'create', 'update', 'delete'],
+        'products' => self::CRUD,
+        'brands' => self::CRUD,
+        'categories' => self::CRUD,
+        'units' => self::CRUD,
+        'taxes' => self::CRUD,
+        'warranties' => self::CRUD,
+        'barcode-labels' => ['view'],
+        'product-import' => ['view', 'create'],
         'colors' => ['view', 'manage'],   // shared lists, managed by the platform
-        'sizes'  => ['view', 'manage'],
+        'sizes' => ['view', 'manage'],
 
-        // customers
-        'customers'       => ['view', 'create', 'update', 'delete'],
-        'customer-groups' => ['view', 'create', 'update', 'delete'],
-        'discounts'       => ['view', 'create', 'update', 'delete'],
+        // customers & pricing
+        'customers' => self::CRUD,
+        'customer-groups' => self::CRUD,
+        'discounts' => self::CRUD,
+        'coupons' => self::CRUD,
+        'price-groups' => self::CRUD,
 
-        // reports (read-only; export = download as Excel / PDF)
-        'sales-report'    => ['view', 'export'],
-        'product-report'  => ['view', 'export'],
-        'profit-report'   => ['view', 'export'],   // shows cost and margin: keep to Admin / Accountant
-        'stock-report'    => ['view', 'export'],
-        'purchase-report' => ['view', 'export'],
-        'cash-report'     => ['view', 'export'],   // shifts, cash in/out, over/short
-        'payment-report'  => ['view', 'export'],
+        // reports (export = download as Excel / PDF)
+        'sales-report' => ['view', 'export'],
+        'product-report' => ['view', 'export'],
+        'sale-return-report' => ['view', 'export'],
         'customer-report' => ['view', 'export'],
+        'cashier-report' => ['view', 'export'],
+        'stock-report' => ['view', 'export'],
+        'stock-valuation-report' => ['view', 'export'],   // shows cost
+        'purchase-report' => ['view', 'export'],
+        'supplier-due-report' => ['view', 'export'],
+        'profit-report' => ['view', 'export'],            // shows cost and margin
+        'expense-report' => ['view', 'export'],
+        'customer-due-report' => ['view', 'export'],
+        'payment-report' => ['view', 'export'],
+        'cash-report' => ['view', 'export'],
+        'tax-report' => ['view', 'export'],
 
         // settings
-        'branches'             => ['view', 'create', 'update', 'delete'],
-        'stock-locations'      => ['view', 'create', 'update', 'delete'],
-        'payment-methods'      => ['view', 'create', 'update', 'delete'],
-        'users' => ['view', 'create', 'update', 'delete'],
-        'roles'  => ['view', 'create', 'update', 'delete'],
+        'branches' => self::CRUD,
+        'stock-locations' => self::CRUD,
+        'payment-methods' => self::CRUD,
+        'currencies' => self::CRUD,
+        'receipt-settings' => ['view', 'update'],
+        'users' => self::CRUD,
+        'roles' => self::CRUD,
+        'activity-logs' => ['view'],
         'system-configuration' => ['view', 'update'],
-        'clients' => ['view', 'create', 'update', 'delete'],   // lives under Settings in the menu
+        'clients' => self::CRUD,
     ];
 
     /**
      * Never given to client roles.
-     * Note: clients.view / clients.update ARE given to Admin, but only for their own client
+     * clients.view / clients.update ARE given to Admin, but only for their own client
      * (enforced in ClientPolicy / controller, not here).
      */
     public const PLATFORM_ONLY = ['clients.create', 'clients.delete', 'colors.manage', 'sizes.manage'];
@@ -91,45 +128,63 @@ class RoleSeeder extends Seeder
 
         // 2) default roles
         $defaults = [
-            // Platform owner: can manage clients, colors and sizes (everything else too).
             'Platform Admin' => [
-                'name_kh'     => 'អ្នកគ្រប់គ្រងប្រព័ន្ធ',
+                'name_kh' => 'អ្នកគ្រប់គ្រងប្រព័ន្ធ',
                 'is_platform' => true,
-                'allow'       => ['*'],
+                'allow' => ['*'],
             ],
 
-            // Everything, including every report, except the platform-only permissions.
             'Admin' => [
                 'name_kh' => 'អ្នកគ្រប់គ្រង',
-                'allow'   => ['*'],
-                'except'  => self::PLATFORM_ONLY,
+                'allow' => ['*'],
+                'except' => self::PLATFORM_ONLY,
             ],
 
             'Accountant' => [
                 'name_kh' => 'គណនេយ្យករ',
-                'allow'   => [
+                'allow' => [
                     'dashboard.view',
                     'sales-cash.view',
                     'sales.view',
+                    'quotations.view',
+                    'sale-returns.view',
+                    'customer-dues.view',
+                    'customer-payments.*',
                     'shifts.view',
                     'cash-registers.view',
+
                     'purchasing.view',
                     'purchase-orders.view',
                     'purchase-orders.create',
                     'purchase-orders.update',
+                    'goods-receiving.view',
+                    'purchase-returns.view',
+                    'supplier-dues.view',
+                    'supplier-payments.*',
                     'suppliers.view',
                     'suppliers.create',
                     'suppliers.update',
+
+                    'accounting.view',
+                    'expenses.*',
+                    'expense-categories.*',
+                    'incomes.*',
+                    'accounts.*',
+
                     'inventory.view',
                     'stocks.view',
+                    'stock-alerts.view',
                     'stock-movements.view',
                     'stock-checks.view',
                     'stock-checks.approve',
                     'stock-adjustments.view',
                     'stock-adjustments.approve',
                     'stock-transfers.view',
+                    'stock-locations.view',
+
                     'catalog.view',
                     'products.view',
+                    'taxes.*',
                     'customer-management.view',
                     'customers.view',
                     'customer-groups.view',
@@ -137,37 +192,51 @@ class RoleSeeder extends Seeder
 
                     // all reports, with export
                     'reports.view',
+                    'inventory-reports.view',
+                    'finance-reports.view',
                     'sales-report.*',
                     'product-report.*',
-                    'profit-report.*',
-                    'stock-report.*',
-                    'purchase-report.*',
-                    'cash-report.*',
-                    'payment-report.*',
+                    'sale-return-report.*',
                     'customer-report.*',
+                    'cashier-report.*',
+                    'stock-report.*',
+                    'stock-valuation-report.*',
+                    'purchase-report.*',
+                    'supplier-due-report.*',
+                    'profit-report.*',
+                    'expense-report.*',
+                    'customer-due-report.*',
+                    'payment-report.*',
+                    'cash-report.*',
+                    'tax-report.*',
 
                     'settings.view',
                     'payment-methods.view',
-                    'stock-locations.view',
+                    'currencies.view',
                 ],
             ],
 
             'Stock' => [
                 'name_kh' => 'អ្នកគ្រប់គ្រងស្តុក',
-                'allow'   => [
+                'allow' => [
                     'dashboard.view',
                     'purchasing.view',
                     'purchase-orders.view',
                     'purchase-orders.create',
                     'purchase-orders.update',
                     'purchase-orders.receive',
+                    'goods-receiving.*',
+                    'purchase-returns.view',
+                    'purchase-returns.create',
                     'suppliers.view',
                     'suppliers.create',
                     'suppliers.update',
+
                     'inventory.view',
                     'stocks.view',
                     'stocks.create',
                     'stocks.update',
+                    'stock-alerts.view',
                     'stock-movements.view',
                     'stock-checks.view',
                     'stock-checks.create',
@@ -176,6 +245,8 @@ class RoleSeeder extends Seeder
                     'stock-adjustments.create',
                     'stock-adjustments.update',
                     'stock-transfers.*',
+                    'stock-locations.view',
+
                     'catalog.view',
                     'products.view',
                     'products.create',
@@ -186,47 +257,60 @@ class RoleSeeder extends Seeder
                     'categories.view',
                     'categories.create',
                     'categories.update',
+                    'units.view',
+                    'units.create',
+                    'units.update',
+                    'warranties.view',
+                    'barcode-labels.view',
+                    'product-import.*',
                     'colors.view',
                     'sizes.view',
 
                     // stock-related reports only (no profit / sales / cash)
                     'reports.view',
+                    'product-report.view',
+                    'inventory-reports.view',
                     'stock-report.*',
                     'purchase-report.*',
-                    'product-report.view',
-
-                    'settings.view',
-                    'stock-locations.view',
                 ],
             ],
 
             'Cashier' => [
                 'name_kh' => 'អ្នកគិតលុយ',
-                'allow'   => [
+                'allow' => [
                     'sales-cash.view',
                     'sales.view',
                     'sales.create',
+                    'quotations.view',
+                    'quotations.create',
+                    'quotations.update',
+                    'sale-returns.view',
+                    'customer-dues.view',
+                    'customer-payments.view',
+                    'customer-payments.create',
                     'shifts.view',
                     'shifts.create',
                     'shifts.update',
                     'cash-registers.view',
+
                     'customer-management.view',
                     'customers.view',
                     'customers.create',
                     'customer-groups.view',
                     'discounts.view',
+
                     'catalog.view',
                     'products.view',
                     'inventory.view',
                     'stocks.view',
+                    'stock-locations.view',
 
                     // own shift / cash summary only (restrict to their own shifts in the report query)
-                    'reports.view',
+                    'finance-reports.view',
                     'cash-report.view',
 
                     'settings.view',
                     'payment-methods.view',
-                    'stock-locations.view',
                 ],
             ],
         ];
@@ -239,8 +323,8 @@ class RoleSeeder extends Seeder
                 ['is_system' => true, 'is_platform' => $isPlatform, 'is_active' => true]
             );
             $role->update([
-                'name_kh'     => $def['name_kh'],
-                'is_system'   => true,
+                'name_kh' => $def['name_kh'],
+                'is_system' => true,
                 'is_platform' => $isPlatform,
             ]);
 
