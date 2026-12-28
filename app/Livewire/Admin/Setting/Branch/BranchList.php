@@ -110,9 +110,27 @@ class BranchList extends Component
             'phone' => ['nullable', 'string'],
             'address' => ['nullable', 'string'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'client_id' => ['required', 'integer', 'exists:clients,id'],
+            'client_id' => ['required', 'integer', 'exists:clients,id', $this->branchLimitRule()],
             'is_active' => ['boolean'],
         ];
+    }
+
+    /** Checked here so a full plan is rejected before the logo is uploaded. */
+    private function branchLimitRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            $current = $this->editingId ? Branch::whereKey($this->editingId)->value('client_id') : null;
+
+            if ((int) $value === (int) $current) {
+                return;
+            }
+
+            $client = Client::with('plan')->find((int) $value);
+
+            if ($client?->branchLimitReached()) {
+                $fail(__('The branch limit of this plan is reached (:max). Change the plan to add more branches.', ['max' => $client->maxBranches()]));
+            }
+        };
     }
 
     public function updatedSearch(): void
@@ -139,6 +157,11 @@ class BranchList extends Component
 
     public function create(): void
     {
+        if ($this->scopedClientId && Client::with('plan')->find($this->scopedClientId)?->branchLimitReached()) {
+            $this->toast('error', __('Your plan has reached its branch limit.'));
+            return;
+        }
+
         $this->resetForm();
         $this->client_id = (string) ($this->scopedClientId ?? $this->clientFilter);
         $this->showForm = true;

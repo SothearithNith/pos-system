@@ -1357,5 +1357,6 @@
     "Select month": "ជ្រើសរើសខែ",
     "Select year": "ជ្រើសរើសឆ្នាំ",
     "The user limit of this plan is reached (:max). Change the plan to add more users.": "ចំនួនអ្នកប្រើប្រាស់ក្នុងគម្រោងនេះពេញហើយ (:max)។ សូមប្តូរគម្រោង ដើម្បីបន្ថែមអ្នកប្រើប្រាស់។",
-    "Limit reached": "ពេញចំនួនកំណត់"
+    "Limit reached": "ពេញចំនួនកំណត់",
+    "Your plan has reached its branch limit.": "គម្រោងរបស់អ្នកបានឈានដល់ដែនកំណត់នៃចំនួនសាខារួចហើយ។"
 }

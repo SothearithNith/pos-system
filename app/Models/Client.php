@@ -51,7 +51,17 @@ class Client extends Model
 
         return $max !== null && $this->users()->count() >= $max;
     }
+    public function maxBranches(): ?int
+    {
+        return $this->plan?->max_branches;
+    }
 
+    public function branchLimitReached(): bool
+    {
+        $max = $this->maxBranches();
+
+        return $max !== null && $this->branches()->count() >= $max;
+    }
     public function createdBy()
     {
         return $this->belongsTo(User::class, 'created_by');
