@@ -3,11 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Client extends Model
 {
     protected $fillable = [
+        'plan_id',
         'name_kh',
         'name_en',
         'tin_no',
@@ -15,17 +17,19 @@ class Client extends Model
         'address',
         'logo',
         'base_currency',
-        'expired_at',
+        'plan_expires_at',
         'is_active',
         'created_by',
     ];
 
     protected function casts(): array
     {
-        return [
-            'expired_at' => 'datetime',
-            'is_active' => 'boolean',
-        ];
+        return ['plan_expires_at' => 'date', 'is_active' => 'boolean'];
+    }
+
+    public function plan(): BelongsTo
+    {
+        return $this->belongsTo(Plan::class);
     }
 
     public function createdBy()
@@ -37,10 +41,12 @@ class Client extends Model
     {
         return $this->hasMany(Branch::class);
     }
+
     public function stockLocations(): HasMany
     {
         return $this->hasMany(StockLocation::class);
     }
+
     public function telegramNotificationSetting()
     {
         return $this->hasOne(TelegramNotificationSetting::class);
