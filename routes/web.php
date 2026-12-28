@@ -327,9 +327,9 @@ Route::middleware(['auth'])
                 Route::get('/roles', RoleList::class)
                     ->middleware('permission:roles.view')
                     ->name('roles');
-                // Route::get('/activity-logs', ActivityLogList::class)
-                //     ->middleware('permission:activity-logs.view')
-                //     ->name('activity-logs');
+                Route::get('/activity-logs',  ActivityLogList::class)
+                    ->middleware('permission:activity-logs.view')
+                    ->name('activity-logs');
                 Route::get('/system-configuration', SettingPage::class)
                     ->middleware('permission:system-configuration.view')
                     ->name('system-configuration');
