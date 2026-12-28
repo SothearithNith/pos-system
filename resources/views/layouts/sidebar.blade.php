@@ -25,6 +25,8 @@
         'Sales Reports' => 'report',
         'Stock & Purchase Reports' => 'report',
         'Finance Reports' => 'report',
+        'Clients & Branches' => 'system',
+        'Authentication' => 'system',
         'Settings' => 'system',
     ];
     $sectionNames = [
@@ -61,7 +63,13 @@
     `expanded` is true when the sidebar is pinned open OR the pointer is over it.
     Collapsing only applies on desktop (lg:). Mobile is always a full drawer.
 --}}
-<div class="contents" x-data="{ q: '', openId: null }" x-effect="if (!expanded) q = ''">
+@php
+    $openIndex = collect($menus)
+        ->values()
+        ->search(fn($m) => collect($m['children'])->contains(fn($c) => $active($c['route_name'])));
+@endphp
+
+<div class="contents" x-data="{ q: '', openId: @js($openIndex) }" x-effect="if (!expanded) q = ''">
 
     {{-- Brand: logo, POS name, then who is signed in --}}
     <a href="{{ $href('admin.dashboard') }}" wire:navigate
@@ -98,7 +106,8 @@
         </label>
     </div>
 
-    <nav class="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 space-y-1 [scrollbar-width:thin]"
+    <nav x-init="$nextTick(() => $el.scrollTop = window.__navScroll || 0)" @scroll.passive="window.__navScroll = $el.scrollTop"
+        class="flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 space-y-1 [scrollbar-width:thin]"
         @click="if ($event.target.closest('a')) { sidebarOpen = false; hover = false }">
 
         @foreach ($menus as $menu)
@@ -123,11 +132,9 @@
                     $groupText = $groupName . ' ' . collect($menu['children'])->map($lower)->implode(' ');
                 @endphp
 
-                <div x-show="!q || @js($groupText).includes(q.toLowerCase())"
-                    @if ($hasActiveChild) x-init="openId = {{ $loop->index }}" @endif>
+                <div x-show="!q || @js($groupText).includes(q.toLowerCase())">
 
-                    <button type="button"
-                        @click="openId = openId === {{ $loop->index }} ? null : {{ $loop->index }}"
+                    <button type="button" @click="openId = openId === {{ $loop->index }} ? null : {{ $loop->index }}"
                         :aria-expanded="openId === {{ $loop->index }}"
                         class="{{ $row }} w-full {{ $hasActiveChild ? $on : '' }}"
                         :class="!expanded ? 'lg:justify-center lg:px-0' : ''">
@@ -140,21 +147,29 @@
                     </button>
 
                     {{-- Inline submenu (only visible while the sidebar is expanded) --}}
-                    <div x-show="q || openId === {{ $loop->index }}" x-transition.opacity.duration.150ms x-cloak
-                        :class="!expanded ? 'lg:hidden' : ''">
-                        <div
-                            class="mt-1 ml-[1.625rem] pl-3 border-l-2 border-slate-100 dark:border-white/10 space-y-0.5">
-                            @foreach ($menu['children'] as $child)
-                                @php $isActive = $active($child['route_name']); @endphp
-                                <a href="{{ $href($child['route_name']) }}" wire:navigate
-                                    x-show="!q || @js($groupName . ' ').includes(q.toLowerCase()) || @js($lower($child)).includes(q.toLowerCase())"
-                                    @if ($isActive) aria-current="page" @endif
-                                    class="{{ $row }} h-10 text-[13.5px] {{ $isActive ? $on . ' ' . $bar : '' }}">
-                                    <i
-                                        class="{{ $child['icon'] }} w-4 text-center text-sm shrink-0 {{ $isActive ? $onIcon : '' }}"></i>
-                                    <span class="truncate">{{ $label($child) }}</span>
-                                </a>
-                            @endforeach
+                    <div class="grid {{ $hasActiveChild ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]' }}"
+                        :class="{
+                            'grid-rows-[1fr]': q || openId === {{ $loop->index }},
+                            'grid-rows-[0fr]': !q && openId !== {{ $loop->index }},
+                            'transition-[grid-template-rows] duration-300 ease-out': ready,
+                            'lg:hidden': !expanded,
+                        }"
+                        :inert="!q && openId !== {{ $loop->index }}">
+                        <div class="min-h-0 overflow-hidden">
+                            <div
+                                class="mt-1 ml-[1.625rem] pl-3 border-l-2 border-slate-100 dark:border-white/10 space-y-0.5">
+                                @foreach ($menu['children'] as $child)
+                                    @php $isActive = $active($child['route_name']); @endphp
+                                    <a href="{{ $href($child['route_name']) }}" wire:navigate
+                                        x-show="!q || @js($groupName . ' ').includes(q.toLowerCase()) || @js($lower($child)).includes(q.toLowerCase())"
+                                        @if ($isActive) aria-current="page" @endif
+                                        class="{{ $row }} h-10 text-[13.5px] {{ $isActive ? $on . ' ' . $bar : '' }}">
+                                        <i
+                                            class="{{ $child['icon'] }} w-4 text-center text-sm shrink-0 {{ $isActive ? $onIcon : '' }}"></i>
+                                        <span class="truncate">{{ $label($child) }}</span>
+                                    </a>
+                                @endforeach
+                            </div>
                         </div>
                     </div>
                 </div>

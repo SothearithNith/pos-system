@@ -8,6 +8,19 @@ return new class extends Migration
 {
     public function up(): void
     {
+        Schema::create('plans', function (Blueprint $t) {
+            $t->id();
+            $t->string('slug')->unique();
+            $t->string('name_en');
+            $t->string('name_kh');
+            $t->decimal('price_monthly', 10, 2)->default(0);
+            $t->unsignedInteger('max_branches')->nullable();   // NULL = unlimited
+            $t->unsignedInteger('max_users')->nullable();
+            $t->unsignedInteger('max_products')->nullable();
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+        });
+
         Schema::create('clients', function (Blueprint $t) {
             $t->id();
             $t->string('name_en');
@@ -17,9 +30,10 @@ return new class extends Migration
             $t->string('address')->nullable();
             $t->string('logo')->nullable();
             $t->string('base_currency', 3)->default('USD');   // currency used for reports / customer totals
-            $t->timestamp('expired_at')->nullable();           // subscription end date, NULL = never expires
+            $t->foreignId('plan_id')->nullable()->constrained('plans')->nullOnDelete();
+            $t->date('plan_expires_at')->nullable();          // NULL = never expires
             $t->boolean('is_active')->default(true);
-            $t->unsignedBigInteger('created_by')->nullable();  // platform admin (users table is created later)
+            $t->unsignedBigInteger('created_by')->nullable(); // platform admin (users table is created later)
             $t->timestamps();
         });
 
@@ -36,7 +50,6 @@ return new class extends Migration
             $t->unsignedBigInteger('created_by')->nullable();
             $t->timestamps();
 
-            // unique per client, not globally
             $t->unique(['client_id', 'name_en']);
             $t->unique(['client_id', 'abbreviation']);
         });
@@ -44,7 +57,9 @@ return new class extends Migration
 
     public function down(): void
     {
+        // children first: branches -> clients -> plans
         Schema::dropIfExists('branches');
         Schema::dropIfExists('clients');
+        Schema::dropIfExists('plans');
     }
 };

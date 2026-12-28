@@ -133,6 +133,7 @@
         sidebarOpen: false,
         collapsed: document.documentElement.dataset.collapsed === '1',
         hover: false,
+        hoverTimer: null,
         get expanded() { return !this.collapsed || this.hover },
         theme: (() => { try { return localStorage.getItem('theme') || 'system' } catch (e) { return 'system' } })(),
         lang: (() => {
@@ -170,7 +171,9 @@
             class="shrink-0 lg:w-[19.5rem] lg:sticky lg:top-0 lg:h-screen lg:z-40">
 
             {{-- Sidebar: drawer on mobile, floating panel on desktop (expands over content on hover) --}}
-            <aside id="app-sidebar" @mouseenter="if (innerWidth >= 1024) hover = true" @mouseleave="hover = false"
+            <aside id="app-sidebar"
+                @mouseenter="if (innerWidth >= 1024 && collapsed) hoverTimer = setTimeout(() => hover = true, 120)"
+                @mouseleave="clearTimeout(hoverTimer); hover = false"
                 :class="[
                     sidebarOpen ? 'max-lg:!translate-x-0' : '',
                     hover ? 'is-hover lg:!shadow-2xl' : '',
