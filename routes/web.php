@@ -65,6 +65,7 @@ use App\Livewire\Admin\Setting\Branch\BranchList;
 use App\Livewire\Admin\Setting\Clients\ClientList;
 use App\Livewire\Admin\Setting\Currency\CurrencyList;
 use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
+use App\Livewire\Admin\Setting\Plan\PlanList;
 use App\Livewire\Admin\Setting\Receipt\ReceiptSettingPage;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
@@ -324,6 +325,9 @@ Route::middleware(['auth'])
                 Route::get('/users', UserList::class)
                     ->middleware('permission:users.view')
                     ->name('users');
+        Route::get('/plans', PlanList::class)
+            ->middleware('permission:plans.view')
+            ->name('plans');
                 Route::get('/roles', RoleList::class)
                     ->middleware('permission:roles.view')
                     ->name('roles');
