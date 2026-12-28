@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -33,12 +34,28 @@ return new class extends Migration
             $t->unique(['client_id', 'name_en']);
         });
 
+        // Units
+        Schema::create('units', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
+            $t->string('name_en');
+            $t->string('name_kh')->nullable();
+            $t->string('short_name', 30);
+            $t->boolean('allow_decimal')->default(false);
+            $t->boolean('is_active')->default(true);
+            $t->timestamps();
+
+            $t->unique(['client_id', 'name_en'], 'units_client_name_unique');
+            $t->index(['client_id', 'is_active']);
+        });
+
         Schema::create('products', function (Blueprint $t) {
             $t->uuid('id')->primary();
             $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
+            $t->foreignId('unit_id')->constrained('units')->restrictOnDelete();
             $t->foreignId('category_id')->nullable()->constrained('categories')->nullOnDelete();
             $t->foreignId('brand_id')->nullable()->constrained('brands')->nullOnDelete();
-            $t->unsignedTinyInteger('type')->default(0); // 0 = standard, 1 = service, 2 = combo
+            $t->unsignedTinyInteger('type')->default(0); // 0 standard, 1 service, 2 combo
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->text('description')->nullable();
@@ -48,7 +65,6 @@ return new class extends Migration
             $t->boolean('is_active')->default(true);
             $t->timestamps();
 
-            // unique per client (was globally unique before)
             $t->unique(['client_id', 'name_en']);
         });
 
@@ -57,7 +73,7 @@ return new class extends Migration
             $t->foreignId('client_id')->nullable()->constrained('clients')->cascadeOnDelete();
             $t->string('name_en')->unique();
             $t->string('name_kh')->nullable();
-            $t->string('code', 20)->nullable(); // hex, e.g. #FF0000
+            $t->string('code', 20)->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
         });
@@ -82,13 +98,16 @@ return new class extends Migration
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->decimal('price', 12, 2);
-            $t->decimal('cost_price', 12, 2)->default(0); // default purchase cost
+            $t->decimal('cost_price', 12, 2)->default(0);
             $t->string('image_url')->nullable();
             $t->text('image_link')->nullable();
             $t->boolean('is_active')->default(true);
             $t->timestamps();
 
-            $t->unique(['product_id', 'name_en', 'color_id', 'size_id'], 'variants_product_name_color_size_unique');
+            $t->unique(
+                ['product_id', 'name_en', 'color_id', 'size_id'],
+                'variants_product_name_color_size_unique'
+            );
         });
 
         Schema::create('product_combo_items', function (Blueprint $t) {
@@ -109,6 +128,7 @@ return new class extends Migration
         Schema::dropIfExists('sizes');
         Schema::dropIfExists('colors');
         Schema::dropIfExists('products');
+        Schema::dropIfExists('units');
         Schema::dropIfExists('brands');
         Schema::dropIfExists('categories');
     }

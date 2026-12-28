@@ -1,22 +1,13 @@
 {{-- Toolbar --}}
 <div class="flex flex-col gap-3 border-b border-slate-100 p-4 dark:border-white/10 lg:flex-row lg:items-center">
     <div class="relative flex-1">
-        <i
-            class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+        <i class="bi bi-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
         <input type="search" wire:model.live.debounce.300ms="search"
             placeholder="{{ __('Search branch, code, phone or client…') }}" class="{{ $input }} pl-10">
     </div>
 
     @if ($isPlatform)
-        <select wire:model.live="clientFilter" aria-label="{{ __('Filter by client') }}"
-            class="{{ $input }} lg:w-56">
-            <option value="">{{ __('All clients') }}</option>
-            @foreach ($this->filterClients as $c)
-                <option value="{{ $c->id }}">{{ $c->name_en }}</option>
-            @endforeach
-        </select>
-
-        {{-- View: clients with branches / branches only --}}
+        <x-searchable-select wire:model.live="clientFilter" :options="$this->filterClients" :placeholder="__('Filter by client')" />
         <div class="inline-flex shrink-0 rounded-xl bg-slate-100 p-1 dark:bg-white/10" role="group"
             aria-label="{{ __('View') }}">
             <button type="button" wire:click="$set('view', 'client')"
