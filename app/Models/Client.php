@@ -34,6 +34,24 @@ class Client extends Model
         return $this->belongsTo(Plan::class);
     }
 
+    public function users(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    /** Null means unlimited: no plan, or a plan without a user limit. */
+    public function maxUsers(): ?int
+    {
+        return $this->plan?->max_users;
+    }
+
+    public function userLimitReached(): bool
+    {
+        $max = $this->maxUsers();
+
+        return $max !== null && $this->users()->count() >= $max;
+    }
+
     public function createdBy()
     {
         return $this->belongsTo(User::class, 'created_by');

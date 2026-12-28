@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
@@ -26,7 +27,25 @@ use Spatie\Permission\Traits\HasRoles;
 #[Hidden(['password', 'pos_pin', 'remember_token'])]
 class User extends Authenticatable
 {
-    use HasApiTokens, HasFactory, Notifiable, HasRoles,LogsActivity;
+    use HasApiTokens, HasFactory, Notifiable, HasRoles, LogsActivity;
+
+    /** Plan user limit: applies to new users and users moved to another client (web and API). */
+    protected static function booted(): void
+    {
+        static::saving(function (User $user) {
+            if (! $user->client_id || ($user->exists && ! $user->isDirty('client_id'))) {
+                return;
+            }
+
+            $client = Client::with('plan')->find($user->client_id);
+
+            if ($client?->userLimitReached()) {
+                throw ValidationException::withMessages([
+                    'client_id' => __('The user limit of this plan is reached (:max). Change the plan to add more users.', ['max' => $client->maxUsers()]),
+                ]);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -53,6 +72,7 @@ class User extends Authenticatable
         return $this->belongsToMany(StockLocation::class, 'user_locations', 'user_id', 'location_id')
             ->withTimestamps();
     }
+
     public function allowedLocationIds(): array
     {
         return $this->locations()
