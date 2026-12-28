@@ -6,7 +6,9 @@ use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\PaymentMethod;
+use App\Models\Plan;
 use App\Services\ImageUploadService;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -14,6 +16,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -26,46 +29,39 @@ class ClientList extends Component
 {
     use WithFileUploads, WithPagination, WithAlerts;
 
-    /** Same list as ClientController::PLATFORM_ONLY_FIELDS */
-    private const PLATFORM_ONLY_FIELDS = ['is_active', 'created_by', 'expired_at', 'base_currency'];
+    private const PLATFORM_ONLY_FIELDS = ['plan_id', 'is_active', 'created_by', 'plan_expires_at', 'base_currency'];
+
+    private const DEFAULT_METHODS = [
+        ['code' => 'CASH', 'name_en' => 'Cash', 'type' => 'cash', 'is_cash' => true, 'is_default' => true],
+        ['code' => 'KHQR', 'name_en' => 'KHQR', 'type' => 'qr', 'is_cash' => false, 'is_default' => false],
+    ];
 
     #[Url(except: '')]
     public string $search = '';
-
     #[Url(except: '')]
-    public string $status = ''; // '', '1', '0'
-
+    public string $status = '';
+    #[Url(except: '')]
+    public ?string $planFilter = '';
     public int $perPage = 10;
 
-    // Form state
     public bool $showForm = false;
     public ?int $editingId = null;
-
+    public ?string $plan_id = null;
     public string $name_en = '';
     public string $name_kh = '';
     public string $tin_no = '';
     public string $contact = '';
     public string $address = '';
     public string $base_currency = 'USD';
-    public string $expired_at = '';
+    public string $plan_expires_at = '';
     public bool $is_active = true;
     public $logo = null;
     public ?string $existingLogo = null;
-
-    /** Payment methods of the client (columns of payment_methods that the form edits). */
     public array $methods = [];
 
-    public ?int $confirmingDeleteId = null;
-
-    /** Every new client starts with these (unless shared methods already exist), so sales can be completed. */
-    private const DEFAULT_METHODS = [
-        ['code' => 'CASH', 'name_en' => 'Cash', 'type' => 'cash', 'is_cash' => true, 'is_default' => true],
-        ['code' => 'KHQR', 'name_en' => 'KHQR', 'type' => 'qr', 'is_cash' => false, 'is_default' => false],
-    ];
-
-    /* ---------------------------------------------------------------
-     | Permissions (mirrors the API controller)
-     * ------------------------------------------------------------- */
+    /** Client whose plan popup is open. */
+    public ?int $planClientId = null;
+    public string $planClientName = '';
 
     #[Computed]
     public function isPlatform(): bool
@@ -73,13 +69,37 @@ class ClientList extends Component
         return auth()->user()->can('clients.create');
     }
 
+    #[Computed]
+    public function plans()
+    {
+        return Plan::orderBy('price_monthly')->get();
+    }
+
+    /** Options for x-searchable-select. $keep stays listed even if that plan is inactive. */
+    public function planOptions(int|string|null $keep = null)
+    {
+        $km = app()->getLocale() === 'km';
+
+        return $this->plans
+            ->filter(fn($p) => $p->is_active || (string) $p->id === (string) $keep)
+            ->map(function ($p) use ($km) {
+                $name = $km ? ($p->name_kh ?: $p->name_en) : $p->name_en;
+
+                return (object) ['id' => $p->id, 'name' => $name, 'name_en' => $name, 'name_kh' => $p->name_kh];
+            })
+            ->values();
+    }
+
+    #[Computed]
+    public function sharedMethods(): bool
+    {
+        return $this->hasSharedMethods();
+    }
+
     private function findAuthorized(int $id): Client
     {
         $client = Client::findOrFail($id);
-
-        if (! $this->isPlatform && auth()->user()->client_id !== $client->id) {
-            abort(403, 'You can only access your own client.');
-        }
+        abort_if(! $this->isPlatform && (int) auth()->user()->client_id !== $client->id, 403, 'You can only access your own client.');
 
         return $client;
     }
@@ -89,21 +109,33 @@ class ClientList extends Component
         abort_unless($this->isPlatform, 403, 'Only platform users can perform this action.');
     }
 
-    /* ---------------------------------------------------------------
-     | Validation (mirrors ClientRequest)
-     * ------------------------------------------------------------- */
+    private function planError(?Plan $plan, int $branches): ?string
+    {
+        if (! $plan || $plan->max_branches === null || $branches <= $plan->max_branches) {
+            return null;
+        }
+
+        return __('This plan allows :max branches, but the client has :count.', ['max' => $plan->max_branches, 'count' => $branches]);
+    }
 
     protected function rules(): array
     {
         $rules = [
-            'name_en' => ['required', 'string', Rule::unique('clients', 'name_en')->ignore($this->editingId)],
-            'name_kh' => ['nullable', 'string'],
-            'tin_no' => ['nullable', 'string', Rule::unique('clients', 'tin_no')->ignore($this->editingId)],
-            'contact' => ['nullable', 'string'],
-            'address' => ['nullable', 'string'],
+            'plan_id' => ['nullable', 'exists:plans,id', function ($attribute, $value, $fail) {
+                $branches = $this->editingId ? Client::findOrFail($this->editingId)->branches()->count() : 1;
+
+                if ($error = $this->planError(Plan::find($value), $branches)) {
+                    $fail($error);
+                }
+            }],
+            'name_en' => ['required', 'string', 'max:255', Rule::unique('clients', 'name_en')->ignore($this->editingId)],
+            'name_kh' => ['nullable', 'string', 'max:255'],
+            'tin_no' => ['nullable', 'string', 'max:255', Rule::unique('clients', 'tin_no')->ignore($this->editingId)],
+            'contact' => ['nullable', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:255'],
             'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'base_currency' => ['required', 'string', Rule::in(['USD', 'KHR'])],
-            'expired_at' => ['nullable', 'date'],
+            'plan_expires_at' => ['nullable', 'date'],
             'is_active' => ['boolean'],
         ];
 
@@ -111,7 +143,6 @@ class ClientList extends Component
             $rules = collect($rules)->except(self::PLATFORM_ONLY_FIELDS)->all();
         }
 
-        // payment methods: a client needs at least one of its own unless shared methods already cover it
         $rules['methods'] = ['array', Rule::when(! $this->hasSharedMethods(), ['required', 'min:1'])];
         $rules['methods.*.name_en'] = ['required', 'string', 'max:255', 'distinct:ignore_case'];
         $rules['methods.*.type'] = ['required', 'string', Rule::in(PayMethodList::TYPES)];
@@ -129,17 +160,6 @@ class ClientList extends Component
             'methods.*.name_en.required' => __('Each payment method needs a name.'),
             'methods.*.name_en.distinct' => __('Payment method names must be different.'),
         ];
-    }
-
-    /* ---------------------------------------------------------------
-     | Payment methods (form rows)
-     * ------------------------------------------------------------- */
-
-    /** Methods with no owner are available to every client (see Settings > Payment methods). */
-    #[Computed]
-    public function sharedMethods(): bool
-    {
-        return $this->hasSharedMethods();
     }
 
     private function hasSharedMethods(): bool
@@ -163,7 +183,6 @@ class ClientList extends Component
     public function removeMethod(int $index): void
     {
         $wasDefault = ! empty($this->methods[$index]['is_default']);
-
         unset($this->methods[$index]);
         $this->methods = array_values($this->methods);
 
@@ -181,7 +200,6 @@ class ClientList extends Component
         }
     }
 
-    /** Picking the "cash" type ticks the cash flag, like the payment methods screen. */
     public function updatedMethods($value, $key): void
     {
         [$i, $field] = array_pad(explode('.', (string) $key, 2), 2, null);
@@ -196,15 +214,13 @@ class ClientList extends Component
         $base = strtoupper(preg_replace('/[^A-Z0-9]/i', '', Str::ascii($wanted ?: $name)));
         $base = substr($base !== '' ? $base : 'PM', 0, 24);
 
-        $code = $base;
-        for ($n = 2; in_array($code, $taken, true); $n++) {
+        for ($code = $base, $n = 2; in_array($code, $taken, true); $n++) {
             $code = $base . $n;
         }
 
         return $code;
     }
 
-    /** Make the payment_methods rows of this client match the form. Returns names that could not be deleted. */
     private function syncMethods(Client $client): ?string
     {
         $existing = PaymentMethod::withoutGlobalScopes()->where('client_id', $client->id)->get()->keyBy('id');
@@ -214,7 +230,6 @@ class ClientList extends Component
         $default = collect($rows)->search(fn($r) => ! empty($r['is_default']));
         $default = $default === false ? 0 : $default;
 
-        // one default per owner: clear first, then set it on the chosen row
         PaymentMethod::withoutGlobalScopes()->where('client_id', $client->id)->update(['is_default' => false]);
 
         $keep = [];
@@ -244,7 +259,6 @@ class ClientList extends Component
 
         foreach ($existing->except($keep) as $m) {
             try {
-                // savepoint: a failed delete (method already used) must not abort the whole save
                 DB::transaction(fn() => $m->delete());
             } catch (QueryException) {
                 $blocked[] = $m->name_en;
@@ -254,26 +268,24 @@ class ClientList extends Component
         return $blocked ? implode(', ', $blocked) : null;
     }
 
-    /* ---------------------------------------------------------------
-     | Filters
-     * ------------------------------------------------------------- */
-
-    public function updatedSearch(): void
+    public function updated(string $property): void
     {
-        $this->resetPage();
-    }
-    public function updatedStatus(): void
-    {
-        $this->resetPage();
-    }
-    public function updatedPerPage(): void
-    {
-        $this->resetPage();
+        if (in_array($property, ['search', 'status', 'planFilter', 'perPage'])) {
+            $this->resetPage();
+        }
     }
 
-    /* ---------------------------------------------------------------
-     | Form actions
-     * ------------------------------------------------------------- */
+    /** Shows a duplicate or empty name before the person presses Save. */
+    public function updatedNameEn(): void
+    {
+        $this->name_en = trim($this->name_en);
+        $this->validateOnly('name_en');
+    }
+
+    public function updatedTinNo(): void
+    {
+        $this->validateOnly('tin_no');
+    }
 
     public function create(): void
     {
@@ -288,17 +300,17 @@ class ClientList extends Component
     public function edit(int $id): void
     {
         $client = $this->findAuthorized($id);
-
         $this->resetForm();
         $this->editingId = $client->id;
-        $this->name_en = (string) $client->name_en;
-        $this->name_kh = (string) $client->name_kh;
-        $this->tin_no = (string) $client->tin_no;
-        $this->contact = (string) $client->contact;
-        $this->address = (string) $client->address;
-        $this->base_currency = (string) $client->base_currency;
-        $this->expired_at = $client->expired_at ? \Carbon\Carbon::parse($client->expired_at)->format('Y-m-d') : '';
-        $this->is_active = (bool) $client->is_active;
+
+        foreach (['name_en', 'name_kh', 'tin_no', 'contact', 'address', 'base_currency'] as $field) {
+            $this->{$field} = (string) $client->{$field};
+        }
+
+        $this->plan_id = $client->plan_id ? (string) $client->plan_id : null;
+
+        $this->plan_expires_at = $client->plan_expires_at?->format('Y-m-d') ?? '';
+        $this->is_active = $client->is_active;
         $this->existingLogo = $client->logo ? Storage::disk('r2')->url($client->logo) : null;
         $this->methods = PaymentMethod::withoutGlobalScopes()->where('client_id', $client->id)
             ->orderBy('sort_order')->orderBy('id')->get()
@@ -315,28 +327,27 @@ class ClientList extends Component
         $this->showForm = true;
     }
 
+    /** Quick renew: adds months to the expiry date, or to today if already expired. */
+    public function extendExpiry(int $months): void
+    {
+        $this->authorizePlatform();
+        $from = $this->plan_expires_at ? Carbon::parse($this->plan_expires_at)->max(today()) : today();
+        $this->plan_expires_at = $from->addMonthsNoOverflow($months)->format('Y-m-d');
+    }
+
     public function closeForm(): void
     {
         $this->showForm = false;
         $this->resetForm();
     }
 
-    public function removeLogoPreview(): void
-    {
-        $this->logo = null;
-    }
-
     public function save(ImageUploadService $imageService): void
     {
-        $this->editingId ? $this->authorizeUpdate() : $this->authorizePlatform();
+        $this->editingId ? $this->findAuthorized($this->editingId) : $this->authorizePlatform();
 
-        // ignore rows left blank, then validate what is left
         $this->methods = array_values(array_filter($this->methods, fn($m) => trim($m['name_en'] ?? '') !== ''));
 
-        $validated = $this->validate();
-
-        // Livewire does not run ConvertEmptyStringsToNull, so do it here.
-        $data = collect($validated)
+        $data = collect($this->validate())
             ->except(['logo', 'methods'])
             ->map(fn($v) => $v === '' ? null : $v)
             ->all();
@@ -359,11 +370,8 @@ class ClientList extends Component
 
             DB::transaction(function () use ($data) {
                 $client = Client::create($data);
-
-                // Payment methods chosen in the form (Cash + Bank / QR by default)
                 $this->syncMethods($client);
 
-                // Default branch for every new client
                 $branch = $client->branches()->create([
                     'name_en' => 'Head Office',
                     'name_kh' => 'ទីស្នាក់ការកណ្តាល',
@@ -375,8 +383,6 @@ class ClientList extends Component
                     'created_by' => $client->created_by,
                 ]);
 
-                // ...and that branch's default stock location
-                // (same as BranchesController::store)
                 $branch->stockLocations()->create([
                     'client_id' => $client->id,
                     'code' => $branch->abbreviation . '-MAIN',
@@ -392,92 +398,138 @@ class ClientList extends Component
         }
 
         $this->closeForm();
-        $this->toast('success',  $message);
+        $this->dispatch('client-updated');
+        $this->toast('success', $message);
 
         if ($blocked) {
-            $this->toast('error',  __('Kept because they already have payments: :names.', ['names' => $blocked]));
+            $this->toast('error', __('Kept because they already have payments: :names.', ['names' => $blocked]));
         }
     }
 
-    private function authorizeUpdate(): void
+    public function openPlan(int $id): void
     {
-        $this->findAuthorized($this->editingId);
+        $this->authorizePlatform();
+        $this->resetForm();
+
+        $client = Client::findOrFail($id);
+        $this->planClientId = $client->id;
+        $this->planClientName = $client->name_en;
+        $this->plan_id = $client->plan_id ? (string) $client->plan_id : null;
+        $this->plan_expires_at = $client->plan_expires_at?->format('Y-m-d') ?? '';
+    }
+
+    public function closePlan(): void
+    {
+        $this->reset(['planClientId', 'planClientName']);
+        $this->resetForm();
+    }
+
+    public function savePlan(): void
+    {
+        $this->authorizePlatform();
+        $this->validate([
+            'plan_id' => ['nullable', 'exists:plans,id'],
+            'plan_expires_at' => ['nullable', 'date'],
+        ]);
+
+        $client = Client::withCount('branches')->findOrFail($this->planClientId);
+        $plan = blank($this->plan_id) ? null : Plan::findOrFail($this->plan_id);
+
+        if ($error = $this->planError($plan, $client->branches_count)) {
+            $this->addError('plan_id', $error);
+
+            return;
+        }
+
+        $client->update([
+            'plan_id' => $plan?->id,
+            'plan_expires_at' => $this->plan_expires_at ?: null,
+        ]);
+
+        $this->closePlan();
+        $this->toast('success', __('Plan updated.'));
     }
 
     public function toggleStatus(int $id): void
     {
         $this->authorizePlatform();
-
         $client = Client::findOrFail($id);
         $client->update(['is_active' => ! $client->is_active]);
 
-            $message= $client->is_active
+        $this->toast('success', $client->is_active
             ? __('Client activated successfully.')
-            : __('Client deactivated successfully.');
-        $this->toast('success',  $message);
+            : __('Client deactivated successfully.'));
     }
 
     public function confirmDelete(int $id): void
     {
         $this->authorizePlatform();
-        $this->confirmingDeleteId = $id;
+        $this->confirm('client-delete', __('Delete this client?'), __('This action cannot be undone.'), ['id' => $id], true);
     }
 
-    public function delete(): void
+    #[On('client-delete')]
+    public function delete(int $id): void
     {
         $this->authorizePlatform();
 
-        Client::findOrFail($this->confirmingDeleteId)->delete();
+        try {
+            DB::transaction(fn() => Client::findOrFail($id)->delete());
+        } catch (QueryException) {
+            $this->alert('error', __('Cannot delete'), __('This client has related data. Deactivate it instead.'));
 
-        $this->confirmingDeleteId = null;
-        $this->toast('success',  __('Client deleted successfully.'));
+            return;
+        }
+
+        $this->resetPage();
+        $this->toast('success', __('Client deleted successfully.'));
     }
 
     private function resetForm(): void
     {
         $this->reset([
             'editingId',
+            'plan_id',
             'name_en',
             'name_kh',
             'tin_no',
             'contact',
             'address',
-            'expired_at',
+            'plan_expires_at',
             'logo',
             'existingLogo',
             'methods',
+            'base_currency',
+            'is_active',
         ]);
-        $this->base_currency = 'USD';
-        $this->is_active = true;
         $this->resetValidation();
     }
 
     public function render()
     {
+        $term = trim($this->search);
+
         $clients = Client::query()
+            ->with('plan')
             ->withCount('branches')
             ->when(! $this->isPlatform, fn($q) => $q->where('id', auth()->user()->client_id))
             ->when($this->status !== '', fn($q) => $q->where('is_active', $this->status === '1'))
-            ->when(trim($this->search) !== '', function ($q) {
-                $term = '%' . trim($this->search) . '%';
-                $q->where(function ($q) use ($term) {
-                    $q->where('name_en', 'like', $term)
-                        ->orWhere('name_kh', 'like', $term)
-                        ->orWhere('tin_no', 'like', $term)
-                        ->orWhere('contact', 'like', $term);
-                });
-            })
+            ->when(filled($this->planFilter), fn($q) => $this->planFilter === 'none'
+                ? $q->whereNull('plan_id')
+                : $q->where('plan_id', $this->planFilter))
+            ->when($term !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('name_en', 'like', "%{$term}%")
+                ->orWhere('name_kh', 'like', "%{$term}%")
+                ->orWhere('tin_no', 'like', "%{$term}%")
+                ->orWhere('contact', 'like', "%{$term}%")))
             ->orderByDesc('id')
             ->paginate($this->perPage);
 
         $stats = $this->isPlatform ? [
-            'total' => Client::count(),
-            'active' => Client::where('is_active', true)->count(),
-            'inactive' => Client::where('is_active', false)->count(),
-            'expiring' => Client::whereNotNull('expired_at')
-                ->whereBetween('expired_at', [now()->startOfDay(), now()->addDays(30)->endOfDay()])
-                ->count(),
-        ] : null;
+            '' => [__('All clients'), Client::count(), 'bi-buildings'],
+            '1' => [__('Active'), Client::where('is_active', true)->count(), 'bi-check2-circle'],
+            '0' => [__('Inactive'), Client::where('is_active', false)->count(), 'bi-pause-circle'],
+            'expiring' => [__('Expiring in 30 days'), Client::whereBetween('plan_expires_at', [today(), today()->addDays(30)->endOfDay()])->count(), 'bi-hourglass-split'],
+        ] : [];
 
         return view('livewire.admin.setting.clients.client-list', compact('clients', 'stats'));
     }
