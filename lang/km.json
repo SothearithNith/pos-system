@@ -1358,5 +1358,20 @@
     "Select year": "ជ្រើសរើសឆ្នាំ",
     "The user limit of this plan is reached (:max). Change the plan to add more users.": "ចំនួនអ្នកប្រើប្រាស់ក្នុងគម្រោងនេះពេញហើយ (:max)។ សូមប្តូរគម្រោង ដើម្បីបន្ថែមអ្នកប្រើប្រាស់។",
     "Limit reached": "ពេញចំនួនកំណត់",
-    "Your plan has reached its branch limit.": "គម្រោងរបស់អ្នកបានឈានដល់ដែនកំណត់នៃចំនួនសាខារួចហើយ។"
+    "Your plan has reached its branch limit.": "គម្រោងរបស់អ្នកបានឈានដល់ដែនកំណត់នៃចំនួនសាខារួចហើយ។",
+    "See who did what, and when.": "មើលថាអ្នកណាបានធ្វើអ្វី និងនៅពេលណា។",
+    "Search user or record...": "ស្វែងរកអ្នកប្រើប្រាស់ ឬកំណត់ត្រា...",
+    "All actions": "សកម្មភាពទាំងអស់",
+    "Updated": "បានកែប្រែ",
+    "Deleted": "បានលុប",
+    "Logout": "ចាកចេញ",
+    "Action": "សកម្មភាព",
+    "Record": "កំណត់ត្រា",
+    "IP": "អាសយដ្ឋាន IP",
+    "Field": "ចំណុចទិន្នន័យ",
+    "Before": "មុនកែប្រែ",
+    "After": "ក្រោយកែប្រែ",
+    "No activity yet": "មិនទាន់មានសកម្មភាពទេ",
+    "Activity Log": "កំណត់ត្រាសកម្មភាព", 
+    "Unknown user": "មិនស្គាល់អ្នកប្រើប្រាស់"
 }
