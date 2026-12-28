@@ -85,7 +85,7 @@ class ClientList extends Component
             ->map(function ($p) use ($km) {
                 $name = $km ? ($p->name_kh ?: $p->name_en) : $p->name_en;
 
-                return (object) ['id' => $p->id, 'name' => $name, 'name_en' => $name, 'name_kh' => $p->name_kh];
+                return (object) ['id' => (string) $p->id, 'name' => $name, 'name_en' => $name, 'name_kh' => $p->name_kh];
             })
             ->values();
     }
