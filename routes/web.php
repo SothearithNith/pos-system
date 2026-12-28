@@ -10,7 +10,6 @@ use App\Livewire\Admin\Catalog\ProductImportPage;
 use App\Livewire\Admin\Catalog\ProductList;
 use App\Livewire\Admin\Catalog\SizeList;
 use App\Livewire\Admin\Catalog\TaxList;
-use App\Livewire\Admin\Catalog\UnitList;
 use App\Livewire\Admin\Catalog\WarrantyList;
 use App\Livewire\Admin\Customer\CouponList;
 use App\Livewire\Admin\Customer\CustomerList;
@@ -70,6 +69,7 @@ use App\Livewire\Admin\Setting\Receipt\ReceiptSettingPage;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
 use App\Livewire\Admin\Setting\System\SettingPage;
+use App\Livewire\Admin\Setting\Unit\UnitList;
 use App\Livewire\Admin\Setting\Users\UserList;
 use App\Livewire\Auth;
 use Illuminate\Support\Facades\Auth as AuthFacade;
@@ -210,9 +210,9 @@ Route::middleware(['auth'])
         Route::get('/categories', CategoryList::class)
             ->middleware('permission:categories.view')
             ->name('categories');
-        // Route::get('/units', UnitList::class)
-        //     ->middleware('permission:units.view')
-        //     ->name('units');
+        Route::get('/units', UnitList::class)
+            ->middleware('permission:units.view')
+            ->name('units');
         Route::get('/colors', ColorList::class)
             ->middleware('permission:colors.view')
             ->name('colors');
