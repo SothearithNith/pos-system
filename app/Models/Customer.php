@@ -3,13 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToClient;
+use App\Models\Concerns\LogsActivity;
 use App\Services\CodeGenerator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Customer extends Model
 {
-    use BelongsToClient;
+    use BelongsToClient, LogsActivity;
 
     protected $fillable = [
         'client_id',
@@ -52,7 +53,7 @@ class Customer extends Model
     protected static function booted(): void
     {
         static::creating(function (Customer $customer) {
-            $customer->client_id ??= auth()->user()?->client_id; 
+            $customer->client_id ??= auth()->user()?->client_id;
             if (! $customer->client_id) {
                 throw new \DomainException('A customer needs a client_id before it can be created.');
             }

@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProductComboItem extends Model
 {
+    use  LogsActivity;
     protected $table = 'product_combo_items';
     protected $fillable = [
         'id',

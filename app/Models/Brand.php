@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\LogsActivity;
 use Illuminate\Database\Eloquent\Model;
 
 class Brand extends Model
 {
+    use LogsActivity;
     protected $table = 'brands';
     protected $fillable = [
         'id',
