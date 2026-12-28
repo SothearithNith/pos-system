@@ -11,6 +11,59 @@ class CatalogSeed extends Seeder
     public function run(): void
     {
         DB::transaction(function () {
+
+            /*
+            |--------------------------------------------------------------------------
+            | 1. Units (Shared)
+            |--------------------------------------------------------------------------
+            */
+
+            $units = [
+                ['name_en' => 'Piece', 'name_kh' => 'ដុំ', 'short_name' => 'pcs', 'allow_decimal' => false],
+                ['name_en' => 'Pair', 'name_kh' => 'គូ', 'short_name' => 'pair', 'allow_decimal' => false],
+                ['name_en' => 'Kilogram', 'name_kh' => 'គីឡូក្រាម', 'short_name' => 'kg', 'allow_decimal' => true],
+                ['name_en' => 'Gram', 'name_kh' => 'ក្រាម', 'short_name' => 'g', 'allow_decimal' => true],
+                ['name_en' => 'Liter', 'name_kh' => 'លីត្រ', 'short_name' => 'L', 'allow_decimal' => true],
+                ['name_en' => 'Milliliter', 'name_kh' => 'មីលីលីត្រ', 'short_name' => 'ml', 'allow_decimal' => true],
+                ['name_en' => 'Meter', 'name_kh' => 'ម៉ែត្រ', 'short_name' => 'm', 'allow_decimal' => true],
+                ['name_en' => 'Centimeter', 'name_kh' => 'សង់ទីម៉ែត្រ', 'short_name' => 'cm', 'allow_decimal' => true],
+                ['name_en' => 'Box', 'name_kh' => 'ប្រអប់', 'short_name' => 'box', 'allow_decimal' => false],
+                ['name_en' => 'Pack', 'name_kh' => 'កញ្ចប់', 'short_name' => 'pack', 'allow_decimal' => false],
+                ['name_en' => 'Bottle', 'name_kh' => 'ដប', 'short_name' => 'bottle', 'allow_decimal' => false],
+                ['name_en' => 'Can', 'name_kh' => 'កំប៉ុង', 'short_name' => 'can', 'allow_decimal' => false],
+                ['name_en' => 'Dozen', 'name_kh' => 'ឡូ', 'short_name' => 'dozen', 'allow_decimal' => false],
+                ['name_en' => 'Set', 'name_kh' => 'ឈុត', 'short_name' => 'set', 'allow_decimal' => false],
+                ['name_en' => 'Service', 'name_kh' => 'សេវាកម្ម', 'short_name' => 'service', 'allow_decimal' => false],
+            ];
+
+            foreach ($units as $unit) {
+                DB::table('units')->updateOrInsert(
+                    [
+                        'client_id' => null,
+                        'short_name' => $unit['short_name'],
+                    ],
+                    [
+                        'name_en' => $unit['name_en'],
+                        'name_kh' => $unit['name_kh'],
+                        'allow_decimal' => $unit['allow_decimal'],
+                        'is_active' => true,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]
+                );
+            }
+
+            $unitIds = DB::table('units')
+                ->whereNull('client_id')
+                ->pluck('id', 'short_name')
+                ->toArray();
+
+            /*
+            |--------------------------------------------------------------------------
+            | 2. Colors
+            |--------------------------------------------------------------------------
+            */
+
             $colors = [
                 ['name_en' => 'Black', 'name_kh' => 'ខ្មៅ', 'code' => '#000000'],
                 ['name_en' => 'White', 'name_kh' => 'ស', 'code' => '#FFFFFF'],
@@ -41,11 +94,17 @@ class CatalogSeed extends Seeder
                         'name_kh' => $color['name_kh'],
                         'code' => $color['code'],
                         'is_active' => true,
-                        'updated_at' => now(),
                         'created_at' => now(),
+                        'updated_at' => now(),
                     ]
                 );
             }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 3. Sizes
+            |--------------------------------------------------------------------------
+            */
 
             $sizes = [
                 ['name_en' => 'XS', 'name_kh' => 'តូចបំផុត'],
@@ -85,11 +144,17 @@ class CatalogSeed extends Seeder
                     [
                         'name_kh' => $size['name_kh'],
                         'is_active' => true,
-                        'updated_at' => now(),
                         'created_at' => now(),
+                        'updated_at' => now(),
                     ]
                 );
             }
+
+            /*
+            |--------------------------------------------------------------------------
+            | 4. Categories
+            |--------------------------------------------------------------------------
+            */
 
             $categories = [
                 [
@@ -183,11 +248,27 @@ class CatalogSeed extends Seeder
 
             $colorIds = DB::table('colors')->pluck('id', 'name_en')->toArray();
             $sizeIds = DB::table('sizes')->pluck('id', 'name_en')->toArray();
+
+            /*
+            |--------------------------------------------------------------------------
+            | 5. Seed for Each Client
+            |--------------------------------------------------------------------------
+            */
+
             $clients = DB::table('clients')->get();
 
             foreach ($clients as $client) {
+
+                /*
+                |--------------------------------------------------------------------------
+                | Categories
+                |--------------------------------------------------------------------------
+                */
+
                 $categoryIds = [];
+
                 foreach ($categories as $category) {
+
                     DB::table('categories')->updateOrInsert(
                         [
                             'parent_id' => null,
@@ -196,12 +277,12 @@ class CatalogSeed extends Seeder
                         [
                             'name_kh' => $category['name_kh'],
                             'is_active' => true,
-                            'updated_at' => now(),
                             'created_at' => now(),
+                            'updated_at' => now(),
                         ]
                     );
 
-                    $parentId = DB::table('categories') 
+                    $parentId = DB::table('categories')
                         ->whereNull('parent_id')
                         ->where('name_en', $category['name_en'])
                         ->value('id');
@@ -209,6 +290,7 @@ class CatalogSeed extends Seeder
                     $categoryIds[$category['name_en']] = $parentId;
 
                     foreach ($category['children'] as $child) {
+
                         DB::table('categories')->updateOrInsert(
                             [
                                 'parent_id' => $parentId,
@@ -217,8 +299,8 @@ class CatalogSeed extends Seeder
                             [
                                 'name_kh' => $child['name_kh'],
                                 'is_active' => true,
-                                'updated_at' => now(),
                                 'created_at' => now(),
+                                'updated_at' => now(),
                             ]
                         );
 
@@ -231,14 +313,21 @@ class CatalogSeed extends Seeder
                     }
                 }
 
-                // 2. Seed Brands (Minimal)
+                /*
+                |--------------------------------------------------------------------------
+                | Brands
+                |--------------------------------------------------------------------------
+                */
+
                 $brands = [
                     ['name_en' => 'Generic', 'name_kh' => 'ទូទៅ'],
                     ['name_en' => 'Sample Brand', 'name_kh' => 'ម៉ាកគំរូ'],
                 ];
 
                 $brandIds = [];
+
                 foreach ($brands as $brand) {
+
                     DB::table('brands')->updateOrInsert(
                         [
                             'client_id' => $client->id,
@@ -247,8 +336,8 @@ class CatalogSeed extends Seeder
                         [
                             'name_kh' => $brand['name_kh'],
                             'is_active' => true,
-                            'updated_at' => now(),
                             'created_at' => now(),
+                            'updated_at' => now(),
                         ]
                     );
 
@@ -260,6 +349,12 @@ class CatalogSeed extends Seeder
 
                 $variantIdBySku = [];
 
+                /*
+                |--------------------------------------------------------------------------
+                | Standard Products
+                |--------------------------------------------------------------------------
+                */
+
                 $standardProducts = [
                     [
                         'code' => 'SHIRT',
@@ -268,6 +363,7 @@ class CatalogSeed extends Seeder
                         'description' => 'Comfortable everyday cotton T-shirt.',
                         'category' => 'T-Shirts',
                         'brand' => 'Generic',
+                        'unit' => 'pcs',
                         'base_price' => 12.00,
                         'cost_price' => 7.00,
                         'variants' => [
@@ -282,6 +378,7 @@ class CatalogSeed extends Seeder
                         'description' => 'Comfortable everyday casual sneakers.',
                         'category' => 'Sneakers',
                         'brand' => 'Sample Brand',
+                        'unit' => 'pair',
                         'base_price' => 35.00,
                         'cost_price' => 22.00,
                         'variants' => [
@@ -292,6 +389,7 @@ class CatalogSeed extends Seeder
                 ];
 
                 foreach ($standardProducts as $product) {
+
                     $productId = DB::table('products')
                         ->where('client_id', $client->id)
                         ->where('name_en', $product['name_en'])
@@ -301,6 +399,7 @@ class CatalogSeed extends Seeder
                         ['id' => $productId],
                         [
                             'client_id' => $client->id,
+                            'unit_id' => $unitIds[$product['unit']],
                             'category_id' => $categoryIds[$product['category']] ?? null,
                             'brand_id' => $brandIds[$product['brand']] ?? null,
                             'type' => 0,
@@ -309,14 +408,20 @@ class CatalogSeed extends Seeder
                             'description' => $product['description'],
                             'base_price' => $product['base_price'],
                             'is_active' => true,
-                            'updated_at' => now(),
                             'created_at' => now(),
+                            'updated_at' => now(),
                         ]
                     );
 
                     foreach ($product['variants'] as $v) {
-                        $sku = "C{$client->id}-{$product['code']}-" . strtoupper(substr($v['color'], 0, 3)) . "-{$v['size']}";
-                        $variantId = DB::table('variants')->where('sku', $sku)->value('id') ?? (string) Str::uuid();
+
+                        $sku = "C{$client->id}-{$product['code']}-"
+                            . strtoupper(substr($v['color'], 0, 3))
+                            . "-{$v['size']}";
+
+                        $variantId = DB::table('variants')
+                            ->where('sku', $sku)
+                            ->value('id') ?? (string) Str::uuid();
 
                         DB::table('variants')->updateOrInsert(
                             ['id' => $variantId],
@@ -331,14 +436,20 @@ class CatalogSeed extends Seeder
                                 'price' => $product['base_price'],
                                 'cost_price' => $product['cost_price'],
                                 'is_active' => true,
-                                'updated_at' => now(),
                                 'created_at' => now(),
+                                'updated_at' => now(),
                             ]
                         );
 
                         $variantIdBySku[$sku] = $variantId;
                     }
                 }
+
+                /*
+                |--------------------------------------------------------------------------
+                | Service Product
+                |--------------------------------------------------------------------------
+                */
 
                 $serviceId = DB::table('products')
                     ->where('client_id', $client->id)
@@ -349,6 +460,7 @@ class CatalogSeed extends Seeder
                     ['id' => $serviceId],
                     [
                         'client_id' => $client->id,
+                        'unit_id' => $unitIds['service'],
                         'category_id' => $categoryIds['Services'] ?? null,
                         'brand_id' => null,
                         'type' => 1,
@@ -357,13 +469,16 @@ class CatalogSeed extends Seeder
                         'description' => 'Standard gift wrapping service.',
                         'base_price' => 2.00,
                         'is_active' => true,
-                        'updated_at' => now(),
                         'created_at' => now(),
+                        'updated_at' => now(),
                     ]
                 );
 
                 $serviceSku = "C{$client->id}-SVC-WRAP";
-                $serviceVariantId = DB::table('variants')->where('sku', $serviceSku)->value('id') ?? (string) Str::uuid();
+
+                $serviceVariantId = DB::table('variants')
+                    ->where('sku', $serviceSku)
+                    ->value('id') ?? (string) Str::uuid();
 
                 DB::table('variants')->updateOrInsert(
                     ['id' => $serviceVariantId],
@@ -378,12 +493,17 @@ class CatalogSeed extends Seeder
                         'price' => 2.00,
                         'cost_price' => 0.00,
                         'is_active' => true,
-                        'updated_at' => now(),
                         'created_at' => now(),
+                        'updated_at' => now(),
                     ]
                 );
 
-                // 5. Seed 1 Combo Product (type = 2: Shirt + Sneakers)
+                /*
+                |--------------------------------------------------------------------------
+                | Combo Product
+                |--------------------------------------------------------------------------
+                */
+
                 $comboId = DB::table('products')
                     ->where('client_id', $client->id)
                     ->where('name_en', "Men's Casual Combo")
@@ -393,6 +513,7 @@ class CatalogSeed extends Seeder
                     ['id' => $comboId],
                     [
                         'client_id' => $client->id,
+                        'unit_id' => $unitIds['set'],
                         'category_id' => $categoryIds['Combo Sets'] ?? null,
                         'brand_id' => $brandIds['Generic'] ?? null,
                         'type' => 2,
@@ -401,13 +522,16 @@ class CatalogSeed extends Seeder
                         'description' => 'Classic T-Shirt (Black / M) + Casual Sneakers (Black / 42).',
                         'base_price' => 42.00,
                         'is_active' => true,
-                        'updated_at' => now(),
                         'created_at' => now(),
+                        'updated_at' => now(),
                     ]
                 );
 
                 $comboSku = "C{$client->id}-COMBO-MEN01";
-                $comboVariantId = DB::table('variants')->where('sku', $comboSku)->value('id') ?? (string) Str::uuid();
+
+                $comboVariantId = DB::table('variants')
+                    ->where('sku', $comboSku)
+                    ->value('id') ?? (string) Str::uuid();
 
                 DB::table('variants')->updateOrInsert(
                     ['id' => $comboVariantId],
@@ -422,10 +546,16 @@ class CatalogSeed extends Seeder
                         'price' => 42.00,
                         'cost_price' => 29.00,
                         'is_active' => true,
-                        'updated_at' => now(),
                         'created_at' => now(),
+                        'updated_at' => now(),
                     ]
                 );
+
+                /*
+                |--------------------------------------------------------------------------
+                | Combo Components
+                |--------------------------------------------------------------------------
+                */
 
                 $comboComponents = [
                     "C{$client->id}-SHIRT-BLA-M" => 1,
@@ -433,7 +563,9 @@ class CatalogSeed extends Seeder
                 ];
 
                 foreach ($comboComponents as $sku => $qty) {
+
                     if (isset($variantIdBySku[$sku])) {
+
                         DB::table('product_combo_items')->updateOrInsert(
                             [
                                 'combo_product_id' => $comboId,
@@ -441,8 +573,8 @@ class CatalogSeed extends Seeder
                             ],
                             [
                                 'quantity' => $qty,
-                                'updated_at' => now(),
                                 'created_at' => now(),
+                                'updated_at' => now(),
                             ]
                         );
                     }

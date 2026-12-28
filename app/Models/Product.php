@@ -48,7 +48,10 @@ class Product extends Model
     {
         return $this->belongsTo(Category::class);
     }
-
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
+    }
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class);
