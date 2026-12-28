@@ -167,6 +167,34 @@ class MenuSeeder extends Seeder
                 ],
             ],
 
+            // ---------- Clients & Branches ----------
+            [
+                'slug' => 'organization',
+                'en' => 'Clients & Branches',
+                'kh' => 'អតិថិជនប្រព័ន្ធ និងសាខា',
+                'icon' => 'bi bi-buildings',
+                'perm' => 'organization.view',
+                'children' => [
+                    ['slug' => 'clients', 'en' => 'Clients', 'kh' => 'ម្ចាស់ហាង', 'icon' => 'bi bi-shop', 'route' => 'admin.settings.clients', 'perm' => 'clients.view'],
+                    ['slug' => 'plans', 'en' => 'Subscription Plans', 'kh' => 'គម្រោងសេវាកម្ម', 'icon' => 'bi bi-gem', 'route' => 'admin.settings.plans', 'perm' => 'plans.view'],
+                    ['slug' => 'branches', 'en' => 'Branches', 'kh' => 'សាខា', 'icon' => 'bi bi-building', 'route' => 'admin.settings.branches', 'perm' => 'branches.view'],
+                ],
+            ],
+
+            // ---------- Authentication ----------
+            [
+                'slug' => 'authentication',
+                'en' => 'Authentication',
+                'kh' => 'ការផ្ទៀងផ្ទាត់ និងសិទ្ធិ',
+                'icon' => 'bi bi-shield-lock',
+                'perm' => 'authentication.view',
+                'children' => [
+                    ['slug' => 'users', 'en' => 'Users', 'kh' => 'អ្នកប្រើប្រាស់', 'icon' => 'bi bi-person-gear', 'route' => 'admin.settings.users', 'perm' => 'users.view'],
+                    ['slug' => 'roles', 'en' => 'Roles & Permissions', 'kh' => 'តួនាទី និងសិទ្ធិ', 'icon' => 'bi bi-shield-lock', 'route' => 'admin.settings.roles', 'perm' => 'roles.view'],
+                    ['slug' => 'activity-logs', 'en' => 'Activity Log', 'kh' => 'កំណត់ត្រាសកម្មភាព', 'icon' => 'bi bi-journal-text', 'route' => 'admin.settings.activity-logs', 'perm' => 'activity-logs.view'],
+                ],
+            ],
+
             // ---------- Settings ----------
             [
                 'slug' => 'settings',
@@ -175,14 +203,9 @@ class MenuSeeder extends Seeder
                 'icon' => 'bi bi-gear',
                 'perm' => 'settings.view',
                 'children' => [
-                    ['slug' => 'clients', 'en' => 'Clients', 'kh' => 'ម្ចាស់ហាង', 'icon' => 'bi bi-shop', 'route' => 'admin.settings.clients', 'perm' => 'clients.view'],
-                    ['slug' => 'branches', 'en' => 'Branches', 'kh' => 'សាខា', 'icon' => 'bi bi-building', 'route' => 'admin.settings.branches', 'perm' => 'branches.view'],
-                    ['slug' => 'users', 'en' => 'Users', 'kh' => 'អ្នកប្រើប្រាស់', 'icon' => 'bi bi-person-gear', 'route' => 'admin.settings.users', 'perm' => 'users.view'],
-                    ['slug' => 'roles', 'en' => 'Roles & Permissions', 'kh' => 'តួនាទី និងសិទ្ធិ', 'icon' => 'bi bi-shield-lock', 'route' => 'admin.settings.roles', 'perm' => 'roles.view'],
                     ['slug' => 'payment-methods', 'en' => 'Payment Methods', 'kh' => 'វិធីបង់ប្រាក់', 'icon' => 'bi bi-credit-card', 'route' => 'admin.settings.payment-methods', 'perm' => 'payment-methods.view'],
                     ['slug' => 'currencies', 'en' => 'Currencies & Exchange Rate', 'kh' => 'រូបិយប័ណ្ណ និងអត្រាប្តូរប្រាក់', 'icon' => 'bi bi-currency-exchange', 'route' => 'admin.settings.currencies', 'perm' => 'currencies.view'],
                     ['slug' => 'receipt-settings', 'en' => 'Receipt Settings', 'kh' => 'ការកំណត់វិក្កយបត្រ', 'icon' => 'bi bi-printer', 'route' => 'admin.settings.receipts', 'perm' => 'receipt-settings.view'],
-                    ['slug' => 'activity-logs', 'en' => 'Activity Log', 'kh' => 'កំណត់ត្រាសកម្មភាព', 'icon' => 'bi bi-journal-text', 'route' => 'admin.settings.activity-logs', 'perm' => 'activity-logs.view'],
                     ['slug' => 'system-configuration', 'en' => 'System Configuration', 'kh' => 'ការកំណត់ប្រព័ន្ធ', 'icon' => 'bi bi-sliders', 'route' => 'admin.settings.system-configuration', 'perm' => 'system-configuration.view'],
                 ],
             ],

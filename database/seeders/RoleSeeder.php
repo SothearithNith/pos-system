@@ -25,6 +25,8 @@ class RoleSeeder extends Seeder
         'inventory-reports' => ['view'],
         'finance-reports' => ['view'],
         'settings' => ['view'],
+        'organization' => ['view'],
+        'authentication' => ['view'],
 
         // sales & cash register
         'sales' => ['view', 'create', 'update', 'void'],
@@ -104,6 +106,7 @@ class RoleSeeder extends Seeder
         'activity-logs' => ['view'],
         'system-configuration' => ['view', 'update'],
         'clients' => self::CRUD,
+        'plans' => self::CRUD,                              // platform owner only
     ];
 
     /**
@@ -111,7 +114,16 @@ class RoleSeeder extends Seeder
      * clients.view / clients.update ARE given to Admin, but only for their own client
      * (enforced in ClientPolicy / controller, not here).
      */
-    public const PLATFORM_ONLY = ['clients.create', 'clients.delete', 'colors.manage', 'sizes.manage'];
+    public const PLATFORM_ONLY = [
+        'clients.create',
+        'clients.delete',
+        'colors.manage',
+        'sizes.manage',
+        'plans.view',
+        'plans.create',
+        'plans.update',
+        'plans.delete'
+    ];
 
     public function run(): void
     {
