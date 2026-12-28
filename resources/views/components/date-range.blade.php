@@ -1,6 +1,4 @@
-{{-- resources/views/components/date-range.blade.php
-     Usage inside a Livewire component (two Y-m-d string properties, empty = no limit):
-     <x-date-range from="dateFrom" to="dateTo" /> --}}
+ 
 @props(['from' => 'dateFrom', 'to' => 'dateTo'])
 
 <div class="relative" @click.outside="open = false; pend = null" @keydown.escape="open = false; pend = null"
@@ -16,7 +14,7 @@
         iso(d) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` },
         parse(v) { return new Date(v + 'T00:00:00') },
         fmt(v) { return this.parse(v).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) },
-    
+
         /* the popup lives in the browser's top layer, above everything */
         init() {
             this.$watch('open', open => {
@@ -35,14 +33,14 @@
                 gap = 8;
             const vw = document.documentElement.clientWidth,
                 vh = window.innerHeight;
-    
+
             let top = b.bottom + gap;
             if (top + h > vh - gap && b.top - gap - h >= gap) top = b.top - gap - h; // open upwards
-    
+
             pop.style.left = Math.max(gap, Math.min(b.right - w, vw - w - gap)) + 'px';
             pop.style.top = Math.max(gap, Math.min(top, vh - h - gap)) + 'px';
         },
-    
+
         toggle() {
             this.open = !this.open;
             if (!this.open) return;
@@ -65,7 +63,7 @@
                 return { v, day: d.getDate(), out: d.getMonth() !== m, today: v === today };
             });
         },
-    
+
         /* shown range: the one being picked, otherwise the applied one */
         get lo() { if (!this.pend) return this.f; const b = this.hover || this.pend; return this.pend < b ? this.pend : b },
         get hi() { if (!this.pend) return this.t; const b = this.hover || this.pend; return this.pend < b ? b : this.pend },
@@ -89,7 +87,7 @@
             this.$wire.set(this.from, a, false);
             this.$wire.set(this.to, b);
         },
-    
+
         range(key) {
             const d = new Date();
             d.setHours(0, 0, 0, 0);
