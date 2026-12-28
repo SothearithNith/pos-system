@@ -10,44 +10,47 @@ use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\PermissionRegistrar;
 
-/** Run last: after MenuSeeder and RoleSeeder. */
+/** Run last: after RoleSeeder and MenuSeeder. Safe to run again. */
 class MasterAdminSeeder extends Seeder
 {
     public function run(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        // permissions that come from menus (RoleSeeder already created the action permissions)
-        Menu::whereNotNull('permission_name')
-            ->pluck('permission_name')
-            ->unique()
-            ->each(fn($name) => Permission::firstOrCreate([
-                'name' => $name,
-                'guard_name' => 'web',
-            ]));
+        // 1) every action permission from RoleSeeder + every menu permission
+        $names = collect(RoleSeeder::MODULES)
+            ->flatMap(fn($actions, $module) => array_map(fn($a) => "{$module}.{$a}", $actions))
+            ->merge(Menu::whereNotNull('permission_name')->pluck('permission_name'))
+            ->unique();
 
-        // Platform role: not shared with clients
-        $masterAdminRole = Role::firstOrCreate(
+        $names->each(fn($name) => Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']));
+
+        // 2) platform role: not shared with clients
+        $role = Role::updateOrCreate(
             ['client_id' => null, 'name' => 'Master Admin', 'guard_name' => 'web'],
-            ['name_kh' => 'អ្នកគ្រប់គ្រងប្រព័ន្ធ', 'is_system' => true, 'is_platform' => true, 'is_active' => true]
+            ['name_kh' => 'អ្នកគ្រប់គ្រងមេ', 'is_system' => true, 'is_platform' => true, 'is_active' => true]
         );
-
-        $masterAdminRole->syncPermissions(Permission::where('guard_name', 'web')->get());
-
-        // Platform admin user: client_id = NULL, not tied to any client
-        $masterAdmin = User::firstOrCreate(
-            ['username' => 'admin'],
-            [
-                'client_id' => null,
-                'name_en' => 'Master Admin',
-                'name_kh' => 'អ្នកគ្រប់គ្រងមេ',
-                'password' => Hash::make('0'),
-                'is_active' => true,
-            ]
-        );
-
-        $masterAdmin->syncRoles([$masterAdminRole]);
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $role->syncPermissions(Permission::where('guard_name', 'web')->get());
+
+        // 3) the user: not tied to any client
+        $user = User::firstOrNew(['username' => 'admin']);
+
+        // password is "0"; running this seeder again resets it to "0"
+        $user->password = Hash::make('0');
+        $user->name_en = 'Master Admin';
+        $user->name_kh = 'អ្នកគ្រប់គ្រងមេ';
+
+        // also repairs an existing "admin" account
+        $user->client_id = null;
+        $user->is_active = true;
+        $user->save();
+
+        $user->syncRoles([$role]);
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $this->command?->info("Master Admin has {$role->permissions()->count()} permissions.");
     }
 }

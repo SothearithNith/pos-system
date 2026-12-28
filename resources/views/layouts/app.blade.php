@@ -7,6 +7,11 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>{{ $title ?? config('app.name', 'POS') }}</title>
+
+    {{-- Browser tab icon --}}
+    <link rel="icon" type="image/jpeg" href="{{ asset('assets/img/logo.jpg') }}?v=1">
+    <link rel="apple-touch-icon" href="{{ asset('assets/img/logo.jpg') }}">
+
     <script>
         (function() {
             var d = document.documentElement;
@@ -75,6 +80,17 @@
             display: none !important;
         }
 
+        /* One font for English and Khmer (icons keep their own font) */
+        html,
+        body,
+        button,
+        input,
+        select,
+        textarea,
+        .swal2-popup {
+            font-family: 'Kantumruy Pro', sans-serif !important;
+        }
+
         /* Collapsed rail (set before first paint). The wrapper keeps its narrow width even
            while the sidebar expands on hover, so the page content never shifts. */
         @media (min-width: 1024px) {
@@ -103,8 +119,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap"
+    <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 
@@ -113,8 +128,7 @@
     @stack('styles')
 </head>
 
-<body class="bg-[#EEF1F6] text-slate-800 dark:bg-[#0B0F17] dark:text-slate-200 antialiased transition-colors"
-    style="font-family: 'Plus Jakarta Sans', 'Noto Sans Khmer', sans-serif;">
+<body class="bg-[#EEF1F6] text-slate-800 dark:bg-[#0B0F17] dark:text-slate-200 antialiased transition-colors">
     <div x-data="{
         sidebarOpen: false,
         collapsed: document.documentElement.dataset.collapsed === '1',
@@ -179,30 +193,6 @@
                     <i class="bi bi-chevron-left text-[10px] transition-transform duration-200"
                         :class="collapsed ? 'rotate-180' : ''"></i>
                 </button>
-
-                {{-- Brand --}}
-                <div class="h-[4.5rem] shrink-0 flex items-center gap-3 px-5 border-b border-slate-100 dark:border-white/10"
-                    :class="!expanded ? 'lg:justify-center lg:px-0' : ''">
-                    <span
-                        class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white
-                             flex items-center justify-center text-lg font-bold shadow-md shadow-indigo-500/30">
-                        {{ strtoupper(mb_substr(auth()->user()->client->name_en ?? config('app.name', 'P'), 0, 1)) }}
-                    </span>
-                    <span class="flex-1 min-w-0 leading-tight" :class="!expanded ? 'lg:hidden' : ''">
-                        <span
-                            class="block truncate text-[15px] font-bold tracking-tight text-slate-900 dark:text-white">
-                            {{ auth()->user()->client->name_en ?? config('app.name', 'POS') }}
-                        </span>
-                        <span
-                            class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ __('Point of sale') }}</span>
-                    </span>
-                    {{-- Mobile close --}}
-                    <button type="button" @click="sidebarOpen = false" aria-label="{{ __('Close menu') }}"
-                        class="lg:hidden p-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700
-                               dark:hover:bg-white/10 dark:hover:text-white">
-                        <i class="bi bi-x-lg"></i>
-                    </button>
-                </div>
 
                 <x-sidebar />
             </aside>
