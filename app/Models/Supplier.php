@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Http\Requests\Api\V1\StockOpeningRequest;
 use App\Http\Resources\Api\V1\StockMovementResource;
+use App\Models\Concerns\LogsActivity;
 use App\Services\StockService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 class Supplier extends Model
 {
+    use LogsActivity;
     protected $fillable = [
         'client_id',
         'code',
