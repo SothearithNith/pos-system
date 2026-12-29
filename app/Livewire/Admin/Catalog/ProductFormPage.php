@@ -251,7 +251,24 @@ class ProductFormPage extends Component
             'label' => collect([$v->product?->name_en, $v->color?->name_en, $v->size?->name_en])->filter()->implode(' / '),
             'price' => (float) $v->price,
             'cost' => (float) $v->cost_price,
+            'image' => $this->comboImage($v),
         ];
+    }
+
+    /** The variant's photo, or else the product's. An uploaded file wins over a link. */
+    private function comboImage(Variant $v): ?string
+    {
+        foreach ([$v, $v->product] as $model) {
+            if ($model?->image_url) {
+                return app(ImageUploadService::class)->url($model->image_url);
+            }
+
+            if ($model?->image_link) {
+                return $model->image_link;
+            }
+        }
+
+        return null;
     }
 
     /** Variants this client may put in a set. */
