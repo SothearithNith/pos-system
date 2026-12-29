@@ -162,15 +162,26 @@ class PurchaseService
             $amountBase = round($data['amount'] * $payRate / $purchaseRate, 2);
             $remaining  = round((float) $p->total - (float) $p->paid_amount, 2);
 
-            if ($amountBase > $remaining + 0.005) {
+            // Cash is rounded (100 riel or 1 cent), so allow that much across currencies.
+            $tolerance = $currency === $p->currency
+                ? 0.005
+                : max(0.005, ($currency === 'KHR' ? 100 : 0.01) * $payRate / $purchaseRate);
+
+            if ($amountBase > $remaining + $tolerance) {
                 throw new StockException("Payment is more than the amount due ({$remaining} {$p->currency}).");
             }
 
-            $p->payments()->create([
+            if (abs($remaining - $amountBase) <= $tolerance) {
+                $amountBase = $remaining;
+            }
+
+            $p->payments()->forceCreate([
                 'payment_method_id' => $data['payment_method_id'],
                 'amount' => $data['amount'],
                 'currency' => $currency,
                 'exchange_rate' => $payRate,
+                'usd_to_khr' => $data['khr_rate'] ?? null,
+                'exchange_rate_id' => $data['exchange_rate_id'] ?? null,
                 'amount_base' => $amountBase,
                 'reference_no' => $data['reference_no'] ?? null,
                 'created_by' => $userId,

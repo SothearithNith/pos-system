@@ -141,18 +141,18 @@ Route::middleware(['auth'])
         Route::get('/purchase-orders/{purchase}/edit', PurchaseForm::class)
             ->middleware('permission:purchase-orders.update')
             ->name('purchase-orders.edit');
-        // Route::get('/goods-receiving', GoodsReceivingList::class)
-        //     ->middleware('permission:goods-receiving.view')
-        //     ->name('goods-receiving');
+        Route::get('/goods-receiving', GoodsReceivingList::class)
+            ->middleware('permission:goods-receiving.view')
+            ->name('goods-receiving');
         // Route::get('/purchase-returns', PurchaseReturnList::class)
         //     ->middleware('permission:purchase-returns.view')
         //     ->name('purchase-returns');
-        // Route::get('/supplier-dues', SupplierDueList::class)
-        //     ->middleware('permission:supplier-dues.view')
-        //     ->name('supplier-dues');
-        // Route::get('/supplier-payments', SupplierPaymentList::class)
-        //     ->middleware('permission:supplier-payments.view')
-        //     ->name('supplier-payments');
+        Route::get('/supplier-dues', SupplierDueList::class)
+            ->middleware('permission:supplier-dues.view')
+            ->name('supplier-dues');
+        Route::get('/supplier-payments', SupplierPaymentList::class)
+            ->middleware('permission:supplier-payments.view')
+            ->name('supplier-payments');
         Route::get('/suppliers', SupplierList::class)
             ->middleware('permission:suppliers.view')
             ->name('suppliers');
@@ -325,9 +325,9 @@ Route::middleware(['auth'])
                 Route::get('/users', UserList::class)
                     ->middleware('permission:users.view')
                     ->name('users');
-        Route::get('/plans', PlanList::class)
-            ->middleware('permission:plans.view')
-            ->name('plans');
+                Route::get('/plans', PlanList::class)
+                    ->middleware('permission:plans.view')
+                    ->name('plans');
                 Route::get('/roles', RoleList::class)
                     ->middleware('permission:roles.view')
                     ->name('roles');
