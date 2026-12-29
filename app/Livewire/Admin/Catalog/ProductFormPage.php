@@ -2,12 +2,18 @@
 
 namespace App\Livewire\Admin\Catalog;
 
+use App\Livewire\Concerns\BuildsVariants;
 use App\Livewire\Concerns\WithAlerts;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Client;
+use App\Models\Color;
+use App\Models\Size;
 use App\Models\Product;
 use App\Models\ProductComboItem;
+use App\Models\SerialNumber;
+use App\Models\Stock;
+use App\Models\Unit;
 use App\Models\Variant;
 use App\Services\ImageUploadService;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +32,7 @@ use Illuminate\Validation\ValidationException;
 #[Title('Product')]
 class ProductFormPage extends Component
 {
-    use WithFileUploads, WithAlerts;
+    use WithFileUploads, WithAlerts, BuildsVariants;
 
     #[Locked]
     public ?string $editingId = null;
@@ -34,11 +40,20 @@ class ProductFormPage extends Component
     public $client_id = '';
     public $category_id = '';
     public $brand_id = '';
+    public $unit_id = '';
+    public bool $has_serial = false;
+    public bool $hasVariants = false; // new standard product only
+
+    // ---- Variant builder ----
+    public array $colorIds = [];
+    public array $sizeIds = [];
+    public array $variantData = []; // ['c1_s2' => ['price', 'cost', 'sku', 'barcode']]
     public int $type = 0; // 0 = standard, 1 = service, 2 = combo
     public string $name_en = '';
     public string $name_kh = '';
     public string $description = '';
     public $base_price = '';
+    public $cost_price = ''; // buy price
     public bool $is_active = true;
 
     // ---- Image (File Upload or URL) ----
@@ -51,6 +66,11 @@ class ProductFormPage extends Component
     // ---- Combo builder ----
     public string $variantSearch = '';
     public array $comboItems = [];
+    public ?int $choiceLine = null; // the line that the next taps add choices to
+
+    /** New versions: one photo per color, keyed by color id. */
+    public array $colorImages = [];
+    public array $colorLinks = []; // or a link; an uploaded file wins
 
     public function mount(?string $product = null): void
     {
@@ -62,7 +82,7 @@ class ProductFormPage extends Component
 
         $p = Product::query()
             ->when($this->scopedClientId, fn($q, $id) => $q->where('client_id', $id))
-            ->with('comboItems.variant.product')
+            ->with(['comboItems.variant.product', 'comboItems.variant.size', 'comboItems.variant.color'])
             ->findOrFail($product);
 
         $this->editingId = $p->id;
@@ -70,26 +90,37 @@ class ProductFormPage extends Component
         $this->category_id = $p->category_id ?? '';
         $this->brand_id = $p->brand_id ?? '';
         $this->type = (int)$p->type;
+        $this->unit_id = $p->unit_id ?? '';
+        $this->has_serial = (bool) $p->has_serial;
         $this->name_en = $p->name_en;
         $this->name_kh = (string)$p->name_kh;
         $this->description = (string)$p->description;
         $this->base_price = $p->base_price;
         $this->is_active = (bool)$p->is_active;
 
+        $all = Variant::where('product_id', $p->id)->orderBy('created_at')->get();
+        if ($first = $all->first()) {
+            $this->cost_price = (float) $first->cost_price ?: '';
+            if ($all->count() === 1 && ! $first->color_id && ! $first->size_id) {
+                $this->base_price = $first->price;
+            }
+        }
+
         $this->existingImage = $p->image_url ? app(ImageUploadService::class)->url($p->image_url) : null;
         $this->image_link = (string) ($p->image_link ?? '');
         $this->imageMode = (! $p->image_url && $p->image_link) ? 'url' : 'upload';
 
-        $this->comboItems = $p->comboItems->map(fn($ci) => [
-            'variant_id' => $ci->variant_id,
-            'product' => $ci->variant?->product?->name_en ?? '—',
-            'variant' => $ci->variant?->name_en ?? '—',
-            'size' => $ci->variant?->size?->name_en,
-            'color' => $ci->variant?->color?->name_en,
-            'sku' => $ci->variant?->sku ?? '',
-            'price' => (float) ($ci->variant?->price ?? 0),
-            'quantity' => (int) $ci->quantity,
-        ])->values()->all();
+        $this->comboItems = $p->comboItems
+            ->sortBy('id')
+            ->groupBy(fn($ci) => $ci->group_no === null ? "v{$ci->variant_id}" : "g{$ci->group_no}")
+            ->map(fn($rows) => [
+                'name' => (string) $rows->first()->group_name,
+                'quantity' => (int) $rows->first()->quantity,
+                'options' => $rows->filter(fn($ci) => $ci->variant)
+                    ->map(fn($ci) => $this->comboOption($ci->variant))->values()->all(),
+            ])
+            ->filter(fn($line) => $line['options'])
+            ->values()->all();
     }
 
     #[Computed]
@@ -106,6 +137,59 @@ class ProductFormPage extends Component
         return Client::where('is_active', true)->orderBy('name_en')->get(['id', 'name_en', 'name_kh']);
     }
 
+    #[Computed]
+    public function colors()
+    {
+        return Color::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', (int) $this->effectiveClientId()))
+            ->orderBy('name_en')->get();
+    }
+
+    #[Computed]
+    public function sizes()
+    {
+        return Size::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', (int) $this->effectiveClientId()))
+            ->orderBy('id')->get();
+    }
+
+    /** The variants that saving the form will create. */
+    public function combos(): array
+    {
+        if ($this->type !== 0) {
+            return [];
+        }
+
+        $picked = $this->colorIds || $this->sizeIds;
+
+        if (! $this->editingId && ! $this->hasVariants) {
+            return [['key' => 'c0_s0', 'color' => null, 'size' => null]];
+        }
+
+        if (! $picked) {
+            return [];
+        }
+
+        $colors = $this->colorIds ? $this->colors->whereIn('id', $this->colorIds)->values()->all() : [null];
+        $sizes = $this->sizeIds ? $this->sizes->whereIn('id', $this->sizeIds)->values()->all() : [null];
+
+        $existing = $this->editingId
+            ? Variant::where('product_id', $this->editingId)->get(['color_id', 'size_id'])
+            ->map(fn($v) => 'c' . ($v->color_id ?? 0) . '_s' . ($v->size_id ?? 0))->all()
+            : [];
+
+        $rows = [];
+        foreach ($colors as $color) {
+            foreach ($sizes as $size) {
+                $key = 'c' . ($color?->id ?? 0) . '_s' . ($size?->id ?? 0);
+
+                if (! in_array($key, $existing)) {
+                    $rows[] = ['key' => $key, 'color' => $color, 'size' => $size];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
     protected function effectiveClientId()
     {
         return $this->scopedClientId ?? $this->client_id;
@@ -115,8 +199,41 @@ class ProductFormPage extends Component
     {
         $this->category_id = '';
         $this->brand_id = '';
+        $this->unit_id = '';
+        $this->has_serial = false;
+        $this->reset(['colorIds', 'sizeIds', 'variantData']);
         $this->comboItems = [];
+        $this->choiceLine = null;
+        $this->colorImages = [];
+        $this->colorLinks = [];
         $this->variantSearch = '';
+    }
+
+    public function updatedType(): void
+    {
+        if ($this->type !== 0) {
+            $this->has_serial = false;
+        }
+    }
+
+    public function updatedUnitId(): void
+    {
+        if ($this->selectedUnit()?->allow_decimal) {
+            $this->has_serial = false;
+        }
+    }
+
+    protected function selectedUnit(): ?Unit
+    {
+        return $this->unit_id ? Unit::find($this->unit_id) : null;
+    }
+
+    protected function hasSerialRecords(): bool
+    {
+        return $this->editingId && SerialNumber::whereIn(
+            'variant_id',
+            Variant::where('product_id', $this->editingId)->select('id')
+        )->exists();
     }
 
     public function clearImage(): void
@@ -127,40 +244,89 @@ class ProductFormPage extends Component
         $this->remove_image = $this->editingId !== null;
     }
 
-    public function addComboItem(string $variantId): void
+    protected function comboOption(Variant $v): array
     {
-        foreach ($this->comboItems as $k => $item) {
-            if ($item['variant_id'] === $variantId) {
-                $this->comboItems[$k]['quantity'] = (int) $item['quantity'] + 1;
-
-                return;
-            }
-        }
-
-        $v = Variant::with(['product', 'size', 'color'])
-            ->whereHas('product', fn($q) => $q
-                ->where('client_id', $this->effectiveClientId())
-                ->where(fn($t) => $t->whereNull('type')->orWhere('type', '!=', 2)))
-            ->findOrFail($variantId);
-
-        $this->comboItems[] = [
+        return [
             'variant_id' => $v->id,
-            'product' => $v->product->name_en,
-            'variant' => $v->name_en,
-            'size' => $v->size?->name_en,
-            'color' => $v->color?->name_en,
-            'sku' => $v->sku,
+            'label' => collect([$v->product?->name_en, $v->color?->name_en, $v->size?->name_en])->filter()->implode(' / '),
             'price' => (float) $v->price,
-            'quantity' => 1,
+            'cost' => (float) $v->cost_price,
         ];
     }
 
+    /** Variants this client may put in a set. */
+    protected function comboVariants()
+    {
+        return Variant::with(['product', 'size', 'color'])
+            ->whereHas('product', fn($q) => $q
+                ->where('client_id', $this->effectiveClientId())
+                ->where(fn($t) => $t->whereNull('type')->orWhere('type', '!=', 2)));
+    }
+
+    public function addComboItem(string $variantId): void
+    {
+        $this->addToSet(collect([$this->comboVariants()->findOrFail($variantId)]));
+    }
+
+    /** One tap: a line where the customer picks any size of this color. */
+    public function addComboSizes(string $variantId): void
+    {
+        $v = $this->comboVariants()->findOrFail($variantId);
+
+        $this->addToSet($this->comboVariants()
+            ->where('product_id', $v->product_id)
+            ->where('color_id', $v->color_id)
+            ->where('is_active', true)
+            ->orderBy('size_id')
+            ->get());
+    }
+
+    protected function addToSet($variants): void
+    {
+        $used = collect($this->comboItems)->flatMap(fn($l) => array_column($l['options'], 'variant_id'))->all();
+        $new = $variants->whereNotIn('id', $used)->map(fn($v) => $this->comboOption($v))->values()->all();
+
+        if (! $new) {
+            $this->toast('error', __('This item is already in the set.'));
+
+            return;
+        }
+
+        if ($this->choiceLine !== null && isset($this->comboItems[$this->choiceLine])) {
+            array_push($this->comboItems[$this->choiceLine]['options'], ...$new);
+        } else {
+            $this->comboItems[] = ['name' => '', 'quantity' => 1, 'options' => $new];
+        }
+    }
+
+    public function chooseInto(?int $index): void
+    {
+        $this->choiceLine = $index;
+    }
+
+    public function removeComboOption(int $line, string $variantId): void
+    {
+        $options = array_values(array_filter(
+            $this->comboItems[$line]['options'] ?? [],
+            fn($o) => $o['variant_id'] !== $variantId
+        ));
+
+        if (! $options) {
+            $this->removeComboItem($line);
+
+            return;
+        }
+
+        $this->comboItems[$line]['options'] = $options;
+    }
 
     public function removeComboItem(int $index): void
     {
         unset($this->comboItems[$index]);
         $this->comboItems = array_values($this->comboItems);
+        $this->choiceLine = null;
     }
+
     protected function rules(): array
     {
         $clientId = (int) $this->effectiveClientId();
@@ -185,6 +351,34 @@ class ProductFormPage extends Component
                     )
                 ),
             ],
+            'unit_id' => [
+                'required',
+                Rule::exists('units', 'id')->where(
+                    fn($q) => $q->where(
+                        fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId)
+                    )
+                ),
+            ],
+            'has_serial' => ['boolean', function ($attribute, $value, $fail) {
+                if ($value && $this->type !== 0) {
+                    $fail(__('Only standard products can use serial numbers.'));
+                } elseif ($value && $this->selectedUnit()?->allow_decimal) {
+                    $fail(__('Serial numbers need a unit without decimals.'));
+                } elseif (! $value && $this->hasSerialRecords()) {
+                    $fail(__('This product already has serial numbers, so this cannot be turned off.'));
+                }
+            }],
+            'hasVariants' => ['boolean', function ($attribute, $value, $fail) {
+                if (! $this->editingId && $this->type === 0 && $value && ! $this->combos()) {
+                    $fail(__('Choose at least one color or size.'));
+                }
+            }],
+            'colorImages.*' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'colorLinks.*' => ['nullable', 'url:http,https', 'max:2048'],
+            'variantData.*.price' => ['nullable', 'numeric', 'min:0'],
+            'variantData.*.cost' => ['nullable', 'numeric', 'min:0'],
+            'variantData.*.sku' => ['nullable', 'string', 'max:100', 'distinct:ignore_case', Rule::unique('variants', 'sku')],
+            'variantData.*.barcode' => ['nullable', 'string', 'max:100', 'distinct', Rule::unique('variants', 'barcode')],
             'name_en' => [
                 'required',
                 'string',
@@ -197,10 +391,19 @@ class ProductFormPage extends Component
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'image_link' => ['nullable', 'url', 'max:2048'],
             'base_price' => ['required', 'numeric', 'min:0'],
+            'cost_price' => ['nullable', 'numeric', 'min:0'],
             'is_active' => ['boolean'],
             'comboItems' => [$this->type === 2 ? 'required' : 'nullable', 'array', ...($this->type === 2 ? ['min:1'] : [])],
-            'comboItems.*.variant_id' => ['required', 'uuid', 'exists:variants,id', 'distinct'],
+            'comboItems.*.name' => ['nullable', 'string', 'max:100'],
             'comboItems.*.quantity' => ['required', 'integer', 'min:1'],
+            'comboItems.*.options' => ['required', 'array', 'min:1', function ($attribute, $value, $fail) {
+                $ids = array_column($value, 'variant_id');
+
+                if ($this->type === 2 && $this->comboVariants()->whereIn('id', $ids)->count() !== count($ids)) {
+                    $fail(__('An item in this set is no longer available.'));
+                }
+            }],
+            'comboItems.*.options.*.variant_id' => ['required', 'uuid', 'distinct'],
         ];
     }
 
@@ -208,6 +411,11 @@ class ProductFormPage extends Component
     {
         return [
             'client_id.required' => __('Client is required.'),
+            'unit_id.required' => __('Unit is required.'),
+            'variantData.*.sku.unique' => __('This SKU is already used.'),
+            'variantData.*.sku.distinct' => __('Two variants have the same SKU.'),
+            'variantData.*.barcode.unique' => __('This barcode is already used.'),
+            'variantData.*.barcode.distinct' => __('Two variants have the same barcode.'),
             'name_en.required' => __('English product name is required.'),
             'name_en.unique' => __('This product name already exists for this client.'),
             'base_price.required' => __('Product base price is required.'),
@@ -225,6 +433,10 @@ class ProductFormPage extends Component
             $this->client_id = $this->scopedClientId;
         }
 
+        // Forget inputs of colors or sizes that were unticked.
+        $combos = $this->combos();
+        $this->variantData = array_intersect_key($this->variantData, array_flip(array_column($combos, 'key')));
+
         try {
             $this->validate();
         } catch (ValidationException $e) {
@@ -236,6 +448,8 @@ class ProductFormPage extends Component
             'client_id' => $this->client_id,
             'category_id' => $this->category_id ?: null,
             'brand_id' => $this->brand_id ?: null,
+            'unit_id' => $this->unit_id,
+            'has_serial' => $this->type === 0 && $this->has_serial,
             'type' => $this->type,
             'name_en' => $this->name_en,
             'name_kh' => $this->name_kh ?: null,
@@ -245,7 +459,23 @@ class ProductFormPage extends Component
         ];
 
         try {
-            DB::transaction(function () use ($data, $img) {
+            $createdId = null;
+
+            // Empty buy price: a combo adds up its items, everything else is 0.
+            $buy = $this->cost_price !== '' && $this->cost_price !== null
+                ? $this->cost_price
+                : ($this->type === 2 ? collect($this->comboItems)->sum(fn($l) => max(array_column($l['options'], 'cost')) * (int) $l['quantity']) : 0);
+
+            DB::transaction(function () use ($data, $img, $combos, $buy, &$createdId) {
+                if (! $this->editingId) {
+                    // Lock the client row so two saves at once cannot both take the last slot.
+                    $client = Client::lockForUpdate()->findOrFail($data['client_id']);
+
+                    if ($client->productLimitReached()) {
+                        throw ValidationException::withMessages(['client_id' => $this->limitMessage($client)]);
+                    }
+                }
+
                 if ($this->editingId) {
                     $product = Product::query()
                         ->when($this->scopedClientId, fn($q, $id) => $q->where('client_id', $id))
@@ -271,7 +501,13 @@ class ProductFormPage extends Component
                         }
                     }
 
-                    $product->update($data);
+                    $product->forceFill($data)->save();
+
+                    // One-version product: keep its variant prices in step.
+                    $all = Variant::where('product_id', $product->id)->get();
+                    if ($all->count() === 1 && ! $all[0]->color_id && ! $all[0]->size_id) {
+                        $all[0]->update(['price' => $this->base_price, 'cost_price' => $buy]);
+                    }
                 } else {
                     if ($this->imageMode === 'url') {
                         $data['image_link'] = trim($this->image_link) ?: null;
@@ -281,34 +517,63 @@ class ProductFormPage extends Component
                         $data['image_link'] = null;
                     }
 
-                    $product = Product::create(['id' => (string) Str::uuid(), ...$data]);
+                    $product = new Product();
+                    $product->forceFill(['id' => (string) Str::uuid(), ...$data])->save();
 
-                    if (in_array($this->type, [1, 2], true)) {
-                        $prefix = $this->type === 2 ? 'COMBO' : 'SVC';
+                    if ($this->type !== 0) {
+                        $prefix = [1 => 'SVC', 2 => 'COMBO'][$this->type];
                         Variant::create([
                             'id' => (string) Str::uuid(),
                             'product_id' => $product->id,
                             'sku' => "C{$product->client_id}-{$prefix}-" . strtoupper(Str::random(6)),
                             'name_en' => $this->type === 2 ? 'Default Set' : 'Standard',
                             'price' => $this->base_price,
-                            'cost_price' => 0,
+                            'cost_price' => $buy,
                             'is_active' => $this->is_active,
                         ]);
                     }
                 }
 
-                ProductComboItem::where('combo_product_id', $product->id)->delete();
+                $createdId = $product->id;
 
-                if ($this->type === 2) {
-                    foreach ($this->comboItems as $item) {
-                        ProductComboItem::create([
-                            'combo_product_id' => $product->id,
-                            'variant_id' => $item['variant_id'],
-                            'quantity' => (int) $item['quantity'],
-                        ]);
+                $colorPaths = [];
+
+                foreach ($combos as $combo) {
+                    $colorId = $combo['color']?->id;
+                    $sibling = null;
+                    $link = trim($this->colorLinks[$colorId ?? 0] ?? '');
+
+                    if ($colorId && ! empty($this->colorImages[$colorId])) {
+                        $colorPaths[$colorId] ??= $img->upload($this->colorImages[$colorId], 'variants');
+                    } elseif ($link === '' && $this->editingId) {
+                        $sibling = Variant::where('product_id', $product->id)->where('color_id', $colorId)
+                            ->where(fn($q) => $q->whereNotNull('image_url')->orWhereNotNull('image_link'))->first();
                     }
+
+                    $input = $this->variantData[$combo['key']] ?? [];
+
+                    Variant::create([
+                        'id' => (string) Str::uuid(),
+                        'product_id' => $product->id,
+                        'image_url' => $colorPaths[$colorId] ?? $sibling?->image_url,
+                        'image_link' => isset($colorPaths[$colorId]) ? null : ($link ?: $sibling?->image_link),
+                        'color_id' => $combo['color']?->id,
+                        'size_id' => $combo['size']?->id,
+                        'sku' => trim($input['sku'] ?? '') ?: $this->uniqueSku([$product->name_en, $combo['color']?->name_en, $combo['size']?->name_en]),
+                        'barcode' => trim($input['barcode'] ?? '') ?: null,
+                        'name_en' => $product->name_en,
+                        'name_kh' => $product->name_kh,
+                        'price' => ($input['price'] ?? '') !== '' ? $input['price'] : $this->base_price,
+                        'cost_price' => ($input['cost'] ?? '') !== '' ? $input['cost'] : $buy,
+                        'is_active' => true,
+                    ]);
                 }
+
+                $this->syncCombo($product, $buy);
             });
+        } catch (ValidationException $e) {
+            $this->toast('error', $e->validator->errors()->first());
+            throw $e;
         } catch (\Throwable $e) {
             report($e);
 
@@ -323,9 +588,52 @@ class ProductFormPage extends Component
         }
 
         $this->toast('success', $this->editingId ? __('Product updated successfully.') : __('Product created successfully.'));
-        $this->redirectRoute('admin.products', navigate: true);
+        $params = ['focus' => $createdId];
+        $this->redirectRoute('admin.products', $params, navigate: true);
     }
 
+
+    protected function syncCombo(Product $product, $buy): void
+    {
+        ProductComboItem::where('combo_product_id', $product->id)->delete();
+
+        if ($this->type !== 2) {
+            return;
+        }
+
+        foreach (array_values($this->comboItems) as $index => $line) {
+            $isChoice = count($line['options']) > 1;
+
+            foreach ($line['options'] as $option) {
+                ProductComboItem::forceCreate([
+                    'combo_product_id' => $product->id,
+                    'variant_id' => $option['variant_id'],
+                    'quantity' => (int) $line['quantity'],
+                    'group_no' => $isChoice ? $index + 1 : null,
+                    'group_name' => $isChoice ? (trim($line['name']) ?: null) : null,
+                ]);
+            }
+        }
+
+        // One set version. Size versions from the earlier design are switched off.
+        $all = Variant::where('product_id', $product->id)->get();
+        $main = $all->firstWhere('size_id', null);
+        $data = ['price' => $this->base_price, 'cost_price' => $buy, 'is_active' => true];
+
+        $main ? $main->update($data) : $main = Variant::create($data + [
+            'id' => (string) Str::uuid(),
+            'product_id' => $product->id,
+            'sku' => $this->uniqueSku([$product->name_en, 'set']),
+            'name_en' => 'Default Set',
+        ]);
+
+        $all->where('id', '!=', $main->id)->each->update(['is_active' => false]);
+    }
+
+    protected function limitMessage(Client $client): string
+    {
+        return __('Product limit reached (:max). Upgrade the plan or delete a product.', ['max' => $client->maxProducts()]);
+    }
 
     public function render()
     {
@@ -355,7 +663,36 @@ class ProductFormPage extends Component
             ->get(['id', 'name_en', 'name_kh', 'image_url', 'image_link'])
             : collect();
 
+        $units = $clientId
+            ? Unit::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId))
+            ->where(fn($q) => $q->where('is_active', true)
+                ->when($this->unit_id, fn($q) => $q->orWhere('id', $this->unit_id)))
+            ->orderBy('name_en')->get()
+            : collect();
+
+        $comboStock = Stock::whereIn('variant_id', $comboProducts->flatMap(fn($p) => $p->variants->pluck('id')))
+            ->get()
+            ->groupBy('variant_id')
+            ->map(fn($rows) => (int) $rows->sum('quantity'));
+
+        $planClient = ! $this->editingId && $clientId ? Client::with('plan')->find($clientId) : null;
+
+        // Stock of the items already in the set, to show how many sets can be sold.
+        $setStock = Stock::whereIn('variant_id', collect($this->comboItems)->flatMap(fn($l) => array_column($l['options'], 'variant_id')))
+            ->get()->groupBy('variant_id')->map(fn($rows) => (int) $rows->sum('quantity'));
+
         return view('livewire.admin.catalog.product-form-page', [
+            'setStock' => $setStock,
+            'maxProducts' => $planClient?->maxProducts(),
+            'productCount' => $planClient ? $planClient->products()->count() : 0,
+            'limitReached' => (bool) $planClient?->productLimitReached(),
+            'unitOptions' => $units->map(fn($u) => ['id' => $u->id, 'name_en' => "{$u->name_en} ({$u->short_name})"])->all(),
+            'unitAllowsDecimal' => (bool) $units->firstWhere('id', (int) $this->unit_id)?->allow_decimal,
+            'comboStock' => $comboStock,
+            'combos' => $this->combos(),
+            'existingVariants' => $this->editingId
+                ? Variant::with(['color', 'size'])->where('product_id', $this->editingId)->get()
+                : collect(),
             'formCategories' => Category::query()
                 ->where(fn($q) => $q->whereNull('client_id')
                     ->when($clientId, fn($q) => $q->orWhere('client_id', $clientId)))

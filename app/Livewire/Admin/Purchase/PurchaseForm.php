@@ -4,15 +4,21 @@ namespace App\Livewire\Admin\Purchase;
 
 use App\Exceptions\StockException;
 use App\Http\Requests\Api\V1\PurchaseRequest;
+use App\Livewire\Concerns\UsesExchangeRate;
+use App\Livewire\Concerns\WithAlerts;
+use App\Models\Product;
 use App\Models\Purchase;
+use App\Models\Stock;
 use App\Models\Supplier;
+use App\Models\Variant;
 use App\Services\CodeGenerator;
 use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
+use App\Support\NoteHtml;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -24,48 +30,44 @@ use Livewire\WithFileUploads;
 #[Title('Purchase')]
 class PurchaseForm extends Component
 {
-    use WithFileUploads;
+    use WithFileUploads, UsesExchangeRate, WithAlerts;
 
     #[Locked]
     public ?int $purchaseId = null;
 
-    // ---- Purchase form ----
     public $supplier_id = '';
     public $location_id = '';
     public $supplier_invoice_no = '';
     public $currency = 'USD';
-    public $exchange_rate = 1;
+    public $exchange_rate = 1;   // to base currency, worked out from khrRate
+    public $khrRate = '';        // 1 USD = ? KHR
     public $discount_amount = '';
     public $tax_amount = '';
     public string $note = '';
     public array $items = [];
 
-    // ---- Invoice file upload ----
     public $invoiceFile = null;
     public ?string $existingInvoiceFile = null;
     public bool $removeInvoiceFile = false;
 
-    // ---- Product-first picker ----
     public string $productSearch = '';
-    public string $variantSearch = '';
-    public ?string $productId = null;
-
-    #[Computed]
-    public function clientId(): ?int
-    {
-        $id = auth()->user()?->client_id;
-
-        return $id ? (int) $id : null;
-    }
+    #[Locked]
+    public ?string $pickerId = null;
+    public array $pickerQty = [];
 
     public function mount(?int $purchase = null): void
     {
         abort_unless($this->clientId, 403);
 
+        $rate = $this->latestRate();
+        $this->khrRate = $rate ? (float) $rate->usd_to_khr : '';
+
         if (! $purchase) {
-            $defaultLoc = auth()->user()?->default_location_id;
-            if ($defaultLoc && $this->locations->contains('id', $defaultLoc)) {
-                $this->location_id = (string) $defaultLoc;
+            $this->currency = $this->baseCurrency();
+            $default = auth()->user()?->default_location_id;
+
+            if ($default && $this->locations->contains('id', $default)) {
+                $this->location_id = (string) $default;
             }
 
             return;
@@ -75,7 +77,7 @@ class PurchaseForm extends Component
             ->where('client_id', $this->clientId)
             ->whereIn('location_id', $this->allowedLocationIds)
             ->findOrFail($purchase)
-            ->load(['items.variant.product', 'items.variant.size:id,name_en', 'items.variant.color:id,name_en,code']);
+            ->load(['items.variant.product', 'items.variant.size', 'items.variant.color']);
 
         if ($p->status !== 'draft') {
             session()->flash('error', __('Only draft purchases can be edited.'));
@@ -85,45 +87,47 @@ class PurchaseForm extends Component
         }
 
         $this->purchaseId = $p->id;
-        $this->fill($p->only([
-            'supplier_id',
-            'location_id',
-            'supplier_invoice_no',
-            'currency',
-            'exchange_rate',
-            'discount_amount',
-            'tax_amount',
-        ]));
-        $this->note = (string) $p->note;
+        $this->fill($p->only(['supplier_id', 'location_id', 'supplier_invoice_no', 'currency', 'discount_amount', 'tax_amount']));
+        $this->exchange_rate = (float) $p->exchange_rate;
+
+        // show the rate this draft was saved with, not today's
+        if ($p->usd_to_khr) {
+            $this->khrRate = (float) $p->usd_to_khr;
+        } elseif ($p->currency !== $this->baseCurrency() && $this->exchange_rate > 0) {
+            $this->khrRate = $this->baseCurrency() === 'KHR' ? $this->exchange_rate : round(1 / $this->exchange_rate);
+        }
+
+        $this->note = NoteHtml::clean($p->note) ?? '';
         $this->existingInvoiceFile = $p->invoice_file;
 
         $this->items = $p->items->map(fn($i) => [
             'variant_id' => $i->variant_id,
             ...$this->itemMeta($i->variant),
             'quantity' => $i->quantity,
-            'unit_cost' => $i->unit_cost,
-            'discount_amount' => $i->discount_amount,
+            'unit_cost' => (float) $i->unit_cost,
+            'discount_amount' => (float) $i->discount_amount,
         ])->all();
     }
 
-    /* ---------------------------------------------------------------- */
-    /*  Lookups & Images                                                 */
-    /* ---------------------------------------------------------------- */
+    /* ---------------- Lookups ---------------- */
+
+    #[Computed]
+    public function clientId(): ?int
+    {
+        return ((int) auth()->user()?->client_id) ?: null;
+    }
 
     #[Computed]
     public function suppliers()
     {
-        return Supplier::query()
-            ->availableTo($this->clientId)
-            ->where('is_active', true)
-            ->orderBy('name_en')
-            ->get(['id', 'code', 'name_en']);
+        return Supplier::query()->availableTo($this->clientId)->where('is_active', true)
+            ->orderBy('name_en')->get(['id', 'code', 'name_en']);
     }
 
     #[Computed]
     public function allowedLocationIds(): array
     {
-        return Auth::user()->locations->pluck('id')->toArray();
+        return Auth::user()->locations->pluck('id')->all();
     }
 
     #[Computed]
@@ -132,136 +136,240 @@ class PurchaseForm extends Component
         return (new Purchase)->location()->getRelated()->newQuery()
             ->whereIn('id', $this->allowedLocationIds)
             ->where('client_id', $this->clientId)
-            ->orderBy('name_en')
-            ->get();
+            ->orderBy('name_en')->get();
     }
 
-    private function variantModel()
-    {
-        return (new Purchase)->items()->getRelated()->variant()->getRelated();
-    }
-
-    private function resolveImage(?string $filePath, ?string $externalLink = null): ?string
-    {
-        if ($filePath) {
-            return Str::startsWith($filePath, ['http://', 'https://'])
-                ? $filePath
-                : app(ImageUploadService::class)->url($filePath);
-        }
-
-        return $externalLink ?: null;
-    }
-
-    public function productImage($product): ?string
-    {
-        return $this->resolveImage($product?->image_url, $product?->image_link);
-    }
-
-    public function variantImage($variant): ?string
-    {
-        return $this->resolveImage($variant?->image_url, $variant?->image_link)
-            ?: $this->productImage($variant?->product);
-    }
-
-    /** All active standard product variants for this client. */
+    /** Active variants of active standard products (not services or combos). */
     private function variantQuery()
     {
-        if (! $this->clientId) {
-            return null;
-        }
-
-        $model = $this->variantModel();
-        $table = $model->getTable();
-        $ownClient = Schema::hasColumn($table, 'client_id');
-
-        return $model->newQuery()
-            ->with(['product', 'size:id,name_en', 'color:id,name_en,code'])
+        return Variant::query()
             ->where('is_active', true)
             ->whereHas('product', fn($p) => $p
                 ->where('client_id', $this->clientId)
                 ->where('is_active', true)
-                ->where(fn($t) => $t->whereNull('type')->orWhere('type', 0)))
-            ->when($ownClient, fn($q) => $q->where('client_id', $this->clientId));
+                ->where(fn($t) => $t->whereNull('type')->orWhere('type', 0)));
+    }
+
+    public function image($model): ?string
+    {
+        if ($url = $model?->image_url) {
+            return Str::startsWith($url, ['http://', 'https://']) ? $url : app(ImageUploadService::class)->url($url);
+        }
+
+        return $model?->image_link ?: null;
     }
 
     #[Computed]
     public function productResults()
     {
-        $variants = $this->variantQuery();
-        if (! $variants) {
-            return collect();
-        }
-
-        $variantModel = $this->variantModel();
-        $relation = $variantModel->product();
-        $product = $relation->getRelated();
-        $term = trim($this->productSearch);
+        $search = trim($this->productSearch);
+        $term = "%{$search}%";
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
 
-        return $product->newQuery()
-            ->whereIn($product->getQualifiedKeyName(), $variants->select($variantModel->getTable() . '.' . $relation->getForeignKeyName()))
-            ->when($term !== '', fn($q) => $q->where(fn($w) => $w
-                ->where('name_en', $like, "%{$term}%")
-                ->orWhere('name_kh', $like, "%{$term}%")))
+        return Product::query()
+            ->whereIn('id', $this->variantQuery()->select('product_id'))
+            ->when($search !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('name_en', $like, $term)
+                ->orWhere('name_kh', $like, $term)
+                ->orWhereIn('id', $this->variantQuery()
+                    ->where(fn($v) => $v->where('sku', $like, $term)->orWhere('barcode', $like, $term))
+                    ->select('product_id'))))
             ->orderBy('name_en')
-            ->limit(30)
+            ->limit(24)
             ->get();
     }
 
     #[Computed]
-    public function activeProduct()
+    public function pickerProduct(): ?Product
     {
-        return $this->productId
-            ? $this->productResults->first(fn($p) => (string) $p->getKey() === (string) $this->productId)
-            : null;
+        return $this->pickerId ? Product::where('client_id', $this->clientId)->find($this->pickerId) : null;
     }
 
     #[Computed]
-    public function variantResults()
+    public function pickerVariants()
     {
-        $variants = $this->variantQuery();
-        if (! $variants || ! $this->productId || ! $this->activeProduct) {
-            return collect();
-        }
-
-        $model = $this->variantModel();
-        $term = trim($this->variantSearch);
-        $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-
-        return $variants
-            ->where($model->getTable() . '.' . $model->product()->getForeignKeyName(), $this->productId)
-            ->when($term !== '', fn($q) => $q->where(fn($w) => $w
-                ->where('name_en', $like, "%{$term}%")
-                ->orWhere('sku', $like, "%{$term}%")
-                ->orWhere('barcode', $like, "%{$term}%")))
-            ->orderBy('name_en')
-            ->get();
+        return $this->pickerId
+            ? $this->variantQuery()->with(['product', 'size', 'color'])
+            ->where('product_id', $this->pickerId)->orderBy('color_id')->orderBy('size_id')->get()
+            : collect();
     }
 
-    public function selectProduct(string $id): void
+    /** Stock at the chosen location, so people know how much to order. */
+    #[Computed]
+    public function pickerStock()
     {
-        if ($this->productResults->contains(fn($p) => (string) $p->getKey() === $id)) {
-            $this->productId = $id;
-            $this->productSearch = '';
-            $this->variantSearch = '';
-            unset($this->activeProduct, $this->variantResults);
+        return Stock::whereIn('variant_id', $this->pickerVariants->pluck('id'))
+            ->when($this->location_id, fn($q) => $q->where('location_id', $this->location_id))
+            ->get()->groupBy('variant_id')->map(fn($r) => (int) $r->sum('quantity'));
+    }
+
+    /* ---------------- Picker ---------------- */
+
+    public function openPicker(string $id): void
+    {
+        $this->pickerId = $this->variantQuery()->where('product_id', $id)->exists() ? $id : null;
+        $added = collect($this->items)->pluck('quantity', 'variant_id');
+
+        $this->pickerQty = $this->pickerVariants->mapWithKeys(fn($v) => [$v->id => $added[$v->id] ?? ''])->all();
+    }
+
+    public function closePicker(): void
+    {
+        $this->pickerId = null;
+        $this->pickerQty = [];
+    }
+
+    /** Same quantity for every size of one color (0 = no color). */
+    public function fillColor(string $colorId, $qty): void
+    {
+        foreach ($this->pickerVariants as $v) {
+            if ((string) ($v->color_id ?? 0) === $colorId) {
+                $this->pickerQty[$v->id] = (int) $qty > 0 ? (int) $qty : '';
+            }
         }
     }
 
-    public function clearProduct(): void
+    public function applyPicker(): void
     {
-        $this->productId = null;
+        foreach ($this->pickerVariants as $v) {
+            $this->setQuantity($v, max(0, (int) ($this->pickerQty[$v->id] ?? 0)));
+        }
+
+        $this->closePicker();
+    }
+
+    /** Enter in the search box: an exact SKU or barcode (scanner) adds one. */
+    public function scan(): void
+    {
+        $code = trim($this->productSearch);
+
+        if ($code === '') {
+            return;
+        }
+
+        $v = $this->variantQuery()->with(['product', 'size', 'color'])
+            ->where(fn($q) => $q->where('sku', $code)->orWhere('barcode', $code))->first();
+
+        if (! $v) {
+            $this->toast('warning', __('No product with that code.'));
+
+            return;
+        }
+
+        $current = collect($this->items)->firstWhere('variant_id', $v->id)['quantity'] ?? 0;
+        $this->setQuantity($v, (int) $current + 1);
         $this->productSearch = '';
-        $this->variantSearch = '';
-        unset($this->activeProduct, $this->variantResults);
     }
 
-    public function addAllVariants(): void
+    private function setQuantity($variant, int $qty): void
     {
-        foreach ($this->variantResults as $v) {
-            $id = (string) $v->getKey();
-            if (! collect($this->items)->contains(fn($i) => (string) $i['variant_id'] === $id)) {
-                $this->addItem($id);
+        $index = collect($this->items)->search(fn($i) => $i['variant_id'] === $variant->id);
+
+        if ($qty === 0) {
+            if ($index !== false) {
+                $this->removeItem($index);
+            }
+        } elseif ($index !== false) {
+            $this->items[$index]['quantity'] = $qty;
+        } else {
+            $rate = $this->toBase($this->currency, $this->khrRate) ?: 1;
+
+            $this->items[] = [
+                ...$this->itemMeta($variant),
+                'variant_id' => $variant->id,
+                'quantity' => $qty,
+                'unit_cost' => round((float) $variant->cost_price / $rate, $this->decimals()),
+                'discount_amount' => 0,
+            ];
+        }
+    }
+
+    private function itemMeta($variant): array
+    {
+        return [
+            'product_id' => (string) ($variant?->product_id ?? ''),
+            'product_name' => $variant?->product?->name_en ?? '—',
+            'option' => collect([$variant?->color?->name_en, $variant?->size?->name_en])->filter()->implode(' / '),
+            'sku' => $variant?->sku,
+            'image' => $this->image($variant) ?: $this->image($variant?->product),
+        ];
+    }
+
+    /* ---------------- Currency ---------------- */
+
+    public function decimals(): int
+    {
+        return $this->currency === 'KHR' ? 0 : 2;
+    }
+
+    /** Switching currency converts the amounts already typed. */
+    public function setCurrency(string $currency): void
+    {
+        if (! in_array($currency, ['USD', 'KHR']) || $currency === $this->currency) {
+            return;
+        }
+
+        $old = $this->toBase($this->currency, $this->khrRate);
+        $new = $this->toBase($currency, $this->khrRate);
+
+        if ($old <= 0 || $new <= 0) {
+            $this->addError('khrRate', __('Enter the exchange rate first.'));
+
+            return;
+        }
+
+        $this->currency = $currency;
+        $this->exchange_rate = $new;
+        $convert = fn($v) => $v === '' || $v === null ? $v : round((float) $v * $old / $new, $this->decimals());
+
+        foreach ($this->items as $k => $item) {
+            $this->items[$k]['unit_cost'] = $convert($item['unit_cost']);
+            $this->items[$k]['discount_amount'] = $convert($item['discount_amount']);
+        }
+
+        $this->discount_amount = $convert($this->discount_amount);
+        $this->tax_amount = $convert($this->tax_amount);
+    }
+
+    public function updatedKhrRate(): void
+    {
+        $this->exchange_rate = $this->toBase($this->currency, $this->khrRate);
+        $this->resetValidation('khrRate');
+    }
+
+    public function useSavedRate(): void
+    {
+        if ($rate = $this->latestRate()) {
+            $this->khrRate = (float) $rate->usd_to_khr;
+            $this->updatedKhrRate();
+        }
+    }
+
+    /* ---------------- Items ---------------- */
+
+    public function removeItem(int $index): void
+    {
+        unset($this->items[$index]);
+        $this->items = array_values($this->items);
+        $this->resetValidation();
+    }
+
+    public function changeQty(int $index, int $delta): void
+    {
+        if (isset($this->items[$index])) {
+            $this->items[$index]['quantity'] = max(1, (int) $this->items[$index]['quantity'] + $delta);
+        }
+    }
+
+    public function applyCost(string $productId, $cost): void
+    {
+        if ($cost === null || $cost === '' || (float) $cost < 0) {
+            return;
+        }
+
+        foreach ($this->items as $k => $item) {
+            if ($item['product_id'] === $productId) {
+                $this->items[$k]['unit_cost'] = (float) $cost;
             }
         }
     }
@@ -271,34 +379,6 @@ class PurchaseForm extends Component
         $this->invoiceFile = null;
         $this->existingInvoiceFile = null;
         $this->removeInvoiceFile = true;
-    }
-
-    private function itemMeta($variant): array
-    {
-        $code = $variant?->sku ?? $variant?->code ?? $variant?->barcode;
-
-        return [
-            'product_id' => (string) ($variant?->product?->getKey() ?? ''),
-            'product_name' => $variant?->product?->name_en ?? ($variant?->name_en ?? '—'),
-            'product_image' => $this->productImage($variant?->product),
-            'variant_name' => trim(($variant?->name_en ?? '') . ($code ? ' · ' . $code : ''), ' ·'),
-            'size' => $variant?->size?->name_en,
-            'color' => $variant?->color?->name_en,
-            'label' => $this->variantLabel($variant),
-            'image' => $this->variantImage($variant),
-        ];
-    }
-
-    public function variantLabel($variant): string
-    {
-        if (! $variant) {
-            return '—';
-        }
-
-        $name = array_filter([$variant->product?->name_en, $variant->name_en ?? $variant->name]);
-        $code = $variant->sku ?? $variant->code ?? $variant->barcode;
-
-        return trim(implode(' - ', $name) . ($code ? " ({$code})" : '')) ?: (string) $variant->getKey();
     }
 
     #[Computed]
@@ -325,65 +405,7 @@ class PurchaseForm extends Component
         }
     }
 
-    public function addItem(string $variantId): void
-    {
-        $variant = $this->variantResults->first(fn($v) => (string) $v->getKey() === $variantId);
-        if (! $variant) {
-            return;
-        }
-
-        $index = collect($this->items)->search(fn($i) => $i['variant_id'] === $variantId);
-
-        if ($index !== false) {
-            $this->items[$index]['quantity'] = (int) $this->items[$index]['quantity'] + 1;
-        } else {
-            $this->items[] = [
-                ...$this->itemMeta($variant),
-                'variant_id' => $variantId,
-                'quantity' => 1,
-                'unit_cost' => (float) ($variant->cost_price ?? 0),
-                'discount_amount' => 0,
-            ];
-        }
-    }
-
-    public function removeItem(int $index): void
-    {
-        unset($this->items[$index]);
-        $this->items = array_values($this->items);
-        $this->resetValidation();
-    }
-
-    public function changeQty(int $index, int $delta): void
-    {
-        if (! isset($this->items[$index])) {
-            return;
-        }
-
-        $this->items[$index]['quantity'] = max(1, (int) $this->items[$index]['quantity'] + $delta);
-    }
-
-    public function applyBulkToProduct(string $productId, $qty = null, $cost = null): void
-    {
-        $hasQty = $qty !== null && $qty !== '' && (int) $qty >= 1;
-        $hasCost = $cost !== null && $cost !== '' && (float) $cost >= 0;
-
-        if (! $hasQty && ! $hasCost) {
-            return;
-        }
-
-        foreach ($this->items as $k => $item) {
-            if ((string) ($item['product_id'] ?? '') !== $productId) {
-                continue;
-            }
-            if ($hasQty) {
-                $this->items[$k]['quantity'] = (int) $qty;
-            }
-            if ($hasCost) {
-                $this->items[$k]['unit_cost'] = (float) $cost;
-            }
-        }
-    }
+    /* ---------------- Save ---------------- */
 
     private function onlyComponentKeys(array $items): array
     {
@@ -396,22 +418,26 @@ class PurchaseForm extends Component
     {
         abort_unless($this->clientId, 403);
 
+        $this->exchange_rate = $this->toBase($this->currency, $this->khrRate);
+
+        if ($this->exchange_rate <= 0 || (float) $this->khrRate <= 0) {
+            throw ValidationException::withMessages(['khrRate' => __('Enter the exchange rate first.')]);
+        }
+
+        $this->note = NoteHtml::clean($this->note) ?? '';
+
         $request = PurchaseRequest::create('/', 'POST')->setUserResolver(fn() => auth()->user());
 
-        // Drop API-only rules (e.g. invoice_file) and add the Livewire upload rule.
-        $rules = $this->onlyComponentKeys($request->rules()) + [
+        $rules = array_merge($this->onlyComponentKeys($request->rules()), [
+            'currency' => ['required', 'in:USD,KHR'],
             'invoiceFile' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
-        ];
-        $messages = $this->onlyComponentKeys($request->messages());
+        ]);
 
-        $data = $this->validate($rules, $messages);
+        $data = $this->validate($rules, $this->onlyComponentKeys($request->messages()));
+
         if (! $this->locations->contains('id', $data['location_id'])) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'location_id' => __('You do not have access to this location.'),
-            ]);
+            throw ValidationException::withMessages(['location_id' => __('You do not have access to this location.')]);
         }
-        $cleanNote = trim(strip_tags((string) ($data['note'] ?? ''), '<b><strong><i><em><u><ul><ol><li><br><p>'));
-        $cleanNote = trim(strip_tags($cleanNote)) === '' ? null : $cleanNote;
 
         $uploadedPath = null;
         $oldPathToDelete = null;
@@ -421,8 +447,8 @@ class PurchaseForm extends Component
                 $uploadedPath = $uploads->upload($this->invoiceFile, 'purchases/invoices');
             }
 
-            DB::transaction(function () use ($service, $data, $cleanNote, $uploadedPath, &$oldPathToDelete) {
-                $rate = (float) ($data['exchange_rate'] ?: 1);
+            DB::transaction(function () use ($service, $data, $uploadedPath, &$oldPathToDelete) {
+                $rate = (float) $this->exchange_rate;
 
                 [$lines, $totals] = $service->calculate(
                     $data['items'],
@@ -434,10 +460,10 @@ class PurchaseForm extends Component
                 $header = [
                     'location_id' => $data['location_id'],
                     'supplier_id' => $data['supplier_id'],
-                    'supplier_invoice_no' => $data['supplier_invoice_no'] ?: null,
-                    'currency' => strtoupper($data['currency'] ?: 'USD'),
+                    'supplier_invoice_no' => ($data['supplier_invoice_no'] ?? null) ?: null,
+                    'currency' => $data['currency'],
                     'exchange_rate' => $rate,
-                    'note' => $cleanNote,
+                    'note' => $this->note ?: null, // already sanitised
                     ...$totals,
                 ];
 
@@ -448,10 +474,7 @@ class PurchaseForm extends Component
                 }
 
                 if ($this->purchaseId) {
-                    $p = Purchase::query()
-                        ->where('client_id', $this->clientId)
-                        ->lockForUpdate()
-                        ->findOrFail($this->purchaseId);
+                    $p = Purchase::query()->where('client_id', $this->clientId)->lockForUpdate()->findOrFail($this->purchaseId);
 
                     if ($p->status !== 'draft') {
                         throw new StockException('Only draft purchases can be edited.');
@@ -472,22 +495,26 @@ class PurchaseForm extends Component
                     ]);
                 }
 
+                $p->forceFill([
+                    'usd_to_khr' => (float) $this->khrRate,
+                    'exchange_rate_id' => $this->rateId($this->khrRate),
+                ])->save();
+
                 $p->items()->createMany($lines);
             });
 
             if ($oldPathToDelete) {
                 $uploads->delete($oldPathToDelete);
             }
-        } catch (StockException $e) {
-            if ($uploadedPath) {
-                $uploads->delete($uploadedPath);
-            }
-            $this->dispatch('notify', message: $e->getMessage(), type: 'error');
-
-            return;
         } catch (\Throwable $e) {
             if ($uploadedPath) {
                 $uploads->delete($uploadedPath);
+            }
+
+            if ($e instanceof StockException) {
+                $this->toast('error', __($e->getMessage()));
+
+                return;
             }
 
             throw $e;

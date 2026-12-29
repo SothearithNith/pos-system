@@ -56,6 +56,7 @@ return new class extends Migration
             $t->foreignId('category_id')->nullable()->constrained('categories')->nullOnDelete();
             $t->foreignId('brand_id')->nullable()->constrained('brands')->nullOnDelete();
             $t->unsignedTinyInteger('type')->default(0); // 0 standard, 1 service, 2 combo
+            $t->boolean('has_serial')->default(false);
             $t->string('name_en');
             $t->string('name_kh')->nullable();
             $t->text('description')->nullable();
@@ -115,10 +116,14 @@ return new class extends Migration
             $t->foreignUuid('combo_product_id')->constrained('products')->cascadeOnDelete();
             $t->foreignUuid('variant_id')->constrained('variants')->cascadeOnDelete();
             $t->unsignedInteger('quantity')->default(1);
+            // Rows with the same group_no are choices for one line. Null = fixed item.
+            $t->unsignedSmallInteger('group_no')->nullable();
+            $t->string('group_name', 100)->nullable();
             $t->timestamps();
 
             $t->unique(['combo_product_id', 'variant_id']);
         });
+
     }
 
     public function down(): void
@@ -131,5 +136,6 @@ return new class extends Migration
         Schema::dropIfExists('units');
         Schema::dropIfExists('brands');
         Schema::dropIfExists('categories');
+
     }
 };

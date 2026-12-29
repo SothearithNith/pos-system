@@ -3,7 +3,11 @@
 namespace App\Livewire\Admin\Purchase;
 
 use App\Exceptions\StockException;
+use App\Livewire\Concerns\UsesExchangeRate;
+use App\Livewire\Concerns\WithAlerts;
+use App\Models\Client;
 use App\Models\Purchase;
+use App\Models\Supplier;
 use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
 use App\Services\PurchaseTelegramMessage;
@@ -15,6 +19,7 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -23,116 +28,63 @@ use Livewire\WithPagination;
 #[Title('Purchase Orders')]
 class PurchaseList extends Component
 {
-    use WithPagination;
+    use WithPagination, UsesExchangeRate, WithAlerts;
 
-    // ---- Filters ----
+    private const OPEN = ['ordered', 'partial', 'received'];
+
+    #[Locked]
+    public string $page = 'orders'; // orders | receiving | dues
+    public ?int $supplierId = null;
     public string $search = '';
-    public string $variantSearch = '';
     public string $status = '';
     public string $paymentStatus = '';
+    #[Locked]
     public int $perPage = 10;
     public ?string $from = '';
     public ?string $to = '';
 
-    // ---- Which modal is open: view | receive | pay ----
     #[Locked]
-    public ?string $modal = null;
+    public ?string $modal = null; // view | receive | pay
     #[Locked]
     public ?int $purchaseId = null;
-
-    // ---- Receive ----
     public array $receiveQty = [];
-
-    // ---- Payment ----
-    public array $payment = [];
-
-    // Add near the top properties:
     public string $receiveItemSearch = '';
-
-    // Add helper method:
-    public function filteredReceiveItems()
-    {
-        $items = $this->current?->items ?? collect();
-        $term = mb_strtolower(trim($this->receiveItemSearch));
-
-        if ($term === '') {
-            return $items;
-        }
-
-        return $items->filter(function ($item) use ($term) {
-            $v = $item->variant;
-            $p = $v?->product;
-
-            $haystack = implode(' ', array_filter([
-                $item->sku ?? null,
-                $item->product_name_en ?? null,
-                $item->product_name_kh ?? null,
-                $item->variant_name_en ?? null,
-                $item->variant_name_kh ?? null,
-                $v?->sku ?? null,
-                $v?->code ?? null,
-                $v?->barcode ?? null,
-                $v?->name_en ?? null,
-                $v?->name_kh ?? null,
-                $v?->name ?? null,
-                $p?->name_en ?? null,
-                $p?->name_kh ?? null,
-            ]));
-
-            return str_contains(mb_strtolower($haystack), $term);
-        });
-    }
-
-    /** null = platform user (view only, a purchase must belong to a client) */
-    #[Computed]
-    public function clientId(): ?int
-    {
-        $id = auth()->user()?->client_id;
-
-        return $id ? (int) $id : null;
-    }
-
-    #[Computed]
-    public function allowedLocationIds(): array
-    {
-        return Auth::user()->locations->pluck('id')->toArray();
-    }
-
-    private function scoped()
-    {
-        // master admin (no client) sees every client's purchases, so client-scoping global scopes are skipped
-        if (! $this->clientId) {
-            return Purchase::withoutGlobalScopes();
-        }
-
-        return Purchase::query()
-            ->where('client_id', $this->clientId)
-            ->whereIn('location_id', $this->allowedLocationIds);
-    }
+    public array $payment = [];
 
     public function mount(): void
     {
         $this->today();
     }
 
-    public function today(): void
+    /* ---------------- Lookups ---------------- */
+
+    #[Computed]
+    public function clientId(): ?int
     {
-        $this->from = $this->to = now()->toDateString();
-        $this->resetPage();
+        return ((int) auth()->user()?->client_id) ?: null;
     }
 
-    /** Scoped purchases inside the chosen date range (list, tabs and tiles) */
+    #[Computed]
+    public function allowedLocationIds(): array
+    {
+        return Auth::user()->locations->pluck('id')->all();
+    }
+
+    private function scoped()
+    {
+        // platform users (no client) see every purchase, view only
+        return $this->clientId
+            ? Purchase::query()->where('client_id', $this->clientId)->whereIn('location_id', $this->allowedLocationIds)
+            : Purchase::withoutGlobalScopes();
+    }
+
     private function dated()
     {
         return $this->scoped()
+            ->when($this->page !== 'orders', fn($q) => $q->whereIn('status', self::OPEN))
+            ->when($this->page === 'dues', fn($q) => $q->whereColumn('paid_amount', '<', 'total'))
             ->when($this->from, fn($q) => $q->whereDate('created_at', '>=', $this->from))
             ->when($this->to, fn($q) => $q->whereDate('created_at', '<=', $this->to));
-    }
-
-    public function clearDates(): void
-    {
-        $this->reset(['from', 'to']);
-        $this->resetPage();
     }
 
     private function find(?int $id): Purchase
@@ -148,77 +100,120 @@ class PurchaseList extends Component
         return $this->find($id);
     }
 
-    /* ---------------------------------------------------------------- */
-    /*  Lookups                                                          */
-    /* ---------------------------------------------------------------- */
-
     #[Computed]
     public function paymentMethods()
     {
         $model = (new Purchase)->payments()->getRelated()->paymentMethod()->getRelated();
 
         return $model->newQuery()
-            ->when(
-                Schema::hasColumn($model->getTable(), 'client_id'),
-                fn($q) => $q->where(fn($w) => $w->where('client_id', $this->clientId)->orWhereNull('client_id'))
-            )
+            ->when(Schema::hasColumn($model->getTable(), 'client_id'), fn($q) => $q
+                ->where(fn($w) => $w->where('client_id', $this->clientId)->orWhereNull('client_id')))
             ->orderBy('name_en')->get();
-    }
-
-    public function variantLabel($variant): string
-    {
-        if (! $variant) {
-            return '—';
-        }
-
-        $name = array_filter([
-            $variant->product?->name_en,
-            $variant->name_en ?? $variant->name,
-        ]);
-        $code = $variant->sku ?? $variant->code ?? $variant->barcode;
-
-        return trim(implode(' - ', $name) . ($code ? " ({$code})" : '')) ?: (string) $variant->getKey();
-    }
-
-    public function variantImage($variant): ?string
-    {
-        $resolve = function (?string $filePath, ?string $externalLink = null): ?string {
-            if ($filePath) {
-                return Str::startsWith($filePath, ['http://', 'https://'])
-                    ? $filePath
-                    : app(ImageUploadService::class)->url($filePath);
-            }
-
-            return $externalLink ?: null;
-        };
-
-        return $resolve($variant?->image_url, $variant?->image_link)
-            ?: $resolve($variant?->product?->image_url, $variant?->product?->image_link);
-    }
-
-    public function invoiceUrl(?Purchase $p): ?string
-    {
-        return $p?->invoice_file ? app(ImageUploadService::class)->url($p->invoice_file) : null;
     }
 
     #[Computed]
     public function current(): ?Purchase
     {
         return $this->purchaseId
-            ? $this->find($this->purchaseId)->load(['supplier', 'location', 'items.variant.product', 'payments.paymentMethod'])
+            ? $this->find($this->purchaseId)->load([
+                'supplier',
+                'location',
+                'payments.paymentMethod',
+                'items.variant.product',
+                'items.variant.size',
+                'items.variant.color'
+            ])
             : null;
     }
 
-    /* ---------------------------------------------------------------- */
-    /*  Actions                                                          */
-    /* ---------------------------------------------------------------- */
+    public function variantImage($variant): ?string
+    {
+        foreach ([$variant, $variant?->product] as $model) {
+            if ($url = $model?->image_url) {
+                return Str::startsWith($url, ['http://', 'https://']) ? $url : app(ImageUploadService::class)->url($url);
+            }
+
+            if ($model?->image_link) {
+                return $model->image_link;
+            }
+        }
+
+        return null;
+    }
+
+    public function filteredReceiveItems()
+    {
+        $items = $this->current?->items ?? collect();
+        $term = mb_strtolower(trim($this->receiveItemSearch));
+
+        return $term === '' ? $items : $items->filter(function ($item) use ($term) {
+            $v = $item->variant;
+
+            return str_contains(mb_strtolower(implode(' ', [
+                $v?->product?->name_en,
+                $v?->product?->name_kh,
+                $v?->sku,
+                $v?->barcode,
+                $v?->color?->name_en,
+                $v?->size?->name_en
+            ])), $term);
+        });
+    }
+
+    /* ---------------- Filters ---------------- */
+
+    public function today(): void
+    {
+        $this->from = $this->to = now()->toDateString();
+        $this->resetPage();
+    }
+
+    public function clearDates(): void
+    {
+        $this->reset(['from', 'to']);
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset(['search', 'status', 'paymentStatus', 'supplierId', 'from', 'to']);
+        $this->page === 'orders' ? $this->today() : $this->resetPage();
+    }
 
     public function updated($property): void
     {
-        if (in_array($property, ['search', 'variantSearch', 'status', 'paymentStatus', 'perPage', 'from', 'to'])) {
+        if (in_array($property, ['search', 'status', 'paymentStatus', 'from', 'to'])) {
             $this->resetPage();
         }
     }
+
+    public function pickSupplier(int $id): void
+    {
+        $this->supplierId = $this->supplierId === $id ? null : $id;
+        $this->resetPage();
+    }
+
+    /* ---------------- Confirmations ---------------- */
+
+    public function askOrder(int $id): void
+    {
+        $p = $this->findOwn($id);
+        $this->confirm('po-order', __('Send this order?'), $p->purchase_no, ['id' => $p->id]);
+    }
+
+    public function askCancel(int $id): void
+    {
+        $p = $this->findOwn($id);
+        $this->confirm('po-cancel', __('Cancel this purchase?'), $p->purchase_no, ['id' => $p->id]);
+    }
+
+    public function askDelete(int $id): void
+    {
+        $p = $this->findOwn($id);
+        $this->confirm('po-delete', __('Delete this purchase?'), $p->purchase_no, ['id' => $p->id], true);
+    }
+
+    /* ---------------- Actions ---------------- */
 
     public function view(int $id): void
     {
@@ -227,6 +222,7 @@ class PurchaseList extends Component
         $this->modal = 'view';
     }
 
+    #[On('po-order')]
     public function order(int $id, PurchaseService $service): void
     {
         $p = $this->findOwn($id);
@@ -236,6 +232,7 @@ class PurchaseList extends Component
         }
     }
 
+    #[On('po-cancel')]
     public function cancel(int $id, PurchaseService $service): void
     {
         $p = $this->findOwn($id);
@@ -245,28 +242,27 @@ class PurchaseList extends Component
         }
     }
 
+    #[On('po-delete')]
     public function delete(int $id, ImageUploadService $uploads): void
     {
         $p = $this->findOwn($id);
 
         if (! in_array($p->status, ['draft', 'cancelled'])) {
-            $this->toast(__('Only draft or cancelled purchases can be deleted.'), 'error');
+            $this->toast('error', __('Only draft or cancelled purchases can be deleted.'));
 
             return;
         }
 
-        $invoiceFile = $p->invoice_file;
-        $p->load(['supplier', 'location']); // read these while the purchase still exists
+        $p->load(['supplier', 'location']);
         $p->delete();
 
-        if ($invoiceFile) {
-            $uploads->delete($invoiceFile);
+        if ($p->invoice_file) {
+            $uploads->delete($p->invoice_file);
         }
 
         PurchaseTelegramMessage::send($p, 'deleted');
-
         $this->closeModal();
-        $this->toast(__('Purchase deleted successfully.'));
+        $this->toast('success', __('Purchase deleted successfully.'));
     }
 
     public function openReceive(int $id): void
@@ -275,7 +271,6 @@ class PurchaseList extends Component
 
         $this->closeModal();
         $this->purchaseId = $p->id;
-        $this->receiveItemSearch = '';
         $this->receiveQty = $p->items->mapWithKeys(fn($i) => [$i->id => 0])->all();
         $this->modal = 'receive';
     }
@@ -283,31 +278,33 @@ class PurchaseList extends Component
     public function fillRemainingForMatching(): void
     {
         foreach ($this->filteredReceiveItems() as $item) {
-            $left = max(0, (int) $item->quantity - (int) $item->received_qty);
-            $this->receiveQty[$item->id] = $left;
+            $this->receiveQty[$item->id] = max(0, (int) $item->quantity - (int) $item->received_qty);
         }
     }
+
     public function clearReceiveQuantities(): void
     {
-        foreach (array_keys($this->receiveQty) as $itemId) {
-            $this->receiveQty[$itemId] = 0;
-        }
+        $this->receiveQty = array_map(fn() => 0, $this->receiveQty);
     }
+
     public function receive(PurchaseService $service): void
     {
         $p = $this->findOwn($this->purchaseId);
         $this->validate(['receiveQty.*' => ['required', 'integer', 'min:0']]);
 
-        // If searching variants, only receive from the matching variants unless user clears search
-        $allowedIds = trim($this->receiveItemSearch) !== ''
-            ? $this->filteredReceiveItems()->pluck('id')->flip()
-            : null;
+        // while searching, only the rows on screen are received
+        $allowed = trim($this->receiveItemSearch) !== '' ? $this->filteredReceiveItems()->pluck('id')->flip() : null;
 
         $lines = collect($this->receiveQty)
-            ->filter(fn($qty, $itemId) => $allowedIds === null || $allowedIds->has((int) $itemId))
-            ->map(fn($qty, $itemId) => ['item_id' => (int) $itemId, 'quantity' => (int) $qty])
-            ->filter(fn($l) => $l['quantity'] > 0)
+            ->filter(fn($qty, $id) => (int) $qty > 0 && ($allowed === null || $allowed->has((int) $id)))
+            ->map(fn($qty, $id) => ['item_id' => (int) $id, 'quantity' => (int) $qty])
             ->values()->all();
+
+        if (! $lines) {
+            $this->toast('warning', __('Enter at least one quantity.'));
+
+            return;
+        }
 
         if ($this->attempt(fn() => $service->receive($p, $lines, auth()->id()), __('Stock received.'))) {
             PurchaseTelegramMessage::send($p, 'received', ['received' => $lines]);
@@ -318,6 +315,7 @@ class PurchaseList extends Component
     public function openPay(int $id): void
     {
         $p = $this->findOwn($id);
+        $rate = $this->latestRate();
 
         $this->closeModal();
         $this->purchaseId = $p->id;
@@ -325,11 +323,44 @@ class PurchaseList extends Component
             'payment_method_id' => '',
             'amount' => round((float) $p->total - (float) $p->paid_amount, 2),
             'currency' => $p->currency,
-            'exchange_rate' => '',
+            'khr_rate' => $rate ? (float) $rate->usd_to_khr : '',
             'reference_no' => '',
             'paid_at' => now()->toDateString(),
         ];
         $this->modal = 'pay';
+    }
+
+    /** Switch the money the supplier is paid in; the amount becomes the full due. */
+    public function setPayCurrency(string $currency): void
+    {
+        $p = $this->current;
+
+        if (! $p || ! in_array($currency, ['USD', 'KHR', $p->currency])) {
+            return;
+        }
+
+        $due = (float) $p->total - (float) $p->paid_amount;
+
+        if ($currency !== $p->currency) {
+            $rate = $this->toBase($currency, $this->payment['khr_rate']);
+
+            if ($rate <= 0) {
+                $this->addError('payment.khr_rate', __('Enter the exchange rate first.'));
+
+                return;
+            }
+
+            $due = $due * (float) $p->exchange_rate / $rate;
+        }
+
+        $this->payment['currency'] = $currency;
+        $this->payment['amount'] = round($due, $currency === 'KHR' ? -2 : 2);
+        $this->resetValidation();
+    }
+
+    public function updatedPaymentKhrRate(): void
+    {
+        $this->setPayCurrency($this->payment['currency']);
     }
 
     public function pay(PurchaseService $service): void
@@ -339,13 +370,14 @@ class PurchaseList extends Component
         $data = $this->validate([
             'payment.payment_method_id' => ['required', Rules::paymentMethod($this->clientId)],
             'payment.amount' => ['required', 'numeric', 'gt:0'],
-            'payment.currency' => ['required', 'string', 'size:3'],
-            'payment.exchange_rate' => ['nullable', 'numeric', 'gt:0'],
+            'payment.currency' => ['required', 'in:USD,KHR,' . $p->currency],
+            'payment.khr_rate' => ['required', 'numeric', 'gt:0'],
             'payment.reference_no' => ['nullable', 'string', 'max:255'],
             'payment.paid_at' => ['nullable', 'date'],
         ])['payment'];
 
-        $data['currency'] = strtoupper($data['currency']);
+        $data['exchange_rate_id'] = $this->rateId($data['khr_rate']);
+        $data['exchange_rate'] = $this->toBase($data['currency'], $data['khr_rate']);
 
         if ($this->attempt(fn() => $service->pay($p, $data, auth()->id()), __('Payment added.'))) {
             PurchaseTelegramMessage::send($p, 'paid', ['payment' => $data]);
@@ -355,9 +387,7 @@ class PurchaseList extends Component
 
     public function closeModal(): void
     {
-        $this->receiveItemSearch = '';
         $this->reset(['modal', 'purchaseId', 'receiveQty', 'payment', 'receiveItemSearch']);
-
         $this->resetValidation();
         unset($this->current);
     }
@@ -367,77 +397,54 @@ class PurchaseList extends Component
         try {
             $action();
         } catch (StockException $e) {
-            $this->toast($e->getMessage(), 'error');
+            $this->toast('error', __($e->getMessage()));
 
             return false;
         }
 
         unset($this->current);
-        $this->toast($success);
+        $this->toast('success', $success);
 
         return true;
-    }
-
-    /** Styled toast (resources/js/alerts.js). $type: success | error | warning | info */
-    private function toast(string $message, string $type = 'success'): void
-    {
-        $this->dispatch('swal:toast', type: $type, message: $message);
     }
 
     public function render()
     {
         $like = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-        $term = trim($this->search);
-        $variantTerm = trim($this->variantSearch);
+        $term = '%' . trim($this->search) . '%';
+
         $purchases = $this->dated()
-            ->with(['supplier', 'location', 'items.variant.product'])->withCount('items')
+            ->with(['supplier', 'location', 'items.variant.product'])
             ->withSum('items as ordered_qty', 'quantity')
             ->withSum('items as received_total', 'received_qty')
             ->when($this->status !== '', fn($q) => $q->where('status', $this->status))
             ->when($this->paymentStatus !== '', fn($q) => $q->where('payment_status', $this->paymentStatus))
-            ->when($term !== '', fn($q) => $q->where(fn($w) => $w
-                ->where('purchase_no', $like, "%{$term}%")
-                ->orWhere('supplier_invoice_no', $like, "%{$term}%")
-                ->orWhereHas('supplier', fn($s) => $s->where('name_en', $like, "%{$term}%"))))
-            ->when($variantTerm !== '', function ($q) use ($like, $variantTerm) {
-                $pattern = "%{$variantTerm}%";
-
-                $q->whereHas('items', function ($itemQuery) use ($like, $pattern) {
-                    $itemQuery->where(function ($sub) use ($like, $pattern) {
-                        $sub->where('sku', $like, $pattern)
-                            ->orWhere('product_name_en', $like, $pattern)
-                            ->orWhere('product_name_kh', $like, $pattern)
-                            ->orWhere('variant_name_en', $like, $pattern)
-                            ->orWhere('variant_name_kh', $like, $pattern)
-                            ->orWhereHas('variant', function ($v) use ($like, $pattern) {
-                                $v->where('sku', $like, $pattern)
-                                    ->orWhere('barcode', $like, $pattern)
-                                    ->orWhere('name_en', $like, $pattern)
-                                    ->orWhere('name_kh', $like, $pattern)
-                                    ->orWhereHas('product', function ($p) use ($like, $pattern) {
-                                        $p->where('name_en', $like, $pattern)
-                                            ->orWhere('name_kh', $like, $pattern);
-                                    });
-                            });
-                    });
-                });
-            })
+            ->when($this->supplierId, fn($q) => $q->where('supplier_id', $this->supplierId))
+            ->when(trim($this->search) !== '', fn($q) => $q->where(fn($w) => $w
+                ->where('purchase_no', $like, $term)
+                ->orWhere('supplier_invoice_no', $like, $term)
+                ->orWhereHas('supplier', fn($s) => $s->where('name_en', $like, $term))
+                ->orWhereHas('items.variant', fn($v) => $v->where(fn($x) => $x
+                    ->where('sku', $like, $term)
+                    ->orWhere('barcode', $like, $term)
+                    ->orWhereHas('product', fn($p) => $p->where(fn($n) => $n
+                        ->where('name_en', $like, $term)
+                        ->orWhere('name_kh', $like, $term)))))))
             ->latest()
             ->paginate($this->perPage);
 
-        $counts = $this->dated()->selectRaw('status, count(*) as total')
-            ->groupBy('status')->pluck('total', 'status');
-
-        // unpaid amount converted to the base currency, so mixed currencies add up
-        $due = (float) $this->dated()
-            ->whereIn('status', ['ordered', 'partial', 'received'])
-            ->sum(DB::raw('(total - paid_amount) * exchange_rate'));
+        $supplierDues = $this->page === 'dues'
+            ? $this->dated()->selectRaw('supplier_id, count(*) as bills, sum((total - paid_amount) * exchange_rate) as due')
+            ->groupBy('supplier_id')->orderByDesc('due')->toBase()->get()
+            : collect();
 
         return view('livewire.admin.purchase.purchase-list', [
             'purchases' => $purchases,
-            'counts' => $counts,
-            'due' => $due,
-            'clientNames' => $this->clientId ? collect() : \App\Models\Client::whereIn('id', $purchases->pluck('client_id')->unique())->pluck('name_en', 'id'),
+            'counts' => $this->dated()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status'),
+            'due' => (float) $this->dated()->whereIn('status', self::OPEN)->sum(DB::raw('(total - paid_amount) * exchange_rate')),
+            'supplierDues' => $supplierDues,
+            'supplierNames' => Supplier::withoutGlobalScopes()->whereIn('id', $supplierDues->pluck('supplier_id'))->pluck('name_en', 'id'),
+            'clientNames' => $this->clientId ? collect() : Client::whereIn('id', $purchases->pluck('client_id')->unique())->pluck('name_en', 'id'),
         ]);
     }
 }

@@ -18,7 +18,9 @@ return new class extends Migration
             $t->string('supplier_invoice_no')->nullable();     // number on the supplier's own invoice
             $t->string('invoice_file')->nullable();
             $t->string('currency', 3)->default('USD');
-            $t->decimal('exchange_rate', 14, 4)->default(1);   // purchase currency -> client base currency
+            $t->decimal('exchange_rate', 18, 8)->default(1);   // to client base currency
+            $t->decimal('usd_to_khr', 12, 2)->nullable();      // rate used that day
+            $t->foreignId('exchange_rate_id')->nullable()->constrained('exchange_rates')->nullOnDelete();
 
             $t->decimal('subtotal', 12, 2)->default(0);
             $t->decimal('discount_amount', 12, 2)->default(0);
@@ -63,7 +65,9 @@ return new class extends Migration
             $t->foreignId('payment_method_id')->constrained('payment_methods')->restrictOnDelete();
             $t->decimal('amount', 12, 2);
             $t->string('currency', 3)->default('USD');
-            $t->decimal('exchange_rate', 14, 4)->default(1);
+            $t->decimal('exchange_rate', 18, 8)->default(1);   // to client base currency
+            $t->decimal('usd_to_khr', 12, 2)->nullable();      // rate used that day
+            $t->foreignId('exchange_rate_id')->nullable()->constrained('exchange_rates')->nullOnDelete();
             $t->decimal('amount_base', 12, 2);
             $t->string('reference_no')->nullable();
             $t->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();

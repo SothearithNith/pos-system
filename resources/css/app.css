@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "sweetalert2/dist/sweetalert2.css" layer(components);
+@import "./product.css";
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';

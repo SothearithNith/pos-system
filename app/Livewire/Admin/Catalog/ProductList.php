@@ -2,12 +2,17 @@
 
 namespace App\Livewire\Admin\Catalog;
 
+use App\Livewire\Concerns\BuildsVariants;
+use App\Livewire\Concerns\ManagesSerialNumbers;
 use App\Livewire\Concerns\WithAlerts;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\Color;
 use App\Models\Product;
+use App\Models\SerialNumber;
 use App\Models\Size;
+use App\Models\Stock;
+use App\Models\Unit;
 use App\Models\Variant;
 use App\Services\ImageUploadService;
 use Illuminate\Support\Facades\DB;
@@ -27,15 +32,58 @@ use Illuminate\Validation\ValidationException;
 #[Title('Product')]
 class ProductList extends Component
 {
-    use WithPagination, WithFileUploads, WithAlerts;
+    use WithPagination, WithFileUploads, WithAlerts, ManagesSerialNumbers, BuildsVariants;
 
     // ---- Filters ----
     public string $search = '';
     public string $status = '';
     public string $typeFilter = '';
+    public string $stockFilter = ''; // '' | 'low' | 'out'
     public $clientFilter = '';
     public $categoryFilter = '';
     public int $perPage = 10;
+    public array $selected = [];
+    public string $display = 'table'; // 'table' | 'grid'
+    public string $sort = 'name_en';
+    public string $dir = 'asc';
+
+    public function sortBy(string $column): void
+    {
+        abort_unless(in_array($column, ['name_en', 'base_price']), 404);
+        $this->dir = $this->sort === $column && $this->dir === 'asc' ? 'desc' : 'asc';
+        $this->sort = $column;
+        $this->resetPage();
+    }
+
+    /** The summary tiles: one tap shows exactly that set. */
+    public function quickFilter(string $key): void
+    {
+        $this->status = ['active' => '1', 'inactive' => '0'][$key] ?? '';
+        $this->stockFilter = in_array($key, ['low', 'out']) ? $key : '';
+        $this->selected = [];
+        $this->resetPage();
+    }
+
+    public function clearFilters(): void
+    {
+        $this->reset(['search', 'status', 'stockFilter', 'typeFilter', 'categoryFilter', 'clientFilter', 'selected']);
+        $this->resetPage();
+    }
+
+    public function toggleSelectPage(array $ids): void
+    {
+        $this->selected = array_diff($ids, $this->selected)
+            ? array_values(array_unique([...$this->selected, ...$ids]))
+            : array_values(array_diff($this->selected, $ids));
+    }
+
+    public function setSelectedStatus(bool $active): void
+    {
+        // One by one, so each change is written to the activity log.
+        $this->scoped()->whereIn('id', $this->selected)->get()->each->update(['is_active' => $active]);
+        $this->selected = [];
+        $this->toast('success', __('Product status updated successfully.'));
+    }
 
     // ---- Variants modal ----
     #[Locked]
@@ -59,6 +107,27 @@ class ProductList extends Component
     public ?string $v_existingImage = null;
     public string $v_image_link = '';
     public bool $v_remove_image = false;
+    public bool $v_imageForColor = true; // copy a changed photo to the other sizes
+
+    /** One upload per color group in the versions pop-up, keyed by color id (0 = no color). */
+    public array $colorPhotos = [];
+    public array $colorLinks = [];
+
+    // ---- Quick add: every color x size becomes one variant ----
+    public array $q_color_ids = [];
+    public array $q_size_ids = [];
+    public $q_price = '';
+    public $q_cost = '';
+
+    public function mount(): void
+    {
+        // After saving, the product form sends us here to show that product.
+        $id = request()->query('focus');
+
+        if (is_string($id) && Str::isUuid($id)) {
+            $this->search = $this->findManageable($id)->name_en;
+        }
+    }
 
     #[Computed]
     public function scopedClientId(): ?int
@@ -77,13 +146,47 @@ class ProductList extends Component
     #[Computed]
     public function colors()
     {
-        return Color::orderBy('name_en')->get(['id', 'name_en', 'code']);
+        $clientId = $this->variantClientId();
+
+        return Color::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId))
+            ->orderBy('name_en')->get(['id', 'name_en', 'code']);
     }
 
     #[Computed]
     public function sizes()
     {
-        return Size::orderBy('name_en')->get(['id', 'name_en']);
+        $clientId = $this->variantClientId();
+
+        return Size::where(fn($q) => $q->whereNull('client_id')->orWhere('client_id', $clientId))
+            ->orderBy('name_en')->get(['id', 'name_en']);
+    }
+
+    protected function variantClientId(): ?int
+    {
+        return $this->variantProductId
+            ? (int) $this->findManageable($this->variantProductId)->client_id
+            : null;
+    }
+
+    /** Variants with stock or serial history must not be deleted. */
+    protected function hasHistory($variantIds): bool
+    {
+        return Stock::whereIn('variant_id', $variantIds)->where('quantity', '>', 0)->exists()
+            || SerialNumber::whereIn('variant_id', $variantIds)->exists();
+    }
+
+    /** Narrow a product query to "low" or "out of" stock. */
+    protected function whereStock($query, string $level)
+    {
+        $stocks = $level === 'low'
+            ? Stock::where('min_quantity', '>', 0)->whereColumn('quantity', '<=', 'min_quantity')
+            : Stock::where('quantity', '>', 0);
+
+        $productIds = Variant::whereIn('id', $stocks->select('variant_id'))->select('product_id');
+
+        $query->where('type', 0);
+
+        return $level === 'low' ? $query->whereIn('id', $productIds) : $query->whereNotIn('id', $productIds);
     }
 
     protected function scoped()
@@ -99,9 +202,15 @@ class ProductList extends Component
 
     public function updated($property): void
     {
-        if (in_array($property, ['search', 'status', 'typeFilter', 'clientFilter', 'categoryFilter', 'perPage'])) {
+        if (in_array($property, ['search', 'status', 'stockFilter', 'typeFilter', 'clientFilter', 'categoryFilter', 'perPage'])) {
             $this->resetPage();
+            $this->selected = []; // never act on rows that are no longer visible
         }
+    }
+
+    public function updatedVSizeIds(): void
+    {
+        $this->v_size_ids = array_values(array_filter($this->v_size_ids));
     }
 
     public function updatedClientFilter(): void
@@ -134,6 +243,12 @@ class ProductList extends Component
     public function delete(string $id, ImageUploadService $img): void
     {
         $p = $this->findManageable($id);
+        if ($this->hasHistory(Variant::where('product_id', $p->id)->pluck('id'))) {
+            $this->toast('error', __('This product has stock or serial numbers. Set it to Inactive instead.'));
+
+            return;
+        }
+
         $paths = Variant::where('product_id', $p->id)->pluck('image_url')->filter()->unique();
         $productImage = $p->image_url;
 
@@ -152,18 +267,113 @@ class ProductList extends Component
     public function openVariants(string $productId): void
     {
         $this->variantProductId = $this->findManageable($productId)->id;
+        $this->closeSerials();
         $this->resetVariantForm();
+    }
+
+    /** Buttons in the product list: select the product, then run the action. */
+    public function variantAction(string $productId, string $action, string $variantId = ''): void
+    {
+        if ($action === 'toggle') {
+            $v = Variant::where('product_id', $this->findManageable($productId)->id)->findOrFail($variantId);
+            $v->update(['is_active' => ! $v->is_active]);
+
+            return;
+        }
+
+        $this->openVariants($productId);
+
+        match ($action) {
+            'add' => $this->newVariant(),
+            'edit' => $this->editVariant($variantId),
+            'serials' => $this->openSerials($variantId),
+            'delete' => $this->confirmDeleteVariant($variantId),
+            default => abort(404),
+        };
     }
 
     public function newVariant(): void
     {
         $this->resetVariantForm();
+        $this->reset(['q_color_ids', 'q_size_ids', 'q_cost']);
+        $this->q_price = $this->findManageable($this->variantProductId)->base_price;
         $this->showVariantForm = true;
+    }
+
+    /** The color + size pairs that do not exist yet. */
+    public function quickRows(): array
+    {
+        $colors = $this->q_color_ids ? $this->colors->whereIn('id', $this->q_color_ids)->values()->all() : [null];
+        $sizes = $this->q_size_ids ? $this->sizes->whereIn('id', $this->q_size_ids)->values()->all() : [null];
+
+        $existing = Variant::where('product_id', $this->variantProductId)
+            ->get(['color_id', 'size_id'])
+            ->map(fn($v) => $v->color_id . ':' . $v->size_id)
+            ->all();
+
+        $rows = [];
+        foreach ($colors as $color) {
+            foreach ($sizes as $size) {
+                if (! in_array($color?->id . ':' . $size?->id, $existing)) {
+                    $rows[] = ['color' => $color, 'size' => $size];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    public function createVariants(): void
+    {
+        $product = $this->findManageable($this->variantProductId);
+
+        $this->validate([
+            'q_price' => ['required', 'numeric', 'min:0'],
+            'q_cost' => ['nullable', 'numeric', 'min:0'],
+        ], [
+            'q_price.required' => __('Enter the selling price.'),
+        ]);
+
+        $rows = $this->quickRows();
+
+        if (! $rows) {
+            $this->toast('error', __('These variants already exist. Choose another color or size.'));
+
+            return;
+        }
+
+        DB::transaction(function () use ($rows, $product) {
+            foreach ($rows as $row) {
+                $sibling = Variant::where('product_id', $product->id)
+                    ->where('color_id', $row['color']?->id)
+                    ->where(fn($q) => $q->whereNotNull('image_url')->orWhereNotNull('image_link'))
+                    ->first();
+
+                Variant::create([
+                    'image_url' => $sibling?->image_url,
+                    'image_link' => $sibling?->image_link,
+                    'id' => (string) Str::uuid(),
+                    'product_id' => $product->id,
+                    'color_id' => $row['color']?->id,
+                    'size_id' => $row['size']?->id,
+                    'sku' => $this->uniqueSku([$product->name_en, $row['color']?->name_en, $row['size']?->name_en]),
+                    'name_en' => $product->name_en,
+                    'name_kh' => $product->name_kh,
+                    'price' => $this->q_price,
+                    'cost_price' => $this->q_cost ?: 0,
+                    'is_active' => true,
+                ]);
+            }
+        });
+
+        $this->resetVariantForm();
+        $this->toast('success', __(':count variant(s) created.', ['count' => count($rows)]));
     }
 
     public function closeVariants(): void
     {
         $this->variantProductId = null;
+        $this->closeSerials();
         $this->resetVariantForm();
     }
 
@@ -257,7 +467,14 @@ class ProductList extends Component
 
     public function saveVariant(ImageUploadService $img): void
     {
-        $this->findManageable($this->variantProductId);
+        $product = $this->findManageable($this->variantProductId);
+
+        if (trim((string) $this->v_name_en) === '') {
+            $this->v_name_en = $product->name_en;
+        }
+        if (trim((string) $this->v_sku) === '') {
+            $this->v_sku = $this->uniqueSku([$product->name_en, $this->colors->firstWhere('id', $this->v_color_id)?->name_en]);
+        }
 
         $creating = ! $this->variantId;
         $autoSku = $creating && count($this->v_size_ids) > 0;
@@ -377,6 +594,14 @@ class ProductList extends Component
                 }
             });
 
+            $photoChanged = $this->v_image || $this->v_remove_image
+                || ($this->v_imageMode === 'url' && $variant && $this->v_image_link !== '' && $variant->wasChanged('image_link'));
+
+            if ($this->v_imageForColor && $variant && $photoChanged) {
+                $fresh = $variant->fresh();
+                $this->applyColorImage($img, $fresh->color_id, $fresh->image_url, $fresh->image_link);
+            }
+
             if (array_key_exists('image_url', $data) && $oldImage !== $data['image_url']) {
                 $this->deleteVariantImage($img, $oldImage);
             }
@@ -406,6 +631,59 @@ class ProductList extends Component
         }
     }
 
+    public function updatedColorPhotos($file, $key): void
+    {
+        $product = $this->findManageable($this->variantProductId);
+
+        try {
+            $this->validate(["colorPhotos.$key" => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120']]);
+        } catch (ValidationException $e) {
+            $this->toast('error', $e->validator->errors()->first());
+            $this->colorPhotos = [];
+
+            return;
+        }
+
+        $img = app(ImageUploadService::class);
+        $colorId = (int) $key ?: null;
+
+        if (Variant::where('product_id', $product->id)->where('color_id', $colorId)->exists()) {
+            $this->applyColorImage($img, $colorId, $img->upload($file, 'variants'), null);
+            $this->toast('success', __('Photo saved for all sizes of this color.'));
+        }
+
+        $this->colorPhotos = [];
+    }
+
+    public function saveColorLink(int $colorId): void
+    {
+        $this->findManageable($this->variantProductId);
+
+        try {
+            $this->validate(["colorLinks.$colorId" => ['required', 'url:http,https', 'max:2048']], [
+                "colorLinks.$colorId.*" => __('Please enter a valid image URL.'),
+            ]);
+        } catch (ValidationException $e) {
+            $this->toast('error', $e->validator->errors()->first());
+
+            return;
+        }
+
+        $this->applyColorImage(app(ImageUploadService::class), $colorId ?: null, null, trim($this->colorLinks[$colorId]));
+        unset($this->colorLinks[$colorId]);
+        $this->toast('success', __('Photo saved for all sizes of this color.'));
+    }
+
+    /** Give every size of one color the same photo, then remove files nothing uses. */
+    protected function applyColorImage(ImageUploadService $img, $colorId, ?string $path, ?string $link): void
+    {
+        $variants = Variant::where('product_id', $this->variantProductId)->where('color_id', $colorId)->get();
+        $old = $variants->pluck('image_url')->filter()->unique();
+
+        $variants->each->update(['image_url' => $path, 'image_link' => $link]);
+        $old->reject(fn($p) => $p === $path)->each(fn($p) => $this->deleteVariantImage($img, $p));
+    }
+
     public function toggleVariant(string $id): void
     {
         $v = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
@@ -425,6 +703,12 @@ class ProductList extends Component
     {
         $this->findManageable($this->variantProductId);
         $variant = Variant::where('product_id', $this->variantProductId)->findOrFail($id);
+        if ($this->hasHistory([$variant->id])) {
+            $this->toast('error', __('This variant has stock or serial numbers. Set it to Inactive instead.'));
+
+            return;
+        }
+
         $path = $variant->image_url;
         $variant->delete();
         $this->deleteVariantImage($img, $path);
@@ -452,6 +736,9 @@ class ProductList extends Component
             'v_existingImage',
             'v_image_link',
             'v_remove_image',
+            'v_imageForColor',
+            'colorPhotos',
+            'colorLinks',
         ]);
         $this->v_imageMode = 'upload';
         $this->showVariantForm = false;
@@ -464,12 +751,20 @@ class ProductList extends Component
         $isPlatform = !$this->scopedClientId;
         $isGrouped = $isPlatform && $this->clientFilter === '';
 
+        // The client in view: the user's own, or the one picked in the filter.
+        $focusId = $this->scopedClientId ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null);
+        $base = fn() => $this->scoped()->when($focusId, fn($q, $id) => $q->where('client_id', $id));
+
         $stats = [
-            'total' => $this->scoped()->count(),
-            'active' => $this->scoped()->where('is_active', true)->count(),
-            'inactive' => $this->scoped()->where('is_active', false)->count(),
-            'variants' => Variant::whereIn('product_id', $this->scoped()->select('id'))->count(),
+            'total' => $base()->count(),
+            'active' => $base()->where('is_active', true)->count(),
+            'inactive' => $base()->where('is_active', false)->count(),
+            'variants' => Variant::whereIn('product_id', $base()->select('id'))->count(),
+            'low' => $this->whereStock($base(), 'low')->count(),
+            'out' => $this->whereStock($base(), 'out')->count(),
         ];
+
+        $focusClient = $focusId ? Client::with('plan')->find($focusId) : null;
 
         $products = $this->scoped()
             ->with(['client', 'category', 'brand'])
@@ -478,20 +773,45 @@ class ProductList extends Component
             ->when($this->categoryFilter !== '', fn($q) => $q->where('category_id', $this->categoryFilter))
             ->when($this->typeFilter !== '', fn($q) => $q->where('type', (int)$this->typeFilter))
             ->when($this->status !== '', fn($q) => $q->where('is_active', $this->status === '1'))
+            ->when($this->stockFilter !== '', fn($q) => $this->whereStock($q, $this->stockFilter))
             ->when($this->search !== '', function ($q) {
                 $q->where(fn($q) => $q
                     ->where('name_en', 'ilike', "%{$this->search}%")
-                    ->orWhere('name_kh', 'ilike', "%{$this->search}%"));
+                    ->orWhere('name_kh', 'ilike', "%{$this->search}%")
+                    ->orWhereHas('variants', fn($v) => $v
+                        ->where('sku', 'ilike', "%{$this->search}%")
+                        ->orWhere('barcode', 'ilike', "%{$this->search}%")));
             })
             ->when($isGrouped, fn($q) => $q->orderBy('client_id'))
-            ->orderBy('name_en')
+            ->orderBy(in_array($this->sort, ['name_en', 'base_price']) ? $this->sort : 'name_en', $this->dir === 'desc' ? 'desc' : 'asc')
             ->paginate($this->perPage);
 
+        // All variants of the products on this page, shown under each product.
+        $variants = Variant::with(['color', 'size'])
+            ->whereIn('product_id', $products->pluck('id'))
+            ->orderBy('color_id')->orderBy('size_id')->orderBy('name_en')
+            ->get();
+        $variantStocks = Stock::whereIn('variant_id', $variants->pluck('id'))->get();
+        $serialCounts = SerialNumber::whereIn('variant_id', $variants->pluck('id'))
+            ->whereIn('status', SerialNumber::ON_HAND)
+            ->get(['variant_id'])
+            ->countBy('variant_id');
+
         return view('livewire.admin.catalog.product-list', [
+            ...$this->serialViewData(),
+            'variantsByProduct' => $variants->groupBy('product_id'),
+            'units' => Unit::whereIn('id', $products->pluck('unit_id')->filter())->get()->keyBy('id'),
+            'variantStocks' => $variantStocks->groupBy('variant_id'),
+            'locationNames' => $this->locationNames($variantStocks->pluck('location_id')),
+            'serialCounts' => $serialCounts,
             'products' => $products,
             'groups' => $products->getCollection()->groupBy('client_id'),
             'isGrouped' => $isGrouped,
             'stats' => $stats,
+            'focusClient' => $focusClient,
+            'maxProducts' => $focusClient?->maxProducts(),
+            'clientUsage' => Client::with('plan')->withCount('products')
+                ->whereIn('id', $products->pluck('client_id')->unique())->get()->keyBy('id'),
             'filterCategories' => Category::query()
                 ->whereHas('products', fn($q) => $q->when(
                     $this->scopedClientId ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null),
@@ -499,10 +819,6 @@ class ProductList extends Component
                 ))
                 ->orderBy('name_en')
                 ->get(['id', 'name_en']),
-            'variants' => $this->variantProductId
-                ? Variant::with(['color', 'size'])->where('product_id', $this->variantProductId)->latest()->get()
-                : collect(),
-            'variantProduct' => $this->variantProductId ? Product::find($this->variantProductId) : null,
         ]);
     }
 }

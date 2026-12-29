@@ -62,6 +62,25 @@ class Client extends Model
 
         return $max !== null && $this->branches()->count() >= $max;
     }
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class);
+    }
+
+    /** Null means unlimited: no plan, or a plan without a product limit. */
+    public function maxProducts(): ?int
+    {
+        $max = $this->plan?->max_products;
+
+        return $max === null ? null : (int) $max;
+    }
+
+    public function productLimitReached(): bool
+    {
+        $max = $this->maxProducts();
+
+        return $max !== null && $this->products()->count() >= $max;
+    }
     public function createdBy()
     {
         return $this->belongsTo(User::class, 'created_by');
