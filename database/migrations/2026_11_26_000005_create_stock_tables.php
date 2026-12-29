@@ -185,22 +185,31 @@ return new class extends Migration
     }
 
 
+
     public function down(): void
     {
+        // Drop dependent tables first
+        Schema::dropIfExists('serial_numbers');
+
         Schema::dropIfExists('stock_adjustment_items');
         Schema::dropIfExists('stock_adjustments');
+
         Schema::dropIfExists('stock_transfer_items');
         Schema::dropIfExists('stock_transfers');
+
         Schema::dropIfExists('stock_check_items');
         Schema::dropIfExists('stock_checks');
+
         Schema::dropIfExists('stock_movements');
         Schema::dropIfExists('stocks');
+
         Schema::dropIfExists('user_locations');
 
-        Schema::table('users', function (Blueprint $t) {
-            $t->dropForeign(['default_location_id']);
+        // Remove users foreign key before dropping stock_locations
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropForeign(['default_location_id']);
         });
+
         Schema::dropIfExists('stock_locations');
-        Schema::dropIfExists('serial_numbers');
     }
 };

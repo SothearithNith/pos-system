@@ -21,7 +21,8 @@ class DatabaseSeeder extends Seeder
             CustomerPaymentSeeder::class,
             SupplierSeed::class,
             StockSeeder::class,
-            PlanSeeder::class
+            PlanSeeder::class,
+            CambodiaTaxSeeder::class
         ]);
     }
 }
