@@ -1564,7 +1564,7 @@
     "Bulleted list": "បញ្ជីចំណុច",
     "Numbered list": "បញ្ជីលេខ",
     "Clear formatting": "លុបទម្រង់អក្សរ",
-    "This code is already used by a shared tax.": "កូដនេះត្រូវបានប្រើដោយពន្ធរួមរួចហើយ។", 
+    "This code is already used by a shared tax.": "កូដនេះត្រូវបានប្រើដោយពន្ធរួមរួចហើយ។",
     "This tax code already exists.": "កូដពន្ធនេះមានរួចហើយ។",
     "Tax updated successfully.": "បានកែប្រែពន្ធដោយជោគជ័យ។",
     "Tax created successfully.": "បានបង្កើតពន្ធដោយជោគជ័យ។",
@@ -1598,5 +1598,11 @@
     "Create tax": "បង្កើតពន្ធ",
     "Delete this tax?": "តើអ្នកចង់លុបពន្ធនេះឬ?",
     "Exclusive": "មិនរួមបញ្ចូលពន្ធ",
-    "Inclusive": "រួមបញ្ចូលពន្ធ"
+    "Inclusive": "រួមបញ្ចូលពន្ធ",
+    "variants available": "ប្រភេទដែលមាន",
+    "Total stock": "ស្តុកសរុប",
+    "Needs restock": "ត្រូវបញ្ចូលស្តុកបន្ថែម",
+    "Available sizes": "ទំហំដែលមាន",
+    "Manage price, stock and status": "គ្រប់គ្រងតម្លៃ ស្តុក និងស្ថានភាព",
+    "Stock quantity": "ចំនួនស្តុក"
 }

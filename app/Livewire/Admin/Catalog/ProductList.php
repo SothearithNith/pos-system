@@ -44,13 +44,20 @@ class ProductList extends Component
     public int $perPage = 10;
     public array $selected = [];
     public string $display = 'table'; // 'table' | 'grid'
-    public string $sort = 'name_en';
-    public string $dir = 'asc';
+    public string $sort = 'created_at';
+    public string $dir = 'desc';
 
     public function sortBy(string $column): void
     {
-        abort_unless(in_array($column, ['name_en', 'base_price']), 404);
-        $this->dir = $this->sort === $column && $this->dir === 'asc' ? 'desc' : 'asc';
+        abort_unless(
+            in_array($column, ['name_en', 'base_price', 'created_at'], true),
+            404
+        );
+
+        $this->dir = $this->sort === $column && $this->dir === 'asc'
+            ? 'desc'
+            : 'asc';
+
         $this->sort = $column;
         $this->resetPage();
     }
@@ -750,8 +757,6 @@ class ProductList extends Component
     {
         $isPlatform = !$this->scopedClientId;
         $isGrouped = $isPlatform && $this->clientFilter === '';
-
-        // The client in view: the user's own, or the one picked in the filter.
         $focusId = $this->scopedClientId ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null);
         $base = fn() => $this->scoped()->when($focusId, fn($q, $id) => $q->where('client_id', $id));
 
@@ -783,7 +788,12 @@ class ProductList extends Component
                         ->orWhere('barcode', 'ilike', "%{$this->search}%")));
             })
             ->when($isGrouped, fn($q) => $q->orderBy('client_id'))
-            ->orderBy(in_array($this->sort, ['name_en', 'base_price']) ? $this->sort : 'name_en', $this->dir === 'desc' ? 'desc' : 'asc')
+            ->orderBy(
+                in_array($this->sort, ['name_en', 'base_price', 'created_at'], true)
+                    ? $this->sort
+                    : 'created_at',
+                $this->dir === 'desc' ? 'desc' : 'asc'
+            )
             ->paginate($this->perPage);
 
         // All variants of the products on this page, shown under each product.
