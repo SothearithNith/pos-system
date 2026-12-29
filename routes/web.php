@@ -9,7 +9,7 @@ use App\Livewire\Admin\Catalog\ProductFormPage;
 use App\Livewire\Admin\Catalog\ProductImportPage;
 use App\Livewire\Admin\Catalog\ProductList;
 use App\Livewire\Admin\Catalog\SizeList;
-use App\Livewire\Admin\Catalog\TaxList;
+use App\Livewire\Admin\Catalog\Taxes\TaxList;
 use App\Livewire\Admin\Catalog\WarrantyList;
 use App\Livewire\Admin\Customer\CouponList;
 use App\Livewire\Admin\Customer\CustomerList;
@@ -219,9 +219,9 @@ Route::middleware(['auth'])
         Route::get('/sizes', SizeList::class)
             ->middleware('permission:sizes.view')
             ->name('sizes');
-        // Route::get('/taxes', TaxList::class)
-        //     ->middleware('permission:taxes.view')
-        //     ->name('taxes');
+        Route::get('/taxes', TaxList::class)
+            ->middleware('permission:taxes.view')
+            ->name('taxes');
         // Route::get('/warranties', WarrantyList::class)
         //     ->middleware('permission:warranties.view')
         //     ->name('warranties');
