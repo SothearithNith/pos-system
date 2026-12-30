@@ -252,7 +252,6 @@
                 @endunless
             </div>
         @else
-            {{-- ============ TABLE (desktop) ============ --}}
             @if ($display === 'table')
                 <div class="hidden overflow-x-auto md:block">
                     <table class="w-full text-left text-sm">
@@ -341,7 +340,8 @@
                                         </td>
                                         <td
                                             class="max-w-[10rem] truncate px-3 py-3.5 text-slate-600 dark:text-slate-300">
-                                            {{ $product->category?->name_en ?? '—' }}</td>
+                                            {{ db_translation($product->category, 'name') ?? '—' }}
+                                        </td>
                                         <td
                                             class="whitespace-nowrap px-3 py-3.5 font-semibold tabular-nums text-slate-900 dark:text-white">
                                             {{ $d['price'] }}</td>
