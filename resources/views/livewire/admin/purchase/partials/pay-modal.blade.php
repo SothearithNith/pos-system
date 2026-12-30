@@ -23,7 +23,7 @@
             <div>
                 <div class="flex items-center justify-between">
                     <label for="pay-amount" class="pf-label">{{ __('Amount') }} ({{ $payment['currency'] }})</label>
-                    <button type="button" wire:click="setPayCurrency('{{ $payment['currency'] }}')"
+                    <button type="button" wire:click="fillFullAmount"
                         class="text-xs font-semibold text-indigo-600">{{ __('Full amount') }}</button>
                 </div>
                 <input id="pay-amount" type="number" min="0" step="any" inputmode="decimal"
