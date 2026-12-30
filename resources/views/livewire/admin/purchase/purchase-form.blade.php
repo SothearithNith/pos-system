@@ -52,6 +52,101 @@
                 </div>
             </section>
 
+            {{-- plain CSS, so heights and columns do not depend on a Tailwind rebuild --}}
+            <style>
+                .po-box {
+                    container-type: inline-size;
+                }
+
+                .po-scroll {
+                    overflow-y: auto;
+                    overscroll-behavior: contain;
+                }
+
+                .po-line {
+                    border: 1px solid rgba(148, 163, 184, .2);
+                }
+
+                .po-soft {
+                    background: rgba(148, 163, 184, .1);
+                }
+
+                .po-products {
+                    display: grid;
+                    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+                    gap: .625rem;
+                    max-height: 19rem;
+                    padding: 2px;
+                }
+
+                .po-product {
+                    display: flex;
+                    align-items: center;
+                    gap: .75rem;
+                    padding: .5rem;
+                    border-radius: 1rem;
+                    text-align: left;
+                }
+
+                .po-product:hover,
+                .po-product.is-added {
+                    border-color: #6366f1;
+                }
+
+                .po-product.is-added {
+                    background: rgba(99, 102, 241, .12);
+                }
+
+                .po-row {
+                    display: grid;
+                    grid-template-columns: repeat(3, minmax(0, 1fr));
+                    gap: .625rem;
+                    align-items: center;
+                    padding: .75rem 1rem;
+                    border-top: 1px solid rgba(148, 163, 184, .16);
+                }
+
+                .po-name {
+                    grid-column: 1 / -1;
+                }
+
+                .po-head {
+                    display: none;
+                }
+
+                .po-label {
+                    display: block;
+                    font-size: .6875rem;
+                    opacity: .6;
+                }
+
+                @container (min-width: 38rem)
+
+                    {
+
+                    .po-row,
+                    .po-head {
+                        display: grid;
+                        grid-template-columns: minmax(0, 1fr) 8rem 6.5rem 5.5rem 6rem 2.25rem;
+                        gap: .625rem;
+                    }
+
+                    .po-head {
+                        padding: .375rem 1rem;
+                        font-size: .6875rem;
+                        opacity: .6;
+                    }
+
+                    .po-name {
+                        grid-column: auto;
+                    }
+
+                    .po-label {
+                        display: none;
+                    }
+                }
+            </style>
+
             <section class="pf-card space-y-4">
                 <h2 class="pf-title">{{ __('Add products') }}</h2>
                 <div class="relative">
@@ -63,7 +158,7 @@
                     <span wire:loading wire:target="productSearch,scan"
                         class="{{ $spinner }} absolute right-4 top-3 text-indigo-600"></span>
                 </div>
-                <div class="grid max-h-[22rem] grid-cols-2 gap-3 overflow-y-auto p-0.5 sm:grid-cols-3 xl:grid-cols-4">
+                <div class="po-scroll po-products">
                     @forelse ($this->productResults as $product)
                         @php
                             $photo = $this->image($product);
@@ -71,110 +166,187 @@
                         @endphp
                         <button type="button" wire:key="p-{{ $product->id }}"
                             wire:click="openPicker('{{ $product->id }}')" wire:loading.attr="disabled"
-                            wire:target="openPicker"
-                            class="relative overflow-hidden rounded-xl text-left ring-1 transition hover:ring-2 hover:ring-indigo-500 {{ $count ? 'ring-2 ring-indigo-500' : 'ring-slate-200 dark:ring-white/10' }}">
+                            wire:target="openPicker" class="po-product po-line {{ $count ? 'is-added' : '' }}">
                             <span
-                                class="flex aspect-square items-center justify-center bg-slate-50 text-2xl text-slate-300 dark:bg-white/5">
+                                class="po-soft flex shrink-0 items-center justify-center overflow-hidden text-xl text-slate-400"
+                                style="width: 3.5rem; height: 3.5rem; border-radius: .75rem">
                                 @if ($photo)
                                     <img src="{{ $photo }}" alt="" loading="lazy"
                                     class="h-full w-full object-cover">@else<i class="bi bi-box-seam"></i>
                                 @endif
                             </span>
-                            <span wire:loading.flex wire:target="openPicker('{{ $product->id }}')"
-                                class="absolute inset-0 items-center justify-center bg-white/70 text-indigo-600 dark:bg-slate-900/70"><span
-                                    class="h-6 w-6 animate-spin rounded-full border-[3px] border-current border-t-transparent"></span></span>
-                            <span
-                                class="line-clamp-2 block p-2 text-xs font-semibold text-slate-900 dark:text-white">{{ $product->name_en }}</span>
-                            @if ($count)
+                            <span class="min-w-0 flex-1">
                                 <span
-                                    class="absolute right-2 top-2 rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-bold text-white">{{ $count }}</span>
-                            @endif
+                                    class="line-clamp-2 text-sm font-semibold text-slate-900 dark:text-white">{{ $product->name_en }}</span>
+                                @if ($product->has_serial)
+                                    <span class="text-xs text-amber-500"><i class="bi bi-upc-scan"></i>
+                                        {{ __('Serial') }}</span>
+                                @endif
+                            </span>
+                            <span wire:loading.remove wire:target="openPicker('{{ $product->id }}')" class="shrink-0">
+                                @if ($count)
+                                    <span class="rounded-full px-2.5 py-1 text-xs font-bold text-white"
+                                    style="background: #6366f1">{{ $count }}</span>@else<i
+                                        class="bi bi-plus-circle text-xl text-indigo-500"></i>
+                                @endif
+                            </span>
+                            <span wire:loading wire:target="openPicker('{{ $product->id }}')"
+                                class="{{ $spinner }} shrink-0 text-indigo-500"></span>
                         </button>
                     @empty
-                        <p class="col-span-full py-8 text-center text-sm text-slate-400">{{ __('No products found.') }}
-                        </p>
+                        <p class="py-8 text-center text-sm text-slate-400" style="grid-column: 1 / -1">
+                            {{ __('No products found.') }}</p>
                     @endforelse
                 </div>
             </section>
 
-            <section class="pf-card space-y-4">
-                <div class="flex items-center justify-between">
+            <section class="pf-card po-box space-y-4">
+                <div class="flex items-center justify-between gap-2">
                     <h2 class="pf-title">{{ __('Your order') }}</h2>
                     <span
-                        class="text-sm font-semibold tabular-nums text-slate-500">{{ collect($items)->sum(fn($i) => (int) $i['quantity']) }}
+                        class="po-soft rounded-full px-3 py-1 text-sm font-semibold tabular-nums text-slate-500">{{ collect($items)->sum(fn($i) => (int) $i['quantity']) }}
                         {{ __('units') }}</span>
                 </div>
                 @error('items')
                     <p class="{{ $err }}">{{ __($message) }}</p>
                 @enderror
 
-                @forelse ($groups as $pid => $rows)
-                    <div wire:key="g-{{ $pid }}" x-data="{ cost: '' }"
-                        class="rounded-xl ring-1 ring-slate-200 dark:ring-white/10">
-                        <div
-                            class="flex flex-wrap items-center gap-2 rounded-t-xl bg-slate-50 px-3 py-2 dark:bg-white/5">
-                            <button type="button" wire:click="openPicker('{{ $pid }}')"
-                                class="mr-auto text-left text-sm font-bold text-slate-900 hover:text-indigo-600 dark:text-white">
-                                {{ $rows->first()['product_name'] }} <i class="bi bi-pencil ml-1 text-xs"></i>
-                            </button>
-                            @if ($rows->count() > 1)
-                                <input type="number" min="0" step="any" x-model="cost"
-                                    placeholder="{{ __('Cost for all') }}" class="pf-input !w-32 !py-1.5 !text-xs">
-                                <button type="button" @click="$wire.applyCost('{{ $pid }}', cost); cost = ''"
-                                    class="pf-btn-soft !py-1.5 !text-xs">{{ __('Apply') }}</button>
-                            @endif
-                        </div>
-                        <div class="divide-y divide-slate-100 dark:divide-white/5">
-                            @foreach ($rows as $item)
-                                @php $i = $item['_i']; @endphp
-                                <div wire:key="i-{{ $item['variant_id'] }}" class="flex flex-wrap items-end gap-3 p-3">
-                                    <div class="flex min-w-[10rem] flex-1 items-center gap-3 self-center">
-                                        @if ($item['image'])
-                                            <img src="{{ $item['image'] }}" alt=""
-                                                class="h-10 w-10 rounded-lg object-cover">
-                                        @endif
-                                        <div class="min-w-0">
-                                            <p class="truncate text-sm font-semibold text-slate-900 dark:text-white">
-                                                {{ $item['option'] ?: __('Standard') }}</p>
-                                            <p class="truncate text-xs text-slate-400">{{ $item['sku'] }}</p>
-                                        </div>
-                                    </div>
-                                    <div>
-                                        <span class="pf-label">{{ __('Qty') }}</span>
-                                        <div class="flex items-center">
-                                            <button type="button" wire:click="changeQty({{ $i }}, -1)"
-                                                aria-label="-" class="pf-icon-btn">−</button>
-                                            <input type="number" min="1"
-                                                wire:model.live.debounce.400ms="items.{{ $i }}.quantity"
-                                                class="pf-input !w-16 text-center">
-                                            <button type="button" wire:click="changeQty({{ $i }}, 1)"
-                                                aria-label="+" class="pf-icon-btn">+</button>
-                                        </div>
-                                    </div>
-                                    <label><span class="pf-label">{{ __('Unit cost') }}</span><input type="number"
-                                            min="0" step="any"
-                                            wire:model.blur="items.{{ $i }}.unit_cost"
-                                            class="pf-input !w-28 text-right"></label>
-                                    <label><span class="pf-label">{{ __('Discount') }}</span><input type="number"
-                                            min="0" step="any"
-                                            wire:model.blur="items.{{ $i }}.discount_amount"
-                                            class="pf-input !w-24 text-right"></label>
-                                    <p
-                                        class="w-24 self-center text-right text-sm font-bold tabular-nums text-slate-900 dark:text-white">
-                                        {{ $money((float) $item['quantity'] * (float) $item['unit_cost'] - (float) $item['discount_amount']) }}
-                                    </p>
-                                    <button type="button" wire:click="removeItem({{ $i }})"
-                                        aria-label="{{ __('Remove') }}" class="pf-icon-btn"><i
-                                            class="bi bi-trash3"></i></button>
-                                </div>
-                            @endforeach
-                        </div>
-                    </div>
-                @empty
+                @if ($groups->isEmpty())
                     <p
-                        class="rounded-xl border-2 border-dashed border-slate-200 py-10 text-center text-sm text-slate-400 dark:border-white/10">
-                        {{ __('Tap a product above to add it.') }}</p>
-                @endforelse
+                        class="rounded-2xl border-2 border-dashed border-slate-200 py-10 text-center text-sm text-slate-400 dark:border-white/10">
+                        <i class="bi bi-cart mb-2 block text-3xl"></i>{{ __('Tap a product above to add it.') }}</p>
+                @else
+                    <div class="po-scroll space-y-3" style="max-height: 34rem">
+                        @foreach ($groups as $pid => $rows)
+                            @php
+                                $first = $rows->first();
+                                $lineTotal = fn($i) => (float) $i['quantity'] * (float) $i['unit_cost'] -
+                                    (float) $i['discount_amount'];
+                            @endphp
+                            <div wire:key="g-{{ $pid }}" x-data="{ open: true, cost: '' }"
+                                class="po-line overflow-hidden" style="flex-shrink: 0; border-radius: 1.25rem">
+                                <div class="po-soft flex items-center gap-3 p-3">
+                                    <button type="button" @click="open = ! open" :aria-expanded="open"
+                                        class="flex min-w-0 flex-1 items-center gap-3 text-left">
+                                        @if ($first['image'])
+                                            <img src="{{ $first['image'] }}" alt=""
+                                                class="shrink-0 object-cover"
+                                            style="width: 3.25rem; height: 3.25rem; border-radius: .875rem">@else<i
+                                                class="bi bi-box-seam text-2xl text-slate-400"></i>
+                                        @endif
+                                        <span class="min-w-0 flex-1">
+                                            <span
+                                                class="block truncate text-sm font-bold text-slate-900 dark:text-white">{{ $first['product_name'] }}</span>
+                                            <span class="block text-xs text-slate-500">{{ $rows->count() }}
+                                                {{ __('variations') }},
+                                                {{ $rows->sum(fn($i) => (int) $i['quantity']) }}
+                                                {{ __('units') }}</span>
+                                            @if ($first['has_serial'] ?? false)
+                                                <span class="block text-xs font-semibold text-amber-500"><i
+                                                        class="bi bi-upc-scan"></i>
+                                                    {{ __('Serial number needed when receiving') }}</span>
+                                            @endif
+                                        </span>
+                                        <b
+                                            class="shrink-0 tabular-nums text-slate-900 dark:text-white">{{ $money($rows->sum($lineTotal)) }}</b>
+                                        <i class="bi shrink-0 text-slate-400"
+                                            :class="open ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                                    </button>
+                                </div>
+
+                                <div x-show="open">
+                                    <div class="flex flex-wrap items-center gap-2 px-3 py-2">
+                                        <button type="button" wire:click="openPicker('{{ $pid }}')"
+                                            class="pf-btn-soft !py-1.5 !text-xs"><i class="bi bi-plus-lg"></i>
+                                            {{ __('Add sizes') }}</button>
+                                        <button type="button" wire:click="removeProduct('{{ $pid }}')"
+                                            wire:confirm="{{ __('Remove this product?') }}"
+                                            class="pf-btn-soft !py-1.5 !text-xs text-rose-500"><i
+                                                class="bi bi-trash3"></i> {{ __('Remove') }}</button>
+                                        @if ($rows->count() > 1)
+                                            <span class="ml-auto flex items-center gap-2">
+                                                <input type="number" min="0" step="any" x-model="cost"
+                                                    @keydown.enter.prevent="$wire.applyCost('{{ $pid }}', cost); cost = ''"
+                                                    placeholder="{{ __('Cost for all') }}"
+                                                    class="pf-input !py-1.5 !text-xs" style="width: 8rem">
+                                                <button type="button"
+                                                    @click="$wire.applyCost('{{ $pid }}', cost); cost = ''"
+                                                    class="pf-btn-soft !py-1.5 !text-xs">{{ __('Apply') }}</button>
+                                            </span>
+                                        @endif
+                                    </div>
+
+                                    @foreach ($rows->groupBy(fn($i) => $i['color'] ?? '') as $color => $sizes)
+                                        <div wire:key="gc-{{ $pid }}-{{ md5($color) }}">
+                                            @if ($color !== '')
+                                                <div class="flex items-center gap-2 px-4 py-2"
+                                                    style="border-top: 1px solid rgba(148, 163, 184, .16)">
+                                                    @if ($sizes->first()['image'])
+                                                        <img src="{{ $sizes->first()['image'] }}" alt=""
+                                                            class="object-cover"
+                                                            style="width: 1.75rem; height: 1.75rem; border-radius: 999px">
+                                                    @endif
+                                                    <b
+                                                        class="mr-auto text-sm text-slate-900 dark:text-white">{{ $color }}</b>
+                                                    <span
+                                                        class="text-xs tabular-nums text-slate-500">{{ $sizes->sum(fn($i) => (int) $i['quantity']) }}
+                                                        {{ __('units') }},
+                                                        {{ $money($sizes->sum($lineTotal)) }}</span>
+                                                </div>
+                                            @endif
+                                            <div class="po-head">
+                                                <span>{{ __('Size') }}</span><span>{{ __('Qty') }}</span><span>{{ __('Unit cost') }}</span><span>{{ __('Discount') }}</span><span
+                                                    class="text-right">{{ __('Total') }}</span><span></span>
+                                            </div>
+                                            @foreach ($sizes as $item)
+                                                @php $i = $item['_i']; @endphp
+                                                <div wire:key="i-{{ $item['variant_id'] }}" class="po-row">
+                                                    <p class="po-name truncate text-sm font-bold text-slate-900 dark:text-white"
+                                                        title="{{ $item['sku'] }}">
+                                                        {{ $item['size'] ?? '' ?: ($item['option'] ?: __('Standard')) }}
+                                                    </p>
+                                                    <div>
+                                                        <span class="po-label">{{ __('Qty') }}</span>
+                                                        <div class="po-soft flex items-center justify-between"
+                                                            style="border-radius: .75rem">
+                                                            <button type="button"
+                                                                wire:click="changeQty({{ $i }}, -1)"
+                                                                aria-label="-" class="px-3 py-2">−</button>
+                                                            <input type="number" min="1"
+                                                                wire:model.live.debounce.400ms="items.{{ $i }}.quantity"
+                                                                aria-label="{{ __('Qty') }}"
+                                                                class="min-w-0 border-0 bg-transparent p-0 text-center text-sm font-bold text-slate-900 dark:text-white"
+                                                                style="width: 3rem">
+                                                            <button type="button"
+                                                                wire:click="changeQty({{ $i }}, 1)"
+                                                                aria-label="+" class="px-3 py-2">+</button>
+                                                        </div>
+                                                    </div>
+                                                    <label><span class="po-label">{{ __('Unit cost') }}</span><input
+                                                            type="number" min="0" step="any"
+                                                            wire:model.blur="items.{{ $i }}.unit_cost"
+                                                            class="pf-input w-full !py-2 text-right"></label>
+                                                    <label><span class="po-label">{{ __('Discount') }}</span><input
+                                                            type="number" min="0" step="any"
+                                                            wire:model.blur="items.{{ $i }}.discount_amount"
+                                                            class="pf-input w-full !py-2 text-right"></label>
+                                                    <p
+                                                        class="text-right text-sm font-bold tabular-nums text-slate-900 dark:text-white">
+                                                        {{ $money($lineTotal($item)) }}</p>
+                                                    <button type="button"
+                                                        wire:click="removeItem({{ $i }})"
+                                                        aria-label="{{ __('Remove') }}"
+                                                        class="pf-icon-btn justify-self-end text-rose-500"><i
+                                                            class="bi bi-x-lg"></i></button>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             </section>
 
             <section class="pf-card space-y-3">
@@ -244,18 +416,62 @@
             </section>
 
             <section class="pf-card space-y-3">
-                <div class="grid grid-cols-2 gap-3">
-                    <label><span class="pf-label">{{ __('Discount') }}</span><input type="number" min="0"
-                            step="any" wire:model.blur="discount_amount" class="pf-input"></label>
-                    <label><span class="pf-label">{{ __('Tax') }}</span><input type="number" min="0"
-                            step="any" wire:model.blur="tax_amount" class="pf-input"></label>
+                <div>
+                    <div class="mb-1 flex items-center justify-between">
+                        <span class="pf-label">{{ __('Discount') }}</span>
+                        <div class="flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-white/10">
+                            @foreach (['fixed' => $currency === 'KHR' ? '៛' : '$', 'percent' => '%'] as $type => $symbol)
+                                <button type="button" wire:click="$set('discount_type', '{{ $type }}')"
+                                    aria-pressed="{{ $discount_type === $type ? 'true' : 'false' }}"
+                                    title="{{ $type === 'fixed' ? __('Fixed amount') : __('Percent') }}"
+                                    class="rounded-md px-3 py-1 text-xs font-bold {{ $discount_type === $type ? 'bg-indigo-600 text-white' : 'text-slate-500' }}">{{ $symbol }}</button>
+                            @endforeach
+                        </div>
+                    </div>
+                    <input type="number" min="0" step="any"
+                        @if ($discount_type === 'percent') max="100" @endif
+                        wire:model.live.debounce.400ms="discount_value" placeholder="0" class="pf-input">
+                    @error('discount_value')
+                        <p class="{{ $err }}">{{ $message }}</p>
+                    @enderror
                 </div>
+                <label class="block">
+                    <span class="pf-label">{{ __('Tax') }}</span>
+                    <select wire:model.live="tax_id" class="pf-input">
+                        <option value="">{{ __('No tax') }}</option>
+                        @foreach ($this->taxes as $tax)
+                            <option value="{{ $tax->id }}">
+                                {{ app()->getLocale() === 'km' && $tax->name_kh ? $tax->name_kh : $tax->name_en }}
+                                ({{ (float) $tax->rate }}%)</option>
+                        @endforeach
+                    </select>
+                    @error('tax_id')
+                        <p class="{{ $err }}">{{ $message }}</p>
+                    @enderror
+                </label>
+                @if ($purchaseId && !$tax_id && (float) $tax_amount > 0)
+                    <p class="text-xs text-amber-600">
+                        {{ __('This draft had a manual tax of :amount. Select a tax before saving.', ['amount' => $money($tax_amount)]) }}
+                    </p>
+                @endif
                 @if ($totals['error'])
                     <p class="text-sm text-rose-600">{{ __($totals['error']) }}</p>
                 @else
                     <div class="border-t border-slate-100 pt-3 dark:border-white/10">
                         <p class="flex justify-between text-sm text-slate-500">
                             <span>{{ __('Subtotal') }}</span><span>{{ $money($totals['subtotal']) }}</span></p>
+                        @if ($totals['discount'] > 0)
+                            <p class="flex justify-between text-sm text-rose-500"><span>{{ __('Discount') }}
+                                    @if ($discount_type === 'percent')
+                                        ({{ (float) $discount_value }}%)
+                                    @endif
+                                </span><span>−{{ $money($totals['discount']) }}</span></p>
+                        @endif
+                        @if ($totals['tax'] > 0)
+                            <p class="flex justify-between text-sm text-slate-500"><span>{{ __('Tax') }}
+                                    ({{ $totals['tax_rate'] }}%)</span><span>+{{ $money($totals['tax']) }}</span>
+                            </p>
+                        @endif
                         <p class="flex justify-between text-xl font-bold text-slate-900 dark:text-white">
                             <span>{{ __('Total') }}</span><span
                                 class="tabular-nums">{{ $money($totals['total']) }}</span></p>

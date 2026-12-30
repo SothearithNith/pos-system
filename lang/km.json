@@ -1613,5 +1613,14 @@
     "Tap Add on an item to put it here.": "ចុច បន្ថែម លើទំនិញ ដើម្បីដាក់វានៅទីនេះ។",
     "Enough for :count set(s)": "គ្រប់គ្រាន់សម្រាប់ :count ឈុត",
     "The set is empty": "សំណុំនេះទទេ",
-    "One size only": "មានតែទំហំមួយប៉ុណ្ណោះ"
+    "One size only": "មានតែទំហំមួយប៉ុណ្ណោះ",
+    "Full amount": "ចំនួនពេញ",
+    "No tax": "គ្មានពន្ធ",
+    "This draft had a manual tax of :amount. Select a tax before saving.": "សេចក្តីព្រាងនេះមានពន្ធបញ្ចូលដោយដៃ :amount។ សូមជ្រើសរើសពន្ធមុនរក្សាទុក។",
+    "Serial number needed when receiving": "ត្រូវបញ្ចូលលេខស៊េរីពេលទទួល",
+    "One serial number per line, or scan": "លេខស៊េរីមួយក្នុងមួយបន្ទាត់ ឬស្កេន",
+    ":name: at most :count serial numbers.": ":name៖ លេខស៊េរីយ៉ាងច្រើន :count។",
+    "A serial number is entered twice.": "មានលេខស៊េរីបញ្ចូលពីរដង។",
+    "Already exists: :list": "មានរួចហើយ៖ :list",
+    "Serial": "លេខស៊េរី"
 }

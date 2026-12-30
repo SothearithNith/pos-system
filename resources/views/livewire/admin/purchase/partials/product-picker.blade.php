@@ -47,7 +47,7 @@
 
                     @foreach ($same as $v)
                         <div wire:key="q-{{ $v->id }}" class="pk-tile"
-                            :style="parseInt($wire.pickerQty[{{ $v->id }}]) > 0 ?
+                            :style="parseInt($wire.pickerQty[@js($v->id)]) > 0 ?
                                 'background: rgba(99, 102, 241, .14); border-color: #6366f1' : ''">
                             <div class="flex items-baseline justify-between gap-2">
                                 <span class="truncate text-base font-bold">{{ $v->size?->name_en ?? __('Qty') }}</span>
@@ -55,11 +55,13 @@
                                     {{ $this->pickerStock[$v->id] ?? 0 }}</span>
                             </div>
                             <div class="pk-step">
-                                <button type="button" @click="add({{ $v->id }}, -1)" aria-label="-">−</button>
+                                <button type="button" @click="add(@js($v->id), -1)"
+                                    aria-label="-">−</button>
                                 <input type="number" min="0" inputmode="numeric"
                                     wire:model="pickerQty.{{ $v->id }}" @focus="$el.select()" placeholder="0"
                                     aria-label="{{ __('Qty') }} {{ $v->size?->name_en }}">
-                                <button type="button" @click="add({{ $v->id }}, 1)" aria-label="+">+</button>
+                                <button type="button" @click="add(@js($v->id), 1)"
+                                    aria-label="+">+</button>
                             </div>
                         </div>
                     @endforeach

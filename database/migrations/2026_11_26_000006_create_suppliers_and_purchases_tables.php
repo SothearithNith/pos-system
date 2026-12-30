@@ -13,7 +13,6 @@ return new class extends Migration
             $t->foreignId('client_id')->constrained('clients')->cascadeOnDelete();
             $t->foreignId('location_id')->constrained('stock_locations')->restrictOnDelete(); // where goods arrive
             $t->foreignId('supplier_id')->constrained('suppliers')->restrictOnDelete();
-
             $t->string('purchase_no');
             $t->string('supplier_invoice_no')->nullable();     // number on the supplier's own invoice
             $t->string('invoice_file')->nullable();
@@ -28,7 +27,10 @@ return new class extends Migration
             $t->decimal('total', 12, 2)->default(0);
             $t->decimal('total_base', 14, 2)->default(0);
             $t->decimal('paid_amount', 12, 2)->default(0);
-
+            $t->string('discount_type', 10)->default('fixed');
+            $t->decimal('discount_value', 18, 2)->default(0);
+            $t->unsignedBigInteger('tax_id')->nullable();
+            $t->decimal('tax_rate', 5, 2)->nullable();
             $t->string('payment_status', 20)->default('unpaid'); // unpaid | partial | paid
             $t->string('status', 20)->default('draft');          // draft | ordered | partial | received | cancelled
             $t->text('note')->nullable();
