@@ -14,6 +14,7 @@ use App\Models\Variant;
 use App\Services\LowStockTelegramMessage;
 use App\Services\SaleService;
 use App\Services\SaleTelegramMessage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -105,17 +106,14 @@ class SaleFormPage extends Component
         $this->items = $sale->items->map(fn($i) => [
             'variant_id' => $i->variant_id,
             'sku' => $i->sku,
-            'product' => $i->product_name_en,
-            'variant' => $i->variant_name_en,
+            'product' => db_translation($i, 'product_name'),
+            'variant' => db_translation($i, 'variant_name'),
             'price' => (float) $i->unit_price,
             'quantity' => (int) $i->quantity,
             'discount_type' => $i->discount_type ?: 'percent',
             'discount_value' => $i->discount_type ? (float) $i->discount_value : '',
         ])->values()->all();
     }
-
-    /* ------------------------------------------------------------------ */
-    /* catalog                                                             */
 
     public function updatedProductSearch(): void
     {
@@ -225,8 +223,8 @@ class SaleFormPage extends Component
         $this->items[] = [
             'variant_id' => $v->id,
             'sku' => $v->sku,
-            'product' => $v->product->name_en,
-            'variant' => $v->name_en,
+            'product' => db_translation($v->product, 'name'),
+            'variant' => db_translation($v, 'name'),
             'price' => (float) $v->price,
             'quantity' => 1,
             'discount_type' => 'percent',
@@ -352,7 +350,7 @@ class SaleFormPage extends Component
 
     private function loadQuotation(): void
     {
-        $row = \DB::table('quotations')->where('client_id', $this->scopedClientId)
+        $row = DB::table('quotations')->where('client_id', $this->scopedClientId)
             ->where('status', 'open')->find((int) request('quotation'));
 
         if ($row) {
@@ -370,7 +368,7 @@ class SaleFormPage extends Component
             return;
         }
 
-        \DB::table('quotations')->insert([
+        DB::table('quotations')->insert([
             'client_id' => $this->scopedClientId,
             'customer_id' => $this->customer_id ?: null,
             'quote_no' => 'QT-' . now()->format('ymd-His'),
@@ -439,7 +437,7 @@ public function hold(SaleService $service): void
         }
 
         if ($this->quotationId) {
-            \DB::table('quotations')->where('id', $this->quotationId)->where('client_id', $this->scopedClientId)->update(['status' => 'converted', 'updated_at' => now()]);
+            DB::table('quotations')->where('id', $this->quotationId)->where('client_id', $this->scopedClientId)->update(['status' => 'converted', 'updated_at' => now()]);
         }
 
 $this->flashToast($sale->status === 'hold'
@@ -536,7 +534,7 @@ $this->flashToast($sale->status === 'hold'
     private function customerQuery()
     {
         return Customer::query()
-            ->with('group:id,name_en,discount_type,discount_value,is_active')
+            ->with('group:id,name_en,name_kh,discount_type,discount_value,is_active')
             ->where('client_id', $this->scopedClientId)
             ->where('is_active', true);
     }
@@ -645,12 +643,30 @@ $this->flashToast($sale->status === 'hold'
         }
     }
 
+    /** Services, plus products and combos that have stock at this shift's location. */
+    private function sellableQuery()
+    {
+        $inStock = Stock::withoutGlobalScopes()
+            ->when($this->stockLocationId, fn ($q, $id) => $q->where('location_id', $id))
+            ->groupBy('variant_id')->havingRaw('SUM(quantity) > 0')->pluck('variant_id')->all();
+
+        $combos = $this->variantQuery()->whereHas('product', fn ($q) => $q->where('type', 2))->get()
+            ->filter(fn ($v) => $this->availableStock($v->id) > 0)->pluck('product_id')->all();
+
+        return $this->productQuery()->where(fn ($q) => $q
+            ->where('type', 1)
+            ->orWhereIn('id', $combos)
+            ->orWhere(fn ($s) => $s
+                ->where(fn ($t) => $t->whereNull('type')->orWhere('type', 0))
+                ->whereHas('variants', fn ($v) => $v->where('is_active', true)->whereIn('id', $inStock))));
+    }
+
     private function catalog(): array
     {
         $active = fn($q) => $q->where('is_active', true);
 
         if ($this->productId) {
-            $product = $this->productQuery()
+            $product = $this->sellableQuery()
                 ->with(['category', 'brand', 'variants' => $active, 'variants.color', 'variants.size'])
                 ->find($this->productId);
 
@@ -659,7 +675,7 @@ $this->flashToast($sale->status === 'hold'
 
         $term = '%' . trim($this->productSearch) . '%';
 
-        $products = $this->productQuery()
+        $products = $this->sellableQuery()
             ->with(['variants' => $active])
             ->when($this->categoryId, fn($q) => $q->where('category_id', $this->categoryId))
             ->when($this->typeFilter !== '', fn($q) => $q->where('type', (int) $this->typeFilter))
@@ -671,7 +687,7 @@ $this->flashToast($sale->status === 'hold'
             ->limit($this->limit + 1)
             ->get();
 
-        $categories = $this->productQuery()->whereNotNull('category_id')
+        $categories = $this->sellableQuery()->whereNotNull('category_id')
             ->select('category_id')->distinct()->with('category')->get()
             ->pluck('category')->filter()->sortBy('name_en')->values();
 
@@ -747,6 +763,10 @@ $this->flashToast($sale->status === 'hold'
 
             $vTerm = mb_strtolower(trim($this->variantSearch));
             $filtered = $product->variants->filter(function ($v) use ($vTerm) {
+                // sold-out sizes stay hidden; services have no stock
+                if ($v->available_stock !== null && $v->available_stock <= 0) {
+                    return false;
+                }
                 if ($this->variantColorId === 'none' && $v->color_id !== null) {
                     return false;
                 }
@@ -811,7 +831,7 @@ $this->flashToast($sale->status === 'hold'
             'defaultCustomer' => $this->customerQuery()->where('is_default', true)->first(['id', 'name_en', 'name_kh', 'phone']),
             'selectedCustomer' => $this->customer_id
                 ? Customer::query()
-                ->with('group:id,name_en,discount_type,discount_value,is_active')
+                ->with('group:id,name_en,name_kh,discount_type,discount_value,is_active')
                 ->where('client_id', $this->scopedClientId)
                 ->find($this->customer_id)
                 : null,
