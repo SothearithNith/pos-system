@@ -69,6 +69,11 @@
                     <a href="{{ route('admin.sales.edit', $sale->id) }}" wire:navigate class="{{ $soft }}"><i
                             class="bi bi-pencil"></i> {{ __('Edit') }}</a>
                 @endif
+                @if ($sale->status === 'completed' && auth()->user()->can('sale-returns.view'))
+                    <a href="{{ route('admin.sale-returns', ['invoice' => $sale->invoice_no]) }}" wire:navigate
+                        class="{{ $soft }}"><i class="bi bi-arrow-counterclockwise"></i>
+                        {{ __('Return items') }}</a>
+                @endif
                 <a href="{{ route('admin.sales.create') }}" wire:navigate class="{{ $primary }}"><i
                         class="bi bi-plus-lg"></i> {{ __('New sale') }}</a>
             </div>

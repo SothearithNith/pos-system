@@ -4,7 +4,7 @@ namespace App\Livewire\Admin\Sale;
 
 use App\Livewire\Concerns\InteractsWithSales;
 use Illuminate\Support\Facades\DB;
-use Livewire\Attributes\{Layout, Title};
+use Livewire\Attributes\{Layout, On, Title};
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -14,6 +14,13 @@ class QuotationList extends Component
 {
     use InteractsWithSales, WithPagination;
 
+    public function askCancel(int $id): void
+    {
+        $this->guardOperator();
+        $this->confirm('quotation-cancel', __('Cancel this quotation?'), '', ['id' => $id], true);
+    }
+
+    #[On('quotation-cancel')]
     public function cancel(int $id): void
     {
         $this->guardOperator();

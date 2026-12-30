@@ -3,7 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\StockException;
-use App\Models\{CashShift, Customer, PaymentMethod, Sale, User};
+use App\Models\{CashShift, Customer, PaymentMethod, Sale, SaleReturn, User};
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
@@ -22,10 +22,10 @@ class SaleReturnService
             $shift = CashShift::withoutGlobalScopes()->where('cashier_id', $user->id)->where('status', 'open')->first()
                 ?? throw new StockException('Open a cash shift first.');
 
-            $old = DB::table('sale_returns')->where('sale_id', $s->id)->get();
+            $old = SaleReturn::where('sale_id', $s->id)->get();
             $done = [];
             foreach ($old as $r) {
-                foreach (json_decode($r->items, true) as $id => $n) {
+                foreach ($r->items ?? [] as $id => $n) {
                     $done[$id] = ($done[$id] ?? 0) + $n;
                 }
             }
@@ -99,10 +99,9 @@ class SaleReturnService
                 Customer::withoutGlobalScopes()->whereKey($s->customer_id)->decrement('total_spent', $amount);
             }
 
-            DB::table('sale_returns')->insert([
+            SaleReturn::create([
                 'client_id' => $s->client_id, 'sale_id' => $s->id, 'amount' => $amount, 'refund' => $refund,
-                'reason' => $reason, 'items' => json_encode($returned), 'created_by' => $user->id,
-                'created_at' => now(), 'updated_at' => now(),
+                'reason' => $reason, 'items' => $returned, 'created_by' => $user->id,
             ]);
         });
     }

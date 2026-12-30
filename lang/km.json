@@ -1628,7 +1628,7 @@
     "No open cash shift": "មិនមានវេនការងារបើកចំហសម្រាប់ប្រតិបត្តិការសាច់ប្រាក់ទេ",
     "Open a cash shift before selling.": "បើកវេនលក់មុនពេលចាប់ផ្តើមលក់។",
     "Totals and the Charge button stay off until your shift is open.": "ចំនួនសរុប និងប៊ូតុងគិតប្រាក់នឹងនៅតែមិនបង្ហាញ រហូតទាល់តែវេនការងាររបស់អ្នកត្រូវបានបើក។",
-    "Choose the size for each combo item.": "ជ្រើសរើសទំហំសម្រាប់មុខទំនិញនីមួយៗនៅក្នុងឈុត។", 
+    "Choose the size for each combo item.": "ជ្រើសរើសទំហំសម្រាប់មុខទំនិញនីមួយៗនៅក្នុងឈុត។",
     "Sales List": "បញ្ជីការលក់",
     "All your sales": "ការលក់ទាំងអស់របស់អ្នក",
     "Dues": "ប្រាក់ជំពាក់",
@@ -1661,5 +1661,10 @@
     "No completed sale has this invoice number.": "គ្មានការលក់ដែលបានបញ្ចប់តាមលេខវិក្កយបត្រនេះទេ។",
     "Choose one": "ជ្រើសរើសមួយ",
     ":n in stock": "មានក្នុងស្តុក :n",
-    "included": "រួមក្នុងតម្លៃ"
+    "included": "រួមក្នុងតម្លៃ",
+    "Choose items": "ជ្រើសរើសទំនិញ",
+    "Return all": "ត្រឡប់ទាំងអស់",
+    "Item value": "តម្លៃទំនិញ",
+    "Order discount and tax are applied when saved.": "ការបញ្ចុះតម្លៃ និងពន្ធ នឹងគណនានៅពេលរក្សាទុក។",
+    "Can return :n of :total": "អាចត្រឡប់ :n ក្នុងចំណោម :total"
 }
