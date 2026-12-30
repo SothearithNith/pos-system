@@ -70,6 +70,10 @@ return new class extends Migration
             $t->string('discount_type', 10)->nullable();
             $t->decimal('discount_value', 12, 2)->default(0);
             $t->decimal('discount_amount', 12, 2)->default(0);
+            $t->unsignedBigInteger('tax_id')->nullable();
+            $t->string('tax_name')->nullable();
+            $t->decimal('tax_rate', 5, 2)->default(0);
+            $t->string('tax_type', 20)->nullable();
             $t->decimal('tax_amount', 12, 2)->default(0);
             $t->decimal('total', 12, 2)->default(0);
             $t->decimal('total_base', 14, 2)->default(0);
@@ -100,6 +104,7 @@ return new class extends Migration
             $t->string('product_name_kh')->nullable();
             $t->string('variant_name_en')->nullable();
             $t->string('variant_name_kh')->nullable();
+            $t->json('combo_choices')->nullable();
             $t->string('sku')->nullable();
             $t->integer('quantity');
             $t->decimal('unit_price', 12, 2);
@@ -139,6 +144,30 @@ return new class extends Migration
             $t->timestamps();
             $t->index('sale_id');
         });
+
+          Schema::create('quotations', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('client_id')->constrained()->cascadeOnDelete();
+            $t->foreignId('customer_id')->nullable()->constrained()->nullOnDelete();
+            $t->string('quote_no');
+            $t->decimal('total', 12, 2);
+            $t->json('data');
+            $t->date('valid_until');
+            $t->string('status', 20)->default('open');
+            $t->unsignedBigInteger('created_by')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('sale_returns', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('client_id')->constrained()->cascadeOnDelete();
+            $t->foreignUuid('sale_id')->constrained()->cascadeOnDelete();
+            $t->decimal('amount', 12, 2);
+            $t->decimal('refund', 12, 2);
+            $t->string('reason');
+            $t->json('items'); // [sale_item_id => quantity]
+            $t->unsignedBigInteger('created_by')->nullable();
+            $t->timestamps();
+        });
     }
 
     public function down(): void
@@ -149,5 +178,7 @@ return new class extends Migration
         Schema::dropIfExists('cash_shifts');
         Schema::dropIfExists('cash_registers');
         Schema::dropIfExists('exchange_rates');
+        Schema::dropIfExists('quotations');
+        Schema::dropIfExists('sale_returns');
     }
 };

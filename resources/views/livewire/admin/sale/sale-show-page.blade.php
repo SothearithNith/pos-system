@@ -149,7 +149,7 @@
                     @endif
                     @if ($sale->tax_amount > 0)
                         <div class="flex justify-between">
-                            <dt>{{ __('Tax') }}</dt>
+                            <dt>{{ $sale->tax_name ?? __('Tax') }} {{ (float) $sale->tax_rate }}%{{ $sale->tax_type === 'inclusive' ? ' (' . __('included') . ')' : '' }}</dt>
                             <dd class="tabular-nums">{{ $money($sale->tax_amount) }}</dd>
                         </div>
                     @endif

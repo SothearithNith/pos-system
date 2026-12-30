@@ -112,18 +112,18 @@ Route::middleware(['auth'])
         Route::get('/sales/{sale}/edit', SaleFormPage::class)
             ->middleware('permission:sales.update')
             ->name('sales.edit');
-        // Route::get('/customer-dues', CustomerDueList::class)
-        //     ->middleware('permission:customer-dues.view')
-        //     ->name('customer-dues');
-        // Route::get('/customer-payments', CustomerPaymentList::class)
-        //     ->middleware('permission:customer-payments.view')
-        //     ->name('customer-payments');
-        // Route::get('/quotations', QuotationList::class)
-        //     ->middleware('permission:quotations.view')
-        //     ->name('quotations');
-        // Route::get('/sale-returns', SaleReturnList::class)
-        //     ->middleware('permission:sale-returns.view')
-        //     ->name('sale-returns');
+        Route::get('/customer-dues', CustomerDueList::class)
+            ->middleware('permission:customer-dues.view')
+            ->name('customer-dues');
+        Route::get('/customer-payments', CustomerPaymentList::class)
+            ->middleware('permission:customer-payments.view')
+            ->name('customer-payments');
+        Route::get('/quotations', QuotationList::class)
+            ->middleware('permission:quotations.view')
+            ->name('quotations');
+        Route::get('/sale-returns', SaleReturnList::class)
+            ->middleware('permission:sale-returns.view')
+            ->name('sale-returns');
         Route::get('/shifts', ShiftList::class)
             ->middleware('permission:shifts.view')
             ->name('shifts');

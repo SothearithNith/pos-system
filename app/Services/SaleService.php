@@ -37,7 +37,8 @@ class SaleService
 
             [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal, $lines);
 
-            $total = round(max(0, $subtotal - $amount), 2);
+            $tax = $this->tax((int) $user->client_id, $data, round(max(0, $subtotal - $amount), 2));
+            $total = $tax['total'];
             $hold = (bool) ($data['hold'] ?? false);
 
             $sale = Sale::create([
@@ -58,7 +59,6 @@ class SaleService
                 'discount_type' => $type,
                 'discount_value' => $value,
                 'discount_amount' => $amount,
-                'tax_amount' => 0,
                 'total' => $total,
                 'total_base' => $total, // base currency is USD
                 'paid_amount' => 0,
@@ -71,9 +71,11 @@ class SaleService
             ]);
 
             // forceFill: not lost if the column is missing from $fillable
-            $sale->forceFill(['exchange_rate_id' => $snapshot['exchange_rate_id']])->save();
+            $sale->forceFill(['exchange_rate_id' => $snapshot['exchange_rate_id'], ...$tax['columns']])->save();
 
-            $sale->items()->createMany($lines);
+            foreach ($lines as $line) {
+                $sale->items()->forceCreate($line);
+            }
 
             // Deduct stock immediately (both Hold and Completed)
             $this->deductStockForSale($sale, $user->id);
@@ -93,7 +95,7 @@ class SaleService
         $locationId ??= $this->openShift($user)->register->location_id;
         $customer = $this->resolveCustomer($user, $data);
 
-        $lines = $this->buildLines($locationId, $data['items']);
+        $lines = $this->buildLines($locationId, $data['items'], false);
         $subtotal = round(collect($lines)->sum('line_total'), 2);
 
         [, $source, $type, $value, $amount, $discountName, $discountScope, $discountTarget, $appliedDiscounts] = $this->orderDiscount($data, $customer, $subtotal, $lines);
@@ -109,7 +111,8 @@ class SaleService
             'discount_value' => $value,
             'discount' => $amount,
             'applied_discounts' => $appliedDiscounts,
-            'total' => round(max(0, $subtotal - $amount), 2),
+            'tax' => ($tax = $this->tax((int) $user->client_id, $data, round(max(0, $subtotal - $amount), 2)))['columns'],
+            'total' => $tax['total'],
             'customer_discount' => $this->customerDiscount($customer),
         ];
     }
@@ -137,12 +140,14 @@ class SaleService
 
             [$discountId, $source, $type, $value, $amount] = $this->orderDiscount($data, $customer, $subtotal, $lines);
 
-            $total = round(max(0, $subtotal - $amount), 2);
+            $tax = $this->tax((int) $s->client_id, $data + ['tax_id' => $s->tax_id], round(max(0, $subtotal - $amount), 2));
+            $total = $tax['total'];
 
             $s->items()->delete();
-            $s->items()->createMany($lines);
-
-            $s->forceFill($snapshot)->save();
+            foreach ($lines as $line) {
+                $s->items()->forceCreate($line);
+            }
+            $s->forceFill([...$snapshot, ...$tax['columns']])->save();
 
             $s->update([
                 'customer_id' => $customer?->id,
@@ -296,32 +301,22 @@ class SaleService
             }
 
             if ($type === 2) {
-                $components = $product?->comboItems ?? collect();
-
-                foreach ($components as $ci) {
-                    if (! $ci->variant || (int) ($ci->variant->product?->type ?? 0) === 1) {
+                foreach ($i->combo_choices ?? [] as $p) {
+                    if ($p['service']) {
                         continue;
                     }
-
-                    $target = $this->resolveComboComponent($ci->variant, $i->variant);
-                    $deductQty = (int) $ci->quantity * (int) $i->quantity;
-
                     $this->stock->move(
-                        clientId: $sale->client_id,
-                        locationId: $sale->location_id,
-                        variantId: $target->id,
-                        type: 'sale',
-                        qty: -$deductQty,
-                        unitCost: $this->variantCost($sale->location_id, $target->id, (float) ($target->cost_price ?? 0)),
-                        refType: 'sales',
-                        refId: (string) $sale->id,
-                        note: "Invoice {$sale->invoice_no} (Combo: {$product->name_en})",
-                        userId: $userId,
+                        clientId: $sale->client_id, locationId: $sale->location_id, variantId: $p['variant_id'],
+                        type: 'sale', qty: -$p['quantity'] * (int) $i->quantity,
+                        unitCost: $this->variantCost($sale->location_id, $p['variant_id'], $p['cost']),
+                        refType: 'sales', refId: (string) $sale->id,
+                        note: "Invoice {$sale->invoice_no} (Combo: {$product->name_en})", userId: $userId,
                     );
                 }
 
                 continue;
             }
+
 
             $this->stock->move(
                 clientId: $sale->client_id,
@@ -336,35 +331,6 @@ class SaleService
                 userId: $userId,
             );
         }
-    }
-
-    private function resolveComboComponent(Variant $component, Variant $comboVariant): Variant
-    {
-        if (! $comboVariant->size_id || $component->size_id === $comboVariant->size_id) {
-            return $component;
-        }
-
-        $query = Variant::query()
-            ->where('product_id', $component->product_id)
-            ->where('is_active', true)
-            ->where('size_id', $comboVariant->size_id);
-
-        if ($component->color_id !== null) {
-            $query->where('color_id', $component->color_id);
-        } else {
-            $query->whereNull('color_id');
-        }
-
-        $matches = $query->get();
-
-        if ($matches->count() > 1 && $component->name_en) {
-            $byName = $matches->first(fn($v) => mb_strtolower($v->name_en) === mb_strtolower($component->name_en));
-            if ($byName) {
-                return $byName;
-            }
-        }
-
-        return $matches->first() ?? $component;
     }
 
     private function restoreStockForSale(Sale $sale, int $userId, string $notePrefix): void
@@ -512,7 +478,7 @@ class SaleService
     }
 
     /** Prices and costs come from the server, never from the client. */
-    private function buildLines(int $locationId, array $items): array
+    private function buildLines(int $locationId, array $items, bool $strict = true): array
     {
         $variants = Variant::with('product.comboItems.variant')
             ->whereIn('id', collect($items)->pluck('variant_id'))
@@ -539,10 +505,10 @@ class SaleService
             $discount = $this->off($type, $value, $gross);
             $cost = (float) ($costs[$v->id] ?? 0) ?: (float) $v->cost_price;
 
-            if ($cost <= 0 && (int) ($v->product?->type ?? 0) === 2) {
-                $cost = round((float) $v->product->comboItems->sum(
-                    fn($ci) => (int) $ci->quantity * (float) ($ci->variant?->cost_price ?? 0)
-                ), 2);
+            $parts = null;
+            if ((int) ($v->product?->type ?? 0) === 2) {
+                $parts = app(ComboResolver::class)->resolve($v, $i['choices'] ?? [], $strict);
+                $cost = $cost ?: round(collect($parts)->sum(fn($p) => $p['cost'] * $p['quantity']), 2);
             }
 
             $lines[] = [
@@ -552,6 +518,7 @@ class SaleService
                 'product_name_kh' => $v->product->name_kh,
                 'variant_name_en' => $v->name_en,
                 'variant_name_kh' => $v->name_kh,
+                'combo_choices' => $parts,
                 'sku' => $v->sku,
                 'quantity' => $i['quantity'],
                 'unit_price' => $v->price,
@@ -861,7 +828,25 @@ class SaleService
         }
     }
 
-    private function openShift(User $user): CashShift
+    private function tax(int $clientId, array $data, float $net): array
+    {
+        // same rule as the selling screen: the client's taxes and shared ones
+        $query = \App\Models\Tax::where('is_active', true)
+            ->where(fn($q) => $q->where('client_id', $clientId)->orWhereNull('client_id'));
+        $tax = array_key_exists('tax_id', $data)
+            ? ($data['tax_id'] ? $query->find($data['tax_id']) : null)
+            : $query->where('is_default', true)->first();
+        $rate = (float) ($tax?->rate ?? 0);
+        $inclusive = strtolower((string) $tax?->tax_type) === 'inclusive';
+        $amount = round($inclusive ? $net - $net / (1 + $rate / 100) : $net * $rate / 100, 2);
+
+        return [
+            'columns' => ['tax_id' => $tax?->id, 'tax_name' => $tax?->name_en, 'tax_rate' => $rate, 'tax_type' => $tax?->tax_type, 'tax_amount' => $amount],
+            'total' => round($inclusive ? $net : $net + $amount, 2),
+        ];
+    }
+
+private function openShift(User $user): CashShift
     {
         return CashShift::withoutGlobalScopes()->with('register')
             ->where('cashier_id', $user->id)

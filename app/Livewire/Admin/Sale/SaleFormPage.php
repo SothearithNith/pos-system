@@ -26,7 +26,9 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class SaleFormPage extends Component
 {
-    use InteractsWithSales, PaysInKhr;
+    use InteractsWithSales, PaysInKhr, \App\Livewire\Concerns\HandlesComboAndTax;
+
+    #[Locked] public ?int $quotationId = null;
 
     #[Locked] public $saleId = null;
 
@@ -71,6 +73,7 @@ class SaleFormPage extends Component
 
         if (! $sale) {
             $this->selectDefaultCustomer();
+            $this->loadQuotation();
 
             return;
         }
@@ -151,6 +154,9 @@ class SaleFormPage extends Component
 
         if ($variants->count() === 1) {
             $v = $variants->first();
+            if ($this->openCombo($v)) {
+                return;
+            }
             if ($this->availableStock($v->id) <= 0) {
                 $this->toast('warning', __(':name is out of stock.', ['name' => $v->product->name_en]));
 
@@ -342,7 +348,44 @@ class SaleFormPage extends Component
         $this->resetValidation();
     }
 
-    public function hold(SaleService $service): void
+    private const QUOTE_FIELDS = ['items', 'customer_id', 'tax_id', 'coupon_code', 'discount', 'note'];
+
+    private function loadQuotation(): void
+    {
+        $row = \DB::table('quotations')->where('client_id', $this->scopedClientId)
+            ->where('status', 'open')->find((int) request('quotation'));
+
+        if ($row) {
+            $this->quotationId = $row->id;
+            $this->fill(json_decode($row->data, true));
+        }
+    }
+
+    public function saveQuotation(SaleService $service): void
+    {
+        $this->guardOperator();
+        $data = $this->validatedPayload(true);
+        $quote = $this->attempt(fn() => $service->quote(auth()->user(), $data));
+        if (! $quote || $this->missingChoices()) {
+            return;
+        }
+
+        \DB::table('quotations')->insert([
+            'client_id' => $this->scopedClientId,
+            'customer_id' => $this->customer_id ?: null,
+            'quote_no' => 'QT-' . now()->format('ymd-His'),
+            'total' => $quote['total'],
+            'data' => json_encode($this->only(self::QUOTE_FIELDS)),
+            'valid_until' => now()->addDays(15),
+            'created_by' => auth()->id(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $this->flashToast(__('Quotation saved.'));
+        $this->redirectRoute('admin.quotations', navigate: true);
+    }
+
+public function hold(SaleService $service): void
     {
         $this->save(true, $service);
     }
@@ -395,7 +438,11 @@ class SaleFormPage extends Component
             return;
         }
 
-        $this->flashToast($sale->status === 'hold'
+        if ($this->quotationId) {
+            \DB::table('quotations')->where('id', $this->quotationId)->where('client_id', $this->scopedClientId)->update(['status' => 'converted', 'updated_at' => now()]);
+        }
+
+$this->flashToast($sale->status === 'hold'
             ? __('Sale :no saved on hold.', ['no' => $sale->invoice_no])
             : __('Sale :no completed.', ['no' => $sale->invoice_no]));
 
@@ -416,35 +463,6 @@ class SaleFormPage extends Component
             : $this->myShift()?->register?->location_id;
     }
 
-    private function resolveComboComponent(Variant $component, Variant $comboVariant): Variant
-    {
-        if (! $comboVariant->size_id || $component->size_id === $comboVariant->size_id) {
-            return $component;
-        }
-
-        $query = Variant::query()
-            ->where('product_id', $component->product_id)
-            ->where('is_active', true)
-            ->where('size_id', $comboVariant->size_id);
-
-        if ($component->color_id !== null) {
-            $query->where('color_id', $component->color_id);
-        } else {
-            $query->whereNull('color_id');
-        }
-
-        $matches = $query->get();
-
-        if ($matches->count() > 1 && $component->name_en) {
-            $byName = $matches->first(fn($v) => mb_strtolower($v->name_en) === mb_strtolower($component->name_en));
-            if ($byName) {
-                return $byName;
-            }
-        }
-
-        return $matches->first() ?? $component;
-    }
-
     private function availableStock($variantId): int
     {
         $variant = Variant::with('product.comboItems.variant.product')->find($variantId);
@@ -461,35 +479,7 @@ class SaleFormPage extends Component
         $locationId = $this->stockLocationId;
 
         if ($type === 2) {
-            $comboItems = $variant->product->comboItems;
-
-            if ($comboItems->isEmpty()) {
-                return 999999;
-            }
-
-            $minSets = 999999;
-            foreach ($comboItems as $ci) {
-                if (! $ci->variant) {
-                    continue;
-                }
-
-                if ((int) ($ci->variant->product?->type ?? 0) === 1) {
-                    continue;
-                }
-
-                $target = $this->resolveComboComponent($ci->variant, $variant);
-
-                $compStock = (int) Stock::withoutGlobalScopes()
-                    ->where('variant_id', $target->id)
-                    ->when($locationId, fn($q) => $q->where('location_id', $locationId))
-                    ->sum('quantity');
-
-                $needed = max(1, (int) $ci->quantity);
-                $sets = intdiv(max(0, $compStock), $needed);
-                $minSets = min($minSets, $sets);
-            }
-
-            return $minSets === 999999 ? 0 : $minSets;
+            return $this->comboSets($variant, $locationId);
         }
 
         return (int) Stock::withoutGlobalScopes()
@@ -559,6 +549,7 @@ class SaleFormPage extends Component
             'hold' => $hold,
             'customer_id' => $this->customer_id ?: null,
             'currency' => strtoupper($this->currency),
+            'tax_id' => $this->tax_id ?: null,
             'exchange_rate' => $this->exchange_rate,
             'coupon_code' => trim($this->coupon_code) ?: null,
             'discount' => ($this->discount['type'] && $orderValue > 0)
@@ -572,6 +563,7 @@ class SaleFormPage extends Component
                 return [
                     'variant_id' => $i['variant_id'],
                     'quantity' => $i['quantity'],
+                    'choices' => $i['choices'] ?? [],
                     'discount_type' => $has ? $i['discount_type'] : null,
                     'discount_value' => $has ? $value : null,
                 ];
@@ -596,6 +588,8 @@ class SaleFormPage extends Component
         $request->merge($payload);
 
         $rules = $request->rules();
+        $rules['tax_id'] = ['nullable', 'integer'];
+        $rules['items.*.choices'] = ['nullable', 'array'];
 
         // Allow all active product types (Standard, Service, Combo) owned by this client
         $rules['items.*.variant_id'] = ['required', 'uuid', 'exists:variants,id', 'distinct'];
@@ -788,6 +782,7 @@ class SaleFormPage extends Component
         $blocker = match (true) {
             ! $myShift => __('Open a cash shift before selling.'),
             ! $this->items => __('Add a product to start.'),
+            $this->missingChoices() => __('Choose the size for each combo item.'),
             ! $quote => $quoteError ?: __('The order could not be calculated.'),
             $this->step === 'pay' && $this->payMode !== 'due' && $methods->isEmpty() => __('No payment method is set up for this client.'),
             $this->step === 'pay' && $this->payMode !== 'due' && ! $this->payments => __('Choose a payment method.'),
@@ -800,6 +795,7 @@ class SaleFormPage extends Component
 
         return view('livewire.admin.sale.sale-form-page', [
             'blocker' => $blocker,
+            ...$this->comboViewData(),
             'canSubmit' => $blocker === null,
             'customerDiscount' => $this->customer_id && $quote ? ($quote['customer_discount'] ?? null) : null,
             'catalog' => $catalog,

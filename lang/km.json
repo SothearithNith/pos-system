@@ -1622,5 +1622,11 @@
     ":name: at most :count serial numbers.": ":name៖ លេខស៊េរីយ៉ាងច្រើន :count។",
     "A serial number is entered twice.": "មានលេខស៊េរីបញ្ចូលពីរដង។",
     "Already exists: :list": "មានរួចហើយ៖ :list",
-    "Serial": "លេខស៊េរី"
+    "Serial": "លេខស៊េរី",
+    "SKU is made automatically. Add a photo or barcode later with the edit button.": "SKU ត្រូវបានបង្កើតដោយស្វ័យប្រវត្តិ។ អ្នកអាចបន្ថែមរូបថត ឬបាកូដនៅពេលក្រោយបាន ដោយប្រើប៊ូតុងកែសម្រួល។",
+    "Tap the sizes (skip if none)": "ចុចជ្រើសរើសទំហំ (រំលងប្រសិនបើគ្មាន)",
+    "No open cash shift": "មិនមានវេនការងារបើកចំហសម្រាប់ប្រតិបត្តិការសាច់ប្រាក់ទេ",
+    "Open a cash shift before selling.": "បើកវេនលក់មុនពេលចាប់ផ្តើមលក់។",
+    "Totals and the Charge button stay off until your shift is open.": "ចំនួនសរុប និងប៊ូតុងគិតប្រាក់នឹងនៅតែមិនបង្ហាញ រហូតទាល់តែវេនការងាររបស់អ្នកត្រូវបានបើក។",
+    "Choose the size for each combo item.": "ជ្រើសរើសទំហំសម្រាប់មុខទំនិញនីមួយៗនៅក្នុងឈុត។"
 }

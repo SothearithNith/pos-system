@@ -25,9 +25,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use Illuminate\Validation\ValidationException;
-
-
+use Illuminate\Validation\ValidationException; 
 #[Layout('layouts.app')]
 #[Title('Product')]
 class ProductFormPage extends Component

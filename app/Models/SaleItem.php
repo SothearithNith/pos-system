@@ -20,7 +20,8 @@ class SaleItem extends Model
             'discount_value' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'tax_amount' => 'decimal:2',
-            'line_total' => 'decimal:2'
+            'line_total' => 'decimal:2',
+            'combo_choices' => 'array',
         ];
     }
     public function variant(): BelongsTo
