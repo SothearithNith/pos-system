@@ -18,10 +18,9 @@
                     @if ($q->status === 'open' && $this->scopedClientId)
                         <a href="{{ route('admin.sales.create', ['quotation' => $q->id]) }}"
                             class="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold text-white">{{ __('Sell') }}</a>
-                        <button type="button" wire:click="cancel({{ $q->id }})"
-                            wire:confirm="{{ __('Cancel this quotation?') }}"
+                        <button type="button" wire:click="askCancel({{ $q->id }})"
                             class="text-xs font-semibold text-rose-600">{{ __('Cancel') }}<span wire:loading
-                                wire:target="cancel({{ $q->id }})"
+                                wire:target="askCancel({{ $q->id }})"
                                 class="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent align-[-2px]"></span>
                         </button>
                     @endif
