@@ -101,7 +101,7 @@
                         {{ __('New sale') }}</button>
                 @endif
                 <p class="text-xs font-medium {{ $myShift ? 'text-emerald-600' : 'text-amber-600' }}">
-                    {{ $myShift ? __('Shift open on :register', ['register' => $myShift->register?->name_en ?? '—']) : __('Open a cash shift to start selling.') }}
+                    {{ $myShift ? __('Shift open on :register', ['register' => db_translation($myShift->register, 'name') ?? '—']) : __('Open a cash shift to start selling.') }}
                 </p>
             </div>
         @endif
@@ -185,7 +185,7 @@
                                 </td>
                                 <td class="px-3 py-3.5">
                                     <p class="font-medium text-slate-800 dark:text-slate-100">
-                                        {{ $sale->customer?->name_en ?? __('Walk-in') }}</p>
+                                        {{ db_translation($sale->customer, 'name') ?? __('Walk-in') }}</p>
                                     <p class="text-xs text-slate-400"><i class="bi bi-person"></i>
                                         {{ $cashierNames[$sale->created_by] ?? '—' }}</p>
                                 </td>
@@ -198,7 +198,7 @@
                                                     class="h-9 w-9 rounded-full object-cover ring-2 ring-white dark:ring-slate-900">
                                             @else
                                                 <span
-                                                    class="flex h-9 w-9 items-center justify-center rounded-full text-[10px] font-bold ring-2 ring-white dark:ring-slate-900 {{ $chip }}">{{ mb_strtoupper(mb_substr($item->product_name_en ?: '?', 0, 2)) }}</span>
+                                                    class="flex h-9 w-9 items-center justify-center rounded-full text-[10px] font-bold ring-2 ring-white dark:ring-slate-900 {{ $chip }}">{{ mb_strtoupper(mb_substr(db_translation($item, 'product_name') ?: '?', 0, 2)) }}</span>
                                             @endif
                                         @endforeach
                                         @if ($sale->items->count() > 3)
@@ -270,7 +270,7 @@
                             <p class="truncate font-mono text-sm font-semibold text-slate-900 dark:text-white">
                                 {{ $sale->invoice_no }}</p>
                             <p class="truncate text-xs text-slate-500">
-                                {{ $sale->customer?->name_en ?? __('Walk-in') }} ·
+                                {{ db_translation($sale->customer, 'name') ?? __('Walk-in') }} ·
                                 {{ $when($sale->sold_at, 'd M, H:i') }}</p>
                         </div>
                         <div class="text-right">

@@ -49,7 +49,7 @@
                         </span>
                         <span class="min-w-0 flex-1">
                             <span
-                                class="block text-sm font-semibold leading-snug text-slate-900 dark:text-white">{{ $method->name_en }}</span>
+                                class="block text-sm font-semibold leading-snug text-slate-900 dark:text-white">{{ db_translation($method, 'name') }}</span>
                             <span
                                 class="block text-xs text-slate-500 dark:text-slate-400">{{ __(ucfirst($method->type ?: ($method->is_cash ? 'cash' : 'other'))) }}</span>
                         </span>

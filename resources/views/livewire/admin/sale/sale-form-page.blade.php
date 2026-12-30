@@ -64,6 +64,7 @@
 @endphp
 
 <div class="space-y-5 pb-24 lg:pb-0">
+    @include('livewire.admin.sale.partials.loading')
 
     @include('livewire.admin.sale.pos.header')
     <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_25rem]">

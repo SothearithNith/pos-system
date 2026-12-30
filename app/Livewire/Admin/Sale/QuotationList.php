@@ -27,7 +27,7 @@ class QuotationList extends Component
             'quotations' => DB::table('quotations as q')
                 ->leftJoin('customers as c', 'c.id', '=', 'q.customer_id')
                 ->when($this->scopedClientId, fn ($query, $id) => $query->where('q.client_id', $id))
-                ->select('q.*', 'c.name_en as customer')->latest('q.id')->paginate(15),
+                ->select('q.*', 'c.name_en', 'c.name_kh')->latest('q.id')->paginate(15),
         ]);
     }
 }
