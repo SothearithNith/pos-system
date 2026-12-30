@@ -421,19 +421,44 @@ class PurchaseList extends Component
         $this->modal = 'pay';
     }
 
-    /** Switch the money the supplier is paid in; the amount becomes the full due. */
     public function setPayCurrency(string $currency): void
     {
         $p = $this->current;
+        $old = $this->payment['currency'] ?? null;
 
-        if (! $p || ! in_array($currency, ['USD', 'KHR', $p->currency])) {
+        if (! $p || $currency === $old || ! in_array($currency, ['USD', 'KHR', $p->currency])) {
             return;
         }
 
+        $rate = fn (string $code) => $code === $p->currency
+            ? (float) $p->exchange_rate
+            : (float) $this->toBase($code, (float) $this->payment['khr_rate']);
+
+        if ($rate($old) <= 0 || $rate($currency) <= 0) {
+            $this->addError('payment.khr_rate', __('Enter the exchange rate first.'));
+
+            return;
+        }
+
+        $amount = (float) $this->payment['amount'] * $rate($old) / $rate($currency);
+
+        $this->payment['currency'] = $currency;
+        $this->payment['amount'] = round($amount, $currency === 'KHR' ? -2 : 2);
+        $this->resetValidation();
+    }
+    public function fillFullAmount(): void
+    {
+        $p = $this->current;
+
+        if (! $p) {
+            return;
+        }
+
+        $currency = $this->payment['currency'];
         $due = (float) $p->total - (float) $p->paid_amount;
 
         if ($currency !== $p->currency) {
-            $rate = $this->toBase($currency, $this->payment['khr_rate']);
+            $rate = (float) $this->toBase($currency, (float) $this->payment['khr_rate']);
 
             if ($rate <= 0) {
                 $this->addError('payment.khr_rate', __('Enter the exchange rate first.'));
@@ -444,11 +469,9 @@ class PurchaseList extends Component
             $due = $due * (float) $p->exchange_rate / $rate;
         }
 
-        $this->payment['currency'] = $currency;
         $this->payment['amount'] = round($due, $currency === 'KHR' ? -2 : 2);
-        $this->resetValidation();
+        $this->resetValidation('payment.amount');
     }
-
     public function updatedPaymentKhrRate(): void
     {
         $this->setPayCurrency($this->payment['currency']);
@@ -470,6 +493,17 @@ class PurchaseList extends Component
         $data['exchange_rate_id'] = $this->rateId($data['khr_rate']);
         $data['exchange_rate'] = $this->toBase($data['currency'], $data['khr_rate']);
 
+        $paying = $data['currency'] === $p->currency
+            ? (float) $data['amount']
+            : (float) $data['amount'] * $data['exchange_rate'] / (float) $p->exchange_rate;
+
+        $due = (float) $p->total - (float) $p->paid_amount;
+
+        if ($paying > $due + ($p->currency === 'KHR' ? 100 : 0.02)) {
+            $this->addError('payment.amount', __('Amount is more than the amount due.'));
+
+            return;
+        }
         if ($this->attempt(fn() => $service->pay($p, $data, auth()->id()), __('Payment added.'))) {
             PurchaseTelegramMessage::send($p, 'paid', ['payment' => $data]);
             $this->closeModal();
