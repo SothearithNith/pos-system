@@ -64,7 +64,7 @@ class SaleReturnList extends Component
 
     public function render()
     {
-        $sale = $this->sale()?->load('customer');
+        $sale = $this->sale()?->load('customer', 'items.variant.color', 'items.variant.size');
         $returns = SaleReturn::with('sale.items')
             ->when($this->scopedClientId, fn ($q, $id) => $q->where('client_id', $id))
             ->latest('id')->paginate(10);
