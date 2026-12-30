@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Stock;
 use App\Models\Supplier;
+use App\Models\Tax;
 use App\Models\Variant;
 use App\Services\CodeGenerator;
 use App\Services\ImageUploadService;
@@ -18,6 +19,7 @@ use App\Support\NoteHtml;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -42,7 +44,10 @@ class PurchaseForm extends Component
     public $exchange_rate = 1;   // to base currency, worked out from khrRate
     public $khrRate = '';        // 1 USD = ? KHR
     public $discount_amount = '';
-    public $tax_amount = '';
+    public $tax_amount = '';      // worked out from the selected tax
+    public $discount_type = 'fixed';
+    public $discount_value = '';
+    public $tax_id = '';
     public string $note = '';
     public array $items = [];
 
@@ -64,6 +69,7 @@ class PurchaseForm extends Component
 
         if (! $purchase) {
             $this->currency = $this->baseCurrency();
+            $this->tax_id = (string) ($this->taxes->firstWhere('is_default', true)?->id ?? '');
             $default = auth()->user()?->default_location_id;
 
             if ($default && $this->locations->contains('id', $default)) {
@@ -89,6 +95,9 @@ class PurchaseForm extends Component
         $this->purchaseId = $p->id;
         $this->fill($p->only(['supplier_id', 'location_id', 'supplier_invoice_no', 'currency', 'discount_amount', 'tax_amount']));
         $this->exchange_rate = (float) $p->exchange_rate;
+        $this->discount_type = $p->discount_type ?: 'fixed';
+        $this->discount_value = (float) ($p->discount_value ?: ($this->discount_type === 'fixed' ? $p->discount_amount : 0)) ?: '';
+        $this->tax_id = (string) ($p->tax_id ?? '');
 
         // show the rate this draft was saved with, not today's
         if ($p->usd_to_khr) {
@@ -291,6 +300,9 @@ class PurchaseForm extends Component
             'product_name' => $variant?->product?->name_en ?? '—',
             'option' => collect([$variant?->color?->name_en, $variant?->size?->name_en])->filter()->implode(' / '),
             'sku' => $variant?->sku,
+            'color' => (string) $variant?->color?->name_en,
+            'size' => (string) $variant?->size?->name_en,
+            'has_serial' => (bool) $variant?->product?->has_serial,
             'image' => $this->image($variant) ?: $this->image($variant?->product),
         ];
     }
@@ -327,8 +339,11 @@ class PurchaseForm extends Component
             $this->items[$k]['discount_amount'] = $convert($item['discount_amount']);
         }
 
-        $this->discount_amount = $convert($this->discount_amount);
         $this->tax_amount = $convert($this->tax_amount);
+
+        if ($this->discount_type === 'fixed') {
+            $this->discount_value = $convert($this->discount_value);
+        }
     }
 
     public function updatedKhrRate(): void
@@ -354,6 +369,12 @@ class PurchaseForm extends Component
         $this->resetValidation();
     }
 
+    public function removeProduct(string $productId): void
+    {
+        $this->items = array_values(array_filter($this->items, fn($i) => $i['product_id'] !== $productId));
+        $this->resetValidation();
+    }
+
     public function changeQty(int $index, int $delta): void
     {
         if (isset($this->items[$index])) {
@@ -374,6 +395,50 @@ class PurchaseForm extends Component
         }
     }
 
+    /* ---------------- Tax and discount ---------------- */
+
+    /** The selected tax as a whole number, or null. Stops bad values such as "1.00" reaching PostgreSQL. */
+    private function taxId(): ?int
+    {
+        return filter_var($this->tax_id, FILTER_VALIDATE_INT) ?: null;
+    }
+
+    public function updatedTaxId(): void
+    {
+        $this->tax_id = (string) $this->taxId();
+    }
+
+    /** Active taxes of this client, plus shared taxes (no client_id). */
+    #[Computed]
+    public function taxes()
+    {
+        $selected = $this->taxId();
+
+        return Tax::query()
+            ->where(fn($q) => $q->where('client_id', $this->clientId)->orWhereNull('client_id'))
+            ->where(fn($q) => $q->where('is_active', true)->when($selected, fn($w) => $w->orWhere('id', $selected)))
+            ->orderBy('name_en')->get();
+    }
+
+    public function updatedDiscountType(): void
+    {
+        $this->discount_value = '';
+    }
+
+    /** Real money values of the discount and tax. Tax is a percent, added after the discount. */
+    private function amounts(float $subtotal): array
+    {
+        $value = max(0, (float) $this->discount_value);
+        $discount = $this->discount_type === 'percent'
+            ? round($subtotal * min(100, $value) / 100, $this->decimals())
+            : $value;
+
+        $rate = (float) ($this->taxes->firstWhere('id', $this->taxId())?->rate ?? 0);
+        $tax = round(max(0, $subtotal - $discount) * $rate / 100, $this->decimals());
+
+        return [$discount, $tax, $rate];
+    }
+
     public function clearInvoiceFile(): void
     {
         $this->invoiceFile = null;
@@ -392,16 +457,15 @@ class PurchaseForm extends Component
         ], $this->items);
 
         try {
-            [, $totals] = app(PurchaseService::class)->calculate(
-                $lines,
-                (float) $this->discount_amount,
-                (float) $this->tax_amount,
-                (float) $this->exchange_rate,
-            );
+            $service = app(PurchaseService::class);
+            $rate = (float) $this->exchange_rate;
+            [, $before] = $service->calculate($lines, 0, 0, $rate);
+            [$discount, $tax, $taxRate] = $this->amounts((float) $before['subtotal']);
+            [, $totals] = $service->calculate($lines, $discount, $tax, $rate);
 
-            return $totals + ['error' => null];
+            return array_merge($totals, ['discount' => $discount, 'tax' => $tax, 'tax_rate' => $taxRate, 'error' => null]);
         } catch (StockException $e) {
-            return ['subtotal' => 0, 'total' => 0, 'total_base' => 0, 'error' => $e->getMessage()];
+            return ['discount' => 0, 'tax' => 0, 'tax_rate' => 0, 'subtotal' => 0, 'total' => 0, 'total_base' => 0, 'error' => $e->getMessage()];
         }
     }
 
@@ -426,6 +490,26 @@ class PurchaseForm extends Component
 
         $this->note = NoteHtml::clean($this->note) ?? '';
 
+        $this->validate([
+            'discount_type' => ['required', 'in:fixed,percent'],
+            'discount_value' => ['nullable', 'numeric', 'min:0', ...($this->discount_type === 'percent' ? ['max:100'] : [])],
+            'tax_id' => ['nullable', Rule::in($this->taxes->pluck('id')->all())],
+        ]);
+
+        // never trust amounts from the browser: work them out again here
+        unset($this->totals);
+        $totals = $this->totals;
+
+        if ($totals['error']) {
+            $this->toast('error', __($totals['error']));
+
+            return;
+        }
+
+        $this->discount_amount = $totals['discount'];
+        $this->tax_amount = $totals['tax'];
+        $taxRate = $totals['tax_rate'];
+
         $request = PurchaseRequest::create('/', 'POST')->setUserResolver(fn() => auth()->user());
 
         $rules = array_merge($this->onlyComponentKeys($request->rules()), [
@@ -447,7 +531,7 @@ class PurchaseForm extends Component
                 $uploadedPath = $uploads->upload($this->invoiceFile, 'purchases/invoices');
             }
 
-            DB::transaction(function () use ($service, $data, $uploadedPath, &$oldPathToDelete) {
+            DB::transaction(function () use ($service, $data, $taxRate, $uploadedPath, &$oldPathToDelete) {
                 $rate = (float) $this->exchange_rate;
 
                 [$lines, $totals] = $service->calculate(
@@ -498,6 +582,10 @@ class PurchaseForm extends Component
                 $p->forceFill([
                     'usd_to_khr' => (float) $this->khrRate,
                     'exchange_rate_id' => $this->rateId($this->khrRate),
+                    'discount_type' => $this->discount_type,
+                    'discount_value' => (float) $this->discount_value,
+                    'tax_id' => $this->taxId(),
+                    'tax_rate' => $this->taxId() ? $taxRate : null,
                 ])->save();
 
                 $p->items()->createMany($lines);

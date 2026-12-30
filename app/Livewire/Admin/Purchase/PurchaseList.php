@@ -7,6 +7,7 @@ use App\Livewire\Concerns\UsesExchangeRate;
 use App\Livewire\Concerns\WithAlerts;
 use App\Models\Client;
 use App\Models\Purchase;
+use App\Models\SerialNumber;
 use App\Models\Supplier;
 use App\Services\ImageUploadService;
 use App\Services\PurchaseService;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -48,6 +50,7 @@ class PurchaseList extends Component
     #[Locked]
     public ?int $purchaseId = null;
     public array $receiveQty = [];
+    public array $receiveSerials = []; // item id => one serial per line
     public string $receiveItemSearch = '';
     public array $payment = [];
 
@@ -278,18 +281,82 @@ class PurchaseList extends Component
     public function fillRemainingForMatching(): void
     {
         foreach ($this->filteredReceiveItems() as $item) {
-            $this->receiveQty[$item->id] = max(0, (int) $item->quantity - (int) $item->received_qty);
+            // serial items must be scanned one by one
+            if (! $item->variant?->product?->has_serial) {
+                $this->receiveQty[$item->id] = max(0, (int) $item->quantity - (int) $item->received_qty);
+            }
         }
     }
 
     public function clearReceiveQuantities(): void
     {
         $this->receiveQty = array_map(fn() => 0, $this->receiveQty);
+        $this->receiveSerials = [];
+        $this->resetValidation();
+    }
+
+    /**
+     * For serial products the quantity is the number of serials typed.
+     * Returns [item id => serials] and fixes $lines to match.
+     */
+    private function checkSerials(array &$lines): array
+    {
+        $items = $this->current->items->keyBy('id');
+        $visible = $this->filteredReceiveItems()->pluck('id')->flip();
+        $serials = [];
+        $errors = [];
+
+        // drop typed quantities for serial items: only the serials count
+        $lines = array_values(array_filter($lines, fn($l) => ! $items->get($l['item_id'])?->variant?->product?->has_serial));
+
+        foreach ($items as $id => $item) {
+            if (! $item->variant?->product?->has_serial || ! $visible->has($id)) {
+                continue;
+            }
+
+            $list = collect(preg_split('/\R/', (string) ($this->receiveSerials[$id] ?? '')))
+                ->map(fn($s) => trim($s))->filter(fn($s) => $s !== '')->values();
+
+            if ($list->isEmpty()) {
+                continue;
+            }
+
+            $left = (int) $item->quantity - (int) $item->received_qty;
+
+            if ($list->count() > $left) {
+                $errors["receiveSerials.$id"] = __(':name: at most :count serial numbers.', ['name' => $item->variant->product->name_en, 'count' => $left]);
+            } elseif ($list->contains(fn($s) => mb_strlen($s) > 255)) {
+                $errors["receiveSerials.$id"] = __('Serial numbers') . ': max 255';
+            } else {
+                $serials[$id] = $list->all();
+                $lines[] = ['item_id' => (int) $id, 'quantity' => $list->count()];
+            }
+        }
+
+        $all = collect($serials)->flatten();
+        $repeated = $all->map(fn($s) => mb_strtolower($s))->duplicates();
+        $taken = $all->isEmpty() ? collect() : SerialNumber::where('client_id', $this->clientId)
+            ->whereIn('serial_number', $all->all())->pluck('serial_number');
+
+        foreach ($serials as $id => $list) {
+            if (collect($list)->contains(fn($s) => $repeated->contains(mb_strtolower($s)))) {
+                $errors["receiveSerials.$id"] = __('A serial number is entered twice.');
+            } elseif ($found = $taken->intersect($list)->implode(', ')) {
+                $errors["receiveSerials.$id"] = __('Already exists: :list', ['list' => $found]);
+            }
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $serials;
     }
 
     public function receive(PurchaseService $service): void
     {
         $p = $this->findOwn($this->purchaseId);
+        $this->resetValidation();
         $this->validate(['receiveQty.*' => ['required', 'integer', 'min:0']]);
 
         // while searching, only the rows on screen are received
@@ -300,13 +367,37 @@ class PurchaseList extends Component
             ->map(fn($qty, $id) => ['item_id' => (int) $id, 'quantity' => (int) $qty])
             ->values()->all();
 
+        $serials = $this->checkSerials($lines);
+
         if (! $lines) {
             $this->toast('warning', __('Enter at least one quantity.'));
 
             return;
         }
 
-        if ($this->attempt(fn() => $service->receive($p, $lines, auth()->id()), __('Stock received.'))) {
+        $items = $this->current->items->keyBy('id');
+
+        // stock and serials are saved together, or not at all
+        $save = fn() => DB::transaction(function () use ($service, $p, $lines, $serials, $items) {
+            $service->receive($p, $lines, auth()->id());
+
+            foreach ($serials as $id => $list) {
+                $item = $items[$id];
+
+                foreach ($list as $serial) {
+                    SerialNumber::create([
+                        'client_id' => $p->client_id,
+                        'variant_id' => $item->variant_id,
+                        'location_id' => $p->location_id,
+                        'serial_number' => $serial,
+                        'status' => SerialNumber::IN_STOCK,
+                        'cost_price' => round((float) $item->unit_cost * (float) $p->exchange_rate, 2),
+                    ]);
+                }
+            }
+        });
+
+        if ($this->attempt($save, __('Stock received.'))) {
             PurchaseTelegramMessage::send($p, 'received', ['received' => $lines]);
             $this->closeModal();
         }
@@ -387,7 +478,7 @@ class PurchaseList extends Component
 
     public function closeModal(): void
     {
-        $this->reset(['modal', 'purchaseId', 'receiveQty', 'payment', 'receiveItemSearch']);
+        $this->reset(['modal', 'purchaseId', 'receiveQty', 'receiveSerials', 'payment', 'receiveItemSearch']);
         $this->resetValidation();
         unset($this->current);
     }

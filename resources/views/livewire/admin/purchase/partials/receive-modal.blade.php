@@ -64,8 +64,10 @@
                 <div wire:key="rg-{{ $key }}" x-show="tab === '{{ $key }}'" class="pk-list">
                     @foreach ($rows as $item)
                         @php $left = max(0, (int) $item->quantity - (int) $item->received_qty); @endphp
-                        <div wire:key="receive-{{ $item->id }}" title="{{ $item->variant?->sku }}" class="pk-tile"
-                            :style="parseInt($wire.receiveQty[{{ $item->id }}]) > 0 ?
+                        @php $serial = (bool) $item->variant?->product?->has_serial; @endphp
+                        <div wire:key="receive-{{ $item->id }}" title="{{ $item->variant?->sku }}"
+                            class="pk-tile {{ $serial && $left > 0 ? 'pk-all' : '' }}"
+                            :style="parseInt($wire.receiveQty[@js($item->id)]) > 0 ?
                                 'background: rgba(99, 102, 241, .14); border-color: #6366f1' : ''">
                             <div class="flex items-baseline justify-between gap-2">
                                 <span
@@ -73,19 +75,35 @@
                                 <span class="truncate text-xs text-slate-500">{{ __('Received') }}
                                     {{ $item->received_qty }}/{{ $item->quantity }}</span>
                             </div>
-                            @if ($left > 0)
+                            @if ($left > 0 && $serial)
+                                <textarea rows="4" wire:model="receiveSerials.{{ $item->id }}"
+                                    placeholder="{{ __('One serial number per line, or scan') }}" aria-label="{{ __('Serial numbers') }}"
+                                    class="pf-input font-mono text-sm"
+                                    @input="$wire.receiveQty[@js($item->id)] = $el.value.split('\n').filter(line => line.trim()).length"></textarea>
+                                <p class="text-xs font-semibold"
+                                    :class="(parseInt($wire.receiveQty[@js($item->id)]) || 0) >
+                                    {{ $left }} ? 'text-rose-500' : 'text-slate-500'">
+                                    <span x-text="parseInt($wire.receiveQty[@js($item->id)]) || 0"></span>
+                                    / {{ $left }} {{ __('Serial numbers') }}
+                                </p>
+                                @error("receiveSerials.{$item->id}")
+                                    <p class="{{ $err }}">{{ $message }}</p>
+                                @enderror
+                            @elseif ($left > 0)
                                 <div class="pk-step">
-                                    <button type="button" @click="add({{ $item->id }}, -1, {{ $left }})"
+                                    <button type="button"
+                                        @click="add(@js($item->id), -1, {{ $left }})"
                                         aria-label="-">−</button>
                                     <input type="number" min="0" max="{{ $left }}" inputmode="numeric"
                                         wire:model="receiveQty.{{ $item->id }}" @focus="$el.select()"
-                                        @blur="if ($el.value === '') $wire.receiveQty[{{ $item->id }}] = 0"
+                                        @blur="if ($el.value === '') $wire.receiveQty[@js($item->id)] = 0"
                                         aria-label="{{ __('Qty') }} {{ $item->variant?->size?->name_en }}">
-                                    <button type="button" @click="add({{ $item->id }}, 1, {{ $left }})"
+                                    <button type="button"
+                                        @click="add(@js($item->id), 1, {{ $left }})"
                                         aria-label="+">+</button>
                                 </div>
                                 <button type="button"
-                                    @click="$wire.receiveQty[{{ $item->id }}] = {{ $left }}"
+                                    @click="$wire.receiveQty[@js($item->id)] = {{ $left }}"
                                     class="text-xs font-semibold text-indigo-500">{{ __('All') }}
                                     {{ $left }}</button>
                             @else

@@ -15,7 +15,7 @@
 
     $card = 'rounded-2xl bg-white ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10';
     $input =
-        'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 focus:bg-white focus:ring-2 focus:ring-indigo-500 disabled:opacity-60 dark:[color-scheme:dark] [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:focus:bg-slate-800';
+        'w-full rounded-xl border-0 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-slate-200 transition placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-slate-800/60 dark:text-white dark:ring-white/10 dark:placeholder:text-slate-500 dark:focus:bg-slate-800';
     $label = 'mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300';
     $primary =
         'inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/30 hover:brightness-110 disabled:opacity-60';
@@ -524,7 +524,8 @@
                             class="space-y-1 rounded-2xl p-4 text-sm text-slate-700 ring-1 ring-slate-200/70 dark:text-slate-200 dark:ring-white/10">
                             <p>{{ __('Opening cash') }}: <b>{{ $money($s->opening_cash) }}</b></p>
                             <p>{{ __('Expected in drawer') }}:
-                                <b>{{ $money($s->expected_cash ?? $sum['expected_cash']) }}</b></p>
+                                <b>{{ $money($s->expected_cash ?? $sum['expected_cash']) }}</b>
+                            </p>
                             @unless ($isOpen)
                                 <p>{{ __('Counted cash') }}: <b>{{ $money($s->closing_cash) }}</b></p>
                                 <p>{{ __('Difference') }}: <b>{{ $money($s->difference) }}</b></p>

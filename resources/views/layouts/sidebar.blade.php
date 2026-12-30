@@ -36,59 +36,69 @@
         'system' => ['System', 'ប្រព័ន្ធ'],
     ];
     $lastSection = null;
-
-    // Master admin = no client, or any role flagged is_platform.
+ 
     $user = auth()->user();
     $isMaster = $user->client_id === null || $user->roles->contains('is_platform', true);
     $brand = $isMaster ? 'Master Admin' : $user->client?->name ?? config('app.name');
     $lower = fn(array $m) => mb_strtolower($m['name_en'] . ' ' . $m['name_kh']);
-
-    // Fixed row height keeps icons centred when the rail is collapsed.
     $row =
         'group relative flex items-center gap-3 h-11 px-3 rounded-xl text-[14px] font-medium text-slate-500 ' .
         'transition-colors hover:bg-slate-100 hover:text-slate-900 ' .
         'dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-white ' .
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500';
-
-    // ONE active style for every level: indigo tint + indigo icon. Pages also get an accent bar.
     $on = '!bg-indigo-50 !text-indigo-700 font-semibold dark:!bg-indigo-500/15 dark:!text-indigo-300';
     $onIcon = 'text-indigo-600 dark:text-indigo-400';
     $bar =
         "before:absolute before:left-0 before:top-2.5 before:bottom-2.5 before:w-1 before:rounded-full before:bg-indigo-600 before:content-['']";
 @endphp
 
-{{--
-    Alpine scope comes from layouts/app.blade.php:
-      collapsed, expanded, hover, sidebarOpen
-    `expanded` is true when the sidebar is pinned open OR the pointer is over it.
-    Collapsing only applies on desktop (lg:). Mobile is always a full drawer.
---}}
 @php
     $openIndex = collect($menus)
         ->values()
         ->search(fn($m) => collect($m['children'])->contains(fn($c) => $active($c['route_name'])));
+
+         $client = auth()->user()?->client;
+
+    $clientName = $client?->name_en ?? config('app.name');
+    $clientLogo = $client?->logo
+        ? \App\Services\ImageUploadService::url($client->logo)
+        : null;
 @endphp
 
 <div class="contents" x-data="{ q: '', openId: @js($openIndex) }" x-effect="if (!expanded) q = ''">
-
-    {{-- Brand: logo, POS name, then who is signed in --}}
     <a href="{{ $href('admin.dashboard') }}" wire:navigate
-        class="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4 dark:border-white/10"
-        :class="!expanded ? 'lg:justify-center lg:px-0' : ''">
-        <span
-            class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:ring-white/10">
-            @if ($isMaster)
-                <img src="{{ asset('assets/img/logo.jpg') }}" alt="Logo" class="size-full object-contain">
-            @else
-                <span class="text-base font-bold text-indigo-600">{{ mb_strtoupper(mb_substr($brand, 0, 1)) }}</span>
-            @endif
+    class="flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 px-4 dark:border-white/10"
+    :class="!expanded ? 'lg:justify-center lg:px-0' : ''">
+
+    <span
+        class="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-white ring-1 ring-slate-200 dark:ring-white/10">
+
+        @if ($isMaster)
+            <img src="{{ asset('assets/img/logo.jpg') }}" alt="Logo"
+                class="size-full object-contain">
+        @elseif ($clientLogo)
+            <img src="{{ $clientLogo }}" alt="{{ $clientName }}"
+                class="size-full object-contain">
+        @else
+            <span class="text-base font-bold text-indigo-600">
+                {{ mb_strtoupper(mb_substr($clientName, 0, 1)) }}
+            </span>
+        @endif
+
+    </span>
+
+    <span class="min-w-0 leading-tight" :class="!expanded ? 'lg:hidden' : ''">
+
+        <span class="block truncate text-[15px] font-bold text-slate-900 dark:text-white">
+            {{ $isMaster ? config('app.name') : $clientName }}
         </span>
-        <span class="min-w-0 leading-tight" :class="!expanded ? 'lg:hidden' : ''">
-            <span
-                class="block truncate text-[15px] font-bold text-slate-900 dark:text-white">{{ config('app.name') }}</span>
-            <span class="block truncate text-xs text-slate-500 dark:text-slate-400">{{ $brand }}</span>
+
+        <span class="block truncate text-xs text-slate-500 dark:text-slate-400">
+            {{ $isMaster ? 'Platform Administrator' : ($client?->name_kh ?? $clientName) }}
         </span>
-    </a>
+
+    </span>
+</a>
 
     {{-- Menu search: the border is on the wrapper, the input itself has none --}}
     <div class="shrink-0 px-3 pt-3" :class="!expanded ? 'lg:hidden' : ''">

@@ -28,6 +28,7 @@ class Product extends Model
         'base_price',
         'is_active',
         'type',
+        'has_serial',
         'image_link',
     ];
 
