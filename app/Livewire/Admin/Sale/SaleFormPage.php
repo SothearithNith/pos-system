@@ -440,7 +440,7 @@ public function hold(SaleService $service): void
             DB::table('quotations')->where('id', $this->quotationId)->where('client_id', $this->scopedClientId)->update(['status' => 'converted', 'updated_at' => now()]);
         }
 
-$this->flashToast($sale->status === 'hold'
+        $this->flashToast($sale->status === 'hold'
             ? __('Sale :no saved on hold.', ['no' => $sale->invoice_no])
             : __('Sale :no completed.', ['no' => $sale->invoice_no]));
 
