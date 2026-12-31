@@ -24,13 +24,14 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 #[Layout('layouts.app')]
 #[Title('Purchase Orders')]
 class PurchaseList extends Component
 {
-    use WithPagination, UsesExchangeRate, WithAlerts;
+    use WithPagination, WithFileUploads, UsesExchangeRate, WithAlerts;
 
     private const OPEN = ['ordered', 'partial', 'received'];
 
@@ -53,6 +54,7 @@ class PurchaseList extends Component
     public array $receiveSerials = []; // item id => one serial per line
     public string $receiveItemSearch = '';
     public array $payment = [];
+    public $paymentFile = null; // receipt for the payment being added
 
     public function mount(): void
     {
@@ -142,6 +144,12 @@ class PurchaseList extends Component
         }
 
         return null;
+    }
+
+    /** Link to an uploaded payment receipt. */
+    public function fileUrl(string $path): string
+    {
+        return Str::startsWith($path, ['http://', 'https://']) ? $path : app(ImageUploadService::class)->url($path);
     }
 
     public function filteredReceiveItems()
@@ -446,6 +454,7 @@ class PurchaseList extends Component
         $this->payment['amount'] = round($amount, $currency === 'KHR' ? -2 : 2);
         $this->resetValidation();
     }
+
     public function fillFullAmount(): void
     {
         $p = $this->current;
@@ -472,12 +481,13 @@ class PurchaseList extends Component
         $this->payment['amount'] = round($due, $currency === 'KHR' ? -2 : 2);
         $this->resetValidation('payment.amount');
     }
+
     public function updatedPaymentKhrRate(): void
     {
         $this->setPayCurrency($this->payment['currency']);
     }
 
-    public function pay(PurchaseService $service): void
+    public function pay(PurchaseService $service, ImageUploadService $uploads): void
     {
         $p = $this->findOwn($this->purchaseId);
 
@@ -488,6 +498,7 @@ class PurchaseList extends Component
             'payment.khr_rate' => ['required', 'numeric', 'gt:0'],
             'payment.reference_no' => ['nullable', 'string', 'max:255'],
             'payment.paid_at' => ['nullable', 'date'],
+            'paymentFile' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ])['payment'];
 
         $data['exchange_rate_id'] = $this->rateId($data['khr_rate']);
@@ -504,15 +515,59 @@ class PurchaseList extends Component
 
             return;
         }
-        if ($this->attempt(fn() => $service->pay($p, $data, auth()->id()), __('Payment added.'))) {
-            PurchaseTelegramMessage::send($p, 'paid', ['payment' => $data]);
-            $this->closeModal();
+
+        $path = $this->paymentFile ? $uploads->upload($this->paymentFile, 'purchases/payments') : null;
+
+        // upload() gives back an empty string when storage refuses the file
+        if ($this->paymentFile && ! $path) {
+            $this->addError('paymentFile', __('The file could not be uploaded. Try again.'));
+
+            return;
         }
+
+        // the payment and its file are saved together, or not at all
+        $save = fn() => DB::transaction(function () use ($service, $p, $data, $path) {
+            $this->scoped()->lockForUpdate()->findOrFail($p->id);
+            $before = $p->payments()->pluck('id');
+
+            $service->pay($p, $data, auth()->id());
+
+            if ($path) {
+                $new = $p->payments()->whereNotIn('id', $before)->get();
+
+                if ($new->count() !== 1) {
+                    throw new StockException('The file could not be linked to the payment.');
+                }
+
+                $new->first()->forceFill(['attachment' => $path])->save();
+            }
+        });
+
+        try {
+            $saved = $this->attempt($save, __('Payment added.'));
+        } catch (\Throwable $e) {
+            if ($path) {
+                $uploads->delete($path);
+            }
+
+            throw $e;
+        }
+
+        if (! $saved) {
+            if ($path) {
+                $uploads->delete($path);
+            }
+
+            return;
+        }
+
+        PurchaseTelegramMessage::send($p, 'paid', ['payment' => $data]);
+        $this->closeModal();
     }
 
     public function closeModal(): void
     {
-        $this->reset(['modal', 'purchaseId', 'receiveQty', 'receiveSerials', 'payment', 'receiveItemSearch']);
+        $this->reset(['modal', 'purchaseId', 'receiveQty', 'receiveSerials', 'payment', 'paymentFile', 'receiveItemSearch']);
         $this->resetValidation();
         unset($this->current);
     }
