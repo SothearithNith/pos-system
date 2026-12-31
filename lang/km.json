@@ -30,8 +30,6 @@
     "Remember me": "ចងចាំខ្ញុំ",
     "Login": "ចូលប្រើ",
     "Signing in...": "កំពុងចូល...",
-    "Run your whole shop from one screen.": "គ្រប់គ្រងហាងរបស់អ្នកទាំងមូលពីអេក្រង់តែមួយ។",
-    "Sell, track stock and manage purchases without switching tools.": "លក់ តាមដានស្តុក និងគ្រប់គ្រងការទិញ ដោយមិនចាំបាច់ប្តូរឧបករណ៍។",
     "Sales & Cash": "ការលក់ និងសាច់ប្រាក់",
     "Inventory": "ស្តុកទំនិញ",
     "Purchasing": "ការទិញចូល",
@@ -1694,5 +1692,16 @@
     "scanned": "បានស្កេន",
     "arrived": "បានមកដល់",
     "Receiving now": "កំពុងទទួល",
-    "Click to choose, type to search, or scan": "ចុចដើម្បីជ្រើសរើស វាយអក្សរដើម្បីស្វែងរក ឬស្កេន"
+    "Click to choose, type to search, or scan": "ចុចដើម្បីជ្រើសរើស វាយអក្សរដើម្បីស្វែងរក ឬស្កេន",
+    "Caps Lock is on": "Caps Lock កំពុងបើក",
+    "Login successful.": "ចូលប្រើបានជោគជ័យ។",
+    "Login restricted": "ការចូលប្រើត្រូវបានរឹតបន្តឹង",
+    "Your account is inactive.": "គណនីរបស់អ្នកត្រូវបានផ្អាក។",
+    "Your shop account is inactive.": "គណនីហាងរបស់អ្នកត្រូវបានផ្អាក។",
+    "Your shop has no active plan.": "ហាងរបស់អ្នកមិនមានគម្រោងដែលកំពុងដំណើរការទេ។",
+    "Your subscription has expired.": "ការជាវរបស់អ្នកបានផុតកំណត់ហើយ។",
+    "Too many attempts": "ព្យាយាមច្រើនដងពេក",
+    "Try again in :seconds seconds.": "សូមព្យាយាមម្ដងទៀតក្នុងរយៈពេល :seconds វិនាទី។",
+    "Run your whole shop from one screen.": "គ្រប់គ្រងហាងទាំងមូលពីអេក្រង់តែមួយ។",
+    "Sell, track stock and manage purchases without switching tools.": "លក់ តាមដានស្តុក និងគ្រប់គ្រងការទិញ ដោយមិនចាំបាច់ប្ដូរកម្មវិធី។"
 }

@@ -2,13 +2,13 @@
 
 namespace App\Livewire;
 
-use App\Models\User;
 use App\Livewire\Concerns\WithAlerts;
+use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth as AuthFacade;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Validate;
@@ -31,104 +31,86 @@ class Auth extends Component
     public function login()
     {
         $this->validate();
+        if ($this->isRateLimited()) {
+            return;
+        }
 
-        $this->ensureIsNotRateLimited();
-
-        $user = User::with('client')
+        $user = User::with('client.plan')
             ->where('username', $this->username)
             ->first();
 
-        // Invalid username or password
         if (! $user || ! Hash::check($this->password, $user->password)) {
             RateLimiter::hit($this->throttleKey());
-
-            $this->alert(
-                'error',
-                __('Login failed'),
-                __('Wrong username or password.')
-            );
+            $this->reset('password');
+            $this->alert('error', __('Login failed'), __('Wrong username or password.'));
 
             return;
         }
 
-        // Check account status
         if ($message = $this->accountError($user)) {
-            $this->alert(
-                'warning',
-                __('Login restricted'),
-                __($message)
-            );
+            $this->reset('password');
+            $this->alert('warning', __('Login restricted'), $message);
 
             return;
         }
 
-        // Successful login
         RateLimiter::clear($this->throttleKey());
 
         AuthFacade::login($user, $this->remember);
-
         session()->regenerate();
 
-        $this->toast(
-            'success',
-            __('Login successful.')
-        );
+        $this->toast('success', __('Login successful.'));
 
         return $this->redirectIntended('/admin/dashboard', navigate: true);
     }
 
+    /** Returns why this user may not sign in, or null if they may. */
     private function accountError(User $user): ?string
     {
         if (! $user->is_active) {
-            return 'Your account is inactive.';
+            return __('Your account is inactive.');
         }
 
-        // Platform admin has no client.
-        // Other users need an active, non-expired client.
-        if ($user->client_id) {
-            $client = $user->client;
+        // Platform admin has no client, so there is no plan to check.
+        if (! $user->client_id) {
+            return null;
+        }
 
-            if (! $client || ! $client->is_active) {
-                return 'Your shop account is inactive.';
-            }
+        $client = $user->client;
 
-            if ($client->expired_at && $client->expired_at->isPast()) {
-                return 'Your subscription has expired.';
-            }
+        if (! $client || ! $client->is_active) {
+            return __('Your shop account is inactive.');
+        }
+
+        if (! $client->plan || ! $client->plan->is_active) {
+            return __('Your shop has no active plan.');
+        }
+
+        // Valid through the whole expiry day. Empty means no expiry.
+        if ($client->plan_expires_at
+            && Carbon::parse($client->plan_expires_at)->endOfDay()->isPast()) {
+            return __('Your subscription has expired.');
         }
 
         return null;
     }
 
-    protected function ensureIsNotRateLimited(): void
+    protected function isRateLimited(): bool
     {
         if (! RateLimiter::tooManyAttempts($this->throttleKey(), 5)) {
-            return;
+            return false;
         }
 
-        $seconds = RateLimiter::availableIn($this->throttleKey());
+        $this->alert('error', __('Too many attempts'), __('Try again in :seconds seconds.', [
+            'seconds' => RateLimiter::availableIn($this->throttleKey()),
+        ]));
 
-        $this->alert(
-            'error',
-            __('Too many attempts'),
-            __("Try again in :seconds seconds.", [
-                'seconds' => $seconds
-            ])
-        );
-
-        // Stop login processing.
-        throw ValidationException::withMessages([
-            'username' => __("Try again in :seconds seconds.", [
-                'seconds' => $seconds
-            ])
-        ]);
+        return true;
     }
 
     protected function throttleKey(): string
     {
-        return Str::transliterate(
-            Str::lower($this->username) . '|' . request()->ip()
-        );
+        return Str::transliterate(Str::lower($this->username).'|'.request()->ip());
     }
 
     public function render()
