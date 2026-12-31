@@ -1703,5 +1703,19 @@
     "Too many attempts": "ព្យាយាមច្រើនដងពេក",
     "Try again in :seconds seconds.": "សូមព្យាយាមម្ដងទៀតក្នុងរយៈពេល :seconds វិនាទី។",
     "Run your whole shop from one screen.": "គ្រប់គ្រងហាងទាំងមូលពីអេក្រង់តែមួយ។",
-    "Sell, track stock and manage purchases without switching tools.": "លក់ តាមដានស្តុក និងគ្រប់គ្រងការទិញ ដោយមិនចាំបាច់ប្ដូរកម្មវិធី។"
+    "Sell, track stock and manage purchases without switching tools.": "លក់ តាមដានស្តុក និងគ្រប់គ្រងការទិញ ដោយមិនចាំបាច់ប្ដូរកម្មវិធី។",
+    "Expense Categories": "ប្រភេទចំណាយ",
+    "Group your expenses so reports are easy to read.": "ចាត់ក្រុមចំណាយ ដើម្បីឱ្យរបាយការណ៍ងាយអាន។",
+    "Edit category": "កែប្រភេទ",
+    "Search categories…": "ស្វែងរកប្រភេទ…",
+    "Category created.": "បានបង្កើតប្រភេទ។",
+    "Category updated.": "បានកែប្រែប្រភេទ។",
+    "Category deleted.": "បានលុបប្រភេទ។",
+    "Success": "ជោគជ័យ",
+    "Category name": "ឈ្មោះប្រភេទ",
+    "Update category details.": "កែប្រែព័ត៌មានប្រភេទ។",
+    "Add a new category to organize expenses.": "បន្ថែមប្រភេទថ្មី ដើម្បីរៀបចំចំណាយ។",
+    "The client cannot be changed after creation.": "មិនអាចប្ដូរអតិថិជនបានទេ បន្ទាប់ពីបង្កើត។",
+    "It will be removed from your list.": "វានឹងត្រូវបានដកចេញពីបញ្ជីរបស់អ្នក។",
+    "Shared with all clients": "ប្រើរួមសម្រាប់អតិថិជនទាំងអស់"
 }
