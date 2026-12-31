@@ -5,8 +5,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
-return new class extends Migration
-{
+return new class () extends Migration {
     public function up(): void
     {
         Schema::create('exchange_rates', function (Blueprint $t) {
@@ -145,7 +144,7 @@ return new class extends Migration
             $t->index('sale_id');
         });
 
-          Schema::create('quotations', function (Blueprint $t) {
+        Schema::create('quotations', function (Blueprint $t) {
             $t->id();
             $t->foreignId('client_id')->constrained()->cascadeOnDelete();
             $t->foreignId('customer_id')->nullable()->constrained()->nullOnDelete();
@@ -172,13 +171,21 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Drop dependent tables first
+        Schema::dropIfExists('sale_returns');
         Schema::dropIfExists('sale_payments');
         Schema::dropIfExists('sale_items');
+
+        // Then drop parent tables
         Schema::dropIfExists('sales');
+
+        Schema::dropIfExists('quotations');
+
+        // Cash register dependencies
         Schema::dropIfExists('cash_shifts');
         Schema::dropIfExists('cash_registers');
+
+        // Exchange rates
         Schema::dropIfExists('exchange_rates');
-        Schema::dropIfExists('quotations');
-        Schema::dropIfExists('sale_returns');
     }
 };
