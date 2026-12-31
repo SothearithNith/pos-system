@@ -37,18 +37,24 @@ set -e
 
 cd /var/www/html
 
-echo "Starting Laravel application..."
+echo "=================================="
+echo "Starting Laravel POS"
+echo "=================================="
 
-# Run database migrations when enabled
+# Clear stale configuration cache
+php artisan config:clear
+
+# Run migrations
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     echo "Running database migrations..."
 
     php artisan migrate --force
 
-    echo "Database migrations completed."
+    echo "Migrations completed successfully."
 else
-    echo "Database migrations skipped."
+    echo "Database migrations disabled."
 fi
 
-# Start Supervisor
+echo "Starting Supervisor..."
+
 exec "$@"
