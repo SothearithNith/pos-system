@@ -29,7 +29,7 @@ RUN composer dump-autoload \
 
 
 # ==========================================================
-# 2. FRONTEND ASSETS (NODE 22 + VITE + TAILWIND)
+# 2. FRONTEND ASSETS
 # ==========================================================
 FROM node:22-slim AS assets
 
@@ -43,21 +43,14 @@ RUN npm ci --no-audit --no-fund
 
 COPY . .
 
-# Copy Composer dependencies only if your Vite configuration
-# requires Laravel's vendor directory.
-# COPY --from=vendor /app/vendor ./vendor
-
 RUN npm run build
 
 
 # ==========================================================
-# 3. PHP 8.4 + NGINX + SUPERVISOR RUNTIME
+# 3. PHP 8.4 RUNTIME
 # ==========================================================
 FROM php:8.4-fpm-alpine AS app
 
-# ----------------------------------------------------------
-# System packages and PHP extensions
-# ----------------------------------------------------------
 RUN apk add --no-cache \
       nginx \
       supervisor \
@@ -98,76 +91,75 @@ RUN apk add --no-cache \
  && apk del .build-deps \
  && rm -rf /tmp/pear /var/cache/apk/*
 
-
-# ----------------------------------------------------------
-# Environment
-# ----------------------------------------------------------
 ENV TZ=Asia/Phnom_Penh
 
 WORKDIR /var/www/html
 
 
-# ----------------------------------------------------------
-# PHP configuration
-# ----------------------------------------------------------
+# ==========================================================
+# 4. PHP CONFIGURATION
+# ==========================================================
 COPY docker/php.ini /usr/local/etc/php/conf.d/zz-app.ini
 
 
-# ----------------------------------------------------------
-# Nginx configuration
-# ----------------------------------------------------------
+# ==========================================================
+# 5. NGINX CONFIGURATION
+# ==========================================================
 COPY docker/nginx.conf /etc/nginx/http.d/default.conf
 
 
-# ----------------------------------------------------------
-# Supervisor configuration
-# ----------------------------------------------------------
+# ==========================================================
+# 6. SUPERVISOR CONFIGURATION
+# ==========================================================
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 
-# ----------------------------------------------------------
-# Entrypoint
-# ----------------------------------------------------------
+# ==========================================================
+# 7. ENTRYPOINT
+# ==========================================================
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
-RUN sed -i 's/\r$//' \
-      /usr/local/bin/entrypoint.sh \
-      /etc/supervisor/conf.d/supervisord.conf \
-      /etc/nginx/http.d/default.conf \
- && chmod +x /usr/local/bin/entrypoint.sh
+RUN sed -i '1s/^\xEF\xBB\xBF//' /usr/local/bin/entrypoint.sh \
+ && sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
+ && sed -i 's/\r$//' /etc/supervisor/conf.d/supervisord.conf \
+ && sed -i 's/\r$//' /etc/nginx/http.d/default.conf \
+ && chmod 755 /usr/local/bin/entrypoint.sh
 
 
-# ----------------------------------------------------------
-# Application source
-# ----------------------------------------------------------
+# ==========================================================
+# 8. APPLICATION SOURCE
+# ==========================================================
 COPY --chown=www-data:www-data . .
 
 
-# ----------------------------------------------------------
-# Composer dependencies
-# ----------------------------------------------------------
+# ==========================================================
+# 9. COMPOSER DEPENDENCIES
+# ==========================================================
 COPY --from=vendor \
      --chown=www-data:www-data \
      /app/vendor ./vendor
 
 
-# ----------------------------------------------------------
-# Vite production assets
-# ----------------------------------------------------------
+# ==========================================================
+# 10. VITE ASSETS
+# ==========================================================
 COPY --from=assets \
      --chown=www-data:www-data \
      /app/public/build ./public/build
 
 
-# ----------------------------------------------------------
-# Laravel storage and cache permissions
-# ----------------------------------------------------------
+# ==========================================================
+# 11. STORAGE AND PERMISSIONS
+# ==========================================================
 RUN mkdir -p \
       storage/framework/cache \
       storage/framework/sessions \
       storage/framework/views \
       storage/logs \
+      storage/app/public \
+      storage/app/private \
       bootstrap/cache \
+      /run/nginx \
  && chown -R www-data:www-data \
       storage \
       bootstrap/cache \
@@ -176,14 +168,14 @@ RUN mkdir -p \
       bootstrap/cache
 
 
-# ----------------------------------------------------------
-# Laravel package discovery
-# ----------------------------------------------------------
-RUN php artisan package:discover --ansi || true
+# ==========================================================
+# 12. LARAVEL PACKAGE DISCOVERY
+# ==========================================================
+RUN php artisan package:discover --ansi
 
 
 # ==========================================================
-# 4. PORT AND HEALTH CHECK
+# 13. PORT AND HEALTH CHECK
 # ==========================================================
 EXPOSE 80
 
@@ -191,12 +183,12 @@ HEALTHCHECK --interval=30s \
             --timeout=5s \
             --start-period=40s \
             --retries=3 \
-    CMD curl -fs http://localhost:${PORT:-80}/up || exit 1
+    CMD curl -fs "http://127.0.0.1:${PORT:-80}/up" || exit 1
 
 
 # ==========================================================
-# 5. START APPLICATION
+# 14. START APPLICATION
 # ==========================================================
-ENTRYPOINT ["entrypoint.sh"]
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
+CMD ["supervisord", "-n", "-c", "/etc/supervisor/conf.d/supervisord.conf"]
