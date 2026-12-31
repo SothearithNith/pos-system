@@ -14,7 +14,9 @@ class ComboResolver
     {
         $combo->loadMissing('product.comboItems.variant.product', 'product.comboItems.variant.size', 'product.comboItems.variant.color');
 
+        // saved order: the first option of a choice line is the included one
         return $combo->product->comboItems->filter(fn ($i) => $i->variant)
+            ->sortBy('id')
             ->groupBy(fn ($i) => $i->group_no ?? "v{$i->variant_id}");
     }
 
@@ -41,6 +43,8 @@ class ComboResolver
                 'quantity' => (int) $row->quantity,
                 'label' => collect([$v->product?->name_en, $v->color?->name_en, $v->size?->name_en])->filter()->implode(' / '),
                 'cost' => (float) $v->cost_price,
+                // added to the set price, per piece
+                'extra' => round(max(0, (float) $v->price - (float) $rows->first()->variant->price), 2),
                 'service' => (int) ($v->product?->type ?? 0) === 1,
             ];
         }

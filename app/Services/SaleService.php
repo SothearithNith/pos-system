@@ -317,7 +317,6 @@ class SaleService
                 continue;
             }
 
-
             $this->stock->move(
                 clientId: $sale->client_id,
                 locationId: $sale->location_id,
@@ -499,17 +498,21 @@ class SaleService
                 throw new StockException(($v?->sku ?? $i['variant_id']) . ' is not active.');
             }
 
-            $gross = round($i['quantity'] * (float) $v->price, 2);
+            $price = (float) $v->price;
+            $cost = (float) ($costs[$v->id] ?? 0) ?: (float) $v->cost_price;
+            $parts = null;
+
+            if ((int) ($v->product?->type ?? 0) === 2) {
+                $parts = app(ComboResolver::class)->resolve($v, $i['choices'] ?? [], $strict);
+                // a dearer choice adds its difference to the set price
+                $price = round($price + collect($parts)->sum(fn($p) => $p['extra'] * $p['quantity']), 2);
+                $cost = $cost ?: round(collect($parts)->sum(fn($p) => $p['cost'] * $p['quantity']), 2);
+            }
+
+            $gross = round($i['quantity'] * $price, 2);
             $type = $i['discount_type'] ?? null;
             $value = (float) ($i['discount_value'] ?? 0);
             $discount = $this->off($type, $value, $gross);
-            $cost = (float) ($costs[$v->id] ?? 0) ?: (float) $v->cost_price;
-
-            $parts = null;
-            if ((int) ($v->product?->type ?? 0) === 2) {
-                $parts = app(ComboResolver::class)->resolve($v, $i['choices'] ?? [], $strict);
-                $cost = $cost ?: round(collect($parts)->sum(fn($p) => $p['cost'] * $p['quantity']), 2);
-            }
 
             $lines[] = [
                 'product_id' => $v->product_id,
@@ -521,7 +524,7 @@ class SaleService
                 'combo_choices' => $parts,
                 'sku' => $v->sku,
                 'quantity' => $i['quantity'],
-                'unit_price' => $v->price,
+                'unit_price' => $price,
                 'unit_cost' => $cost,
                 'discount_type' => $discount > 0 ? $type : null,
                 'discount_value' => $discount > 0 ? $value : 0,
@@ -846,7 +849,7 @@ class SaleService
         ];
     }
 
-private function openShift(User $user): CashShift
+    private function openShift(User $user): CashShift
     {
         return CashShift::withoutGlobalScopes()->with('register')
             ->where('cashier_id', $user->id)

@@ -49,7 +49,8 @@
                     </div>
                 @else
                     <div class="{{ $head }}">
-                        <p class="text-sm font-bold text-slate-900 dark:text-white">{{ __('Add items to the set') }}</p>
+                        <p class="text-sm font-bold text-slate-900 dark:text-white">{{ __('Add items to the set') }}
+                        </p>
                     </div>
                 @endif
 
@@ -274,6 +275,7 @@
                                     class="{{ $input }}">
 
                                 @foreach ($line['options'] as $option)
+                                    @php $extra = max(0, $option['price'] - $line['options'][0]['price']); @endphp
                                     <div wire:key="opt-{{ $option['variant_id'] }}"
                                         class="flex items-center gap-2 rounded-lg bg-slate-50 p-1.5 dark:bg-white/5">
                                         @if ($option['image'] ?? null)
@@ -283,8 +285,15 @@
                                             <span class="{{ $noImage }} h-9 w-9"><i
                                                     class="bi bi-image"></i></span>
                                         @endif
+
                                         <span
                                             class="min-w-0 flex-1 text-xs font-medium text-slate-700 dark:text-slate-200">{{ $option['label'] }}</span>
+
+                                        <span
+                                            class="shrink-0 text-xs font-bold {{ $extra > 0 ? 'text-amber-600' : 'text-slate-400' }}">
+                                            {{ $extra > 0 ? '+$' . number_format($extra, 2) : __('Included') }}
+                                        </span>
+
                                         <button type="button"
                                             wire:click="removeComboOption({{ $index }}, '{{ $option['variant_id'] }}')"
                                             aria-label="{{ __('Remove') }}"
@@ -305,7 +314,7 @@
                     </div>
                 @endforelse
             </div>
- 
+
             @if ($comboItems)
                 <div
                     class="flex shrink-0 flex-wrap justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 text-sm font-semibold dark:border-white/10 dark:bg-white/[0.035]">
