@@ -17,10 +17,10 @@ use App\Livewire\Admin\Customer\DiscoutList;
 use App\Livewire\Admin\Customer\GroupCustomerList;
 use App\Livewire\Admin\Customer\PriceGroupList;
 use App\Livewire\Admin\Dashboard;
-use App\Livewire\Admin\Expense\AccountList;
-use App\Livewire\Admin\Expense\ExpenseCategoryList;
-use App\Livewire\Admin\Expense\ExpenseList;
-use App\Livewire\Admin\Expense\IncomeList;
+use App\Livewire\Admin\ExpensesIncome\CashBankList;
+use App\Livewire\Admin\ExpensesIncome\ExpenseCategoryList;
+use App\Livewire\Admin\ExpensesIncome\ExpenseList;
+use App\Livewire\Admin\ExpensesIncome\IncomeList;
 use App\Livewire\Admin\Inventory\StockAdjustmentList;
 use App\Livewire\Admin\Inventory\StockAlertList;
 use App\Livewire\Admin\Inventory\StockCheckDetail;
@@ -158,18 +158,18 @@ Route::middleware(['auth'])
             ->name('suppliers');
 
         // ---------- Expenses & Income ----------
-        // Route::get('/expenses', ExpenseList::class)
-        //     ->middleware('permission:expenses.view')
-        //     ->name('expenses');
-        // Route::get('/expense-categories', ExpenseCategoryList::class)
-        //     ->middleware('permission:expense-categories.view')
-        //     ->name('expense-categories');
-        // Route::get('/incomes', IncomeList::class)
-        //     ->middleware('permission:incomes.view')
-        //     ->name('incomes');
-        // Route::get('/accounts', AccountList::class)
-        //     ->middleware('permission:accounts.view')
-        //     ->name('accounts');
+        Route::get('/expenses', ExpenseList::class)
+            ->middleware('permission:expenses.view')
+            ->name('expenses');
+        Route::get('/expense-categories', ExpenseCategoryList::class)
+            ->middleware('permission:expense-categories.view')
+            ->name('expense-categories');
+        Route::get('/incomes', IncomeList::class)
+            ->middleware('permission:incomes.view')
+            ->name('incomes');
+        Route::get('/accounts', CashBankList::class)
+            ->middleware('permission:accounts.view')
+            ->name('accounts');
 
         // ---------- Inventory ----------
         Route::get('/stocks', StockList::class)
@@ -331,7 +331,7 @@ Route::middleware(['auth'])
                 Route::get('/roles', RoleList::class)
                     ->middleware('permission:roles.view')
                     ->name('roles');
-                Route::get('/activity-logs',  ActivityLogList::class)
+                Route::get('/activity-logs', ActivityLogList::class)
                     ->middleware('permission:activity-logs.view')
                     ->name('activity-logs');
                 Route::get('/system-configuration', SettingPage::class)
@@ -350,6 +350,6 @@ Route::middleware(['auth'])
     });
 
 if (app()->isLocal()) {
-    Route::get('/_errors/{code}', fn(int $code) => abort($code))
+    Route::get('/_errors/{code}', fn (int $code) => abort($code))
         ->whereIn('code', [401, 403, 404, 419, 429, 500, 503]);
 }
