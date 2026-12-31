@@ -23,10 +23,19 @@ mkdir -p storage/framework/cache \
 
 php artisan storage:link --force >/dev/null 2>&1 || true
 
+# Database migrations and seeders
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     echo "Running database migrations..."
+
     php artisan migrate --force
-    echo "Migrations completed successfully."
+
+    if [ "${RUN_SEEDERS:-false}" = "true" ]; then
+        echo "Running database seeders..."
+
+        php artisan db:seed --force
+    fi
+
+    echo "Database setup completed successfully."
 fi
 
 echo "Starting Supervisor..."
