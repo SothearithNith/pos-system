@@ -22,7 +22,8 @@ class DatabaseSeeder extends Seeder
             SupplierSeed::class,
             StockSeeder::class,
             PlanSeeder::class,
-            CambodiaTaxSeeder::class
+            CambodiaTaxSeeder::class,
+            ExpenseCategorySeeder::class
         ]);
     }
 }
