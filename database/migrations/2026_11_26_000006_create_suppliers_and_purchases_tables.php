@@ -72,6 +72,7 @@ return new class extends Migration
             $t->foreignId('exchange_rate_id')->nullable()->constrained('exchange_rates')->nullOnDelete();
             $t->decimal('amount_base', 12, 2);
             $t->string('reference_no')->nullable();
+             $t->string('attachment')->nullable();
             $t->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $t->timestamp('paid_at')->useCurrent();
             $t->timestamps();
