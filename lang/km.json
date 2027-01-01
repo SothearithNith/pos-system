@@ -253,6 +253,10 @@
     "New purchase": "ការទិញថ្មី",
     "Stock location": "ទីតាំងស្តុក",
     "Exchange Rates": "អត្រាប្តូរប្រាក់",
+    "selected": "បានជ្រើសរើស",
+    ":count new version(s) will be created": "នឹងបង្កើតប្រភេទថ្មីចំនួន :count",
+    "Pick a color or a size to continue.": "ជ្រើសរើសពណ៌ ឬទំហំ ដើម្បីបន្ត។",
+    "Apply to all": "អនុវត្តទាំងអស់",
     "Purchase": "ការទិញ",
     "Add products": "បន្ថែមផលិតផល",
     "Payments": "ការទូទាត់",
@@ -1797,5 +1801,7 @@
     "Converter": "ឧបករណ៍បំប្លែង",
     "per 1 USD": "ក្នុង 1 ដុល្លារ",
     "USD": "ដុល្លារ",
-    "KHR": "រៀល"
+    "KHR": "រៀល",
+    "Add items to the set": "បន្ថែមទំនិញទៅក្នុងឈុត",
+    "Set name": "ឈ្មោះឈុត"
 }

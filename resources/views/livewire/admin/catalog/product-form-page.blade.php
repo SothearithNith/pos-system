@@ -159,7 +159,7 @@
             </section>
 
             @if ($type === 0)
-                <section class="{{ $card }} space-y-4">
+                <section class="{{ $card }} space-y-5">
                     <h2 class="{{ $title }}">{{ __('Colors and sizes') }}</h2>
 
                     @if ($editingId)
@@ -169,7 +169,9 @@
                             <div class="flex flex-wrap gap-1.5">
                                 @foreach ($existingVariants as $v)
                                     <span
-                                        class="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200">{{ collect([$v->color?->name_en, $v->size?->name_en])->filter()->implode(' / ') ?:__('Standard') }}</span>
+                                        class="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700 dark:bg-white/10 dark:text-slate-200">
+                                        <i class="bi bi-check2 text-emerald-500"></i>
+                                        {{ collect([$v->color?->name_en, $v->size?->name_en])->filter()->implode(' / ') ?:__('Standard') }}</span>
                                 @endforeach
                             </div>
                         </div>
@@ -192,38 +194,76 @@
                         </div>
                     @endif
 
-                    @if ($showBuilder)
-                        @if ($noClient)
-                            <p
-                                class="rounded-xl bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
-                                {{ __('Select a client first.') }}</p>
-                        @else
-                            @foreach ([['colorIds', __('Colors'), $this->colors], ['sizeIds', __('Sizes'), $this->sizes]] as [$field, $heading, $options])
-                                <div>
-                                    <p class="{{ $label }}">{{ $heading }}</p>
-                                    <div class="flex flex-wrap gap-2">
-                                        @forelse ($options as $o)
-                                            @php $code = $o->getAttributes()['code'] ?? null; @endphp
-                                            <label wire:key="{{ $field }}-{{ $o->id }}"
-                                                class="cursor-pointer">
-                                                <input type="checkbox" value="{{ $o->id }}"
-                                                    wire:model.live="{{ $field }}" class="peer sr-only">
-                                                <span class="{{ $chip }}">
-                                                    @if ($isHex($code))
-                                                        <span class="h-3.5 w-3.5 rounded-full ring-1 ring-black/20"
-                                                            style="background-color: {{ $code }}"></span>
-                                                    @endif
-                                                    {{ $o->name_en }}
-                                                </span>
-                                            </label>
-                                        @empty
-                                            <p class="text-xs text-slate-400">{{ __('Nothing added yet.') }}</p>
-                                        @endforelse
-                                    </div>
+                    @if ($showBuilder && $noClient)
+                        <p
+                            class="rounded-xl bg-amber-50 p-3 text-sm text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+                            {{ __('Select a client first.') }}</p>
+                    @elseif ($showBuilder)
+                        {{-- Steps 1 and 2: pick --}}
+                        @foreach ([['colorIds', __('Colors'), $this->colors], ['sizeIds', __('Sizes'), $this->sizes]] as [$field, $heading, $options])
+                            @php $picked = array_map('strval', ${$field}); @endphp
+                            <div wire:key="pick-{{ $field }}" x-data="{ find: '' }" class="space-y-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="pf-step">{{ $loop->iteration }}</span>
+                                    <p class="pf-title">{{ $heading }}</p>
+                                    <span class="text-xs text-slate-500">{{ count($picked) }}
+                                        {{ __('selected') }}</span>
+                                    @if ($options->count())
+                                        @php $all = count($picked) >= $options->count(); @endphp
+                                        <label class="pf-label !mb-0 ml-auto flex cursor-pointer items-center gap-2">
+                                            <input type="checkbox" class="pf-check"
+                                                wire:key="all-{{ $field }}-{{ count($picked) }}"
+                                                @checked($all)
+                                                data-some="{{ $picked && !$all ? 'true' : 'false' }}"
+                                                @change="$wire.set('{{ $field }}', $el.checked ? @js($options->map(fn($o) => (string) $o->id)->values()) : [])">
+                                            {{ __('Select all') }}
+                                        </label>
+                                    @endif
                                 </div>
-                            @endforeach
-                        @endif
+
+                                @if ($options->count() > 10)
+                                    <input type="search" x-model="find" @keydown.enter.prevent
+                                        placeholder="{{ __('Search…') }}"
+                                        class="{{ $input }} !py-1.5 !text-xs">
+                                @endif
+
+                                <div class="flex flex-wrap gap-2">
+                                    @forelse ($options as $o)
+                                        @php $code = $o->getAttributes()['code'] ?? null; @endphp
+                                        <label wire:key="{{ $field }}-{{ $o->id }}"
+                                            class="cursor-pointer"
+                                            x-show="@js(mb_strtolower($o->name_en)).includes(find.toLowerCase())">
+                                            <input type="checkbox" value="{{ $o->id }}"
+                                                wire:model.live="{{ $field }}" class="peer sr-only">
+                                            <span class="pf-chip">
+                                                @if ($isHex($code))
+                                                    <span class="h-4 w-4 rounded-full ring-1 ring-black/20"
+                                                        style="background-color: {{ $code }}"></span>
+                                                @endif
+                                                {{ $o->name_en }}
+                                                @if (in_array((string) $o->id, $picked))
+                                                    <i class="bi bi-check-lg"></i>
+                                                @endif
+                                            </span>
+                                        </label>
+                                    @empty
+                                        <p class="text-xs text-slate-400">{{ __('Nothing added yet.') }}</p>
+                                    @endforelse
+                                </div>
+                            </div>
+                        @endforeach
+
+                        {{-- Live result --}}
+                        <p class="pf-note {{ $combos ? 'pf-note-on' : '' }}">
+                            @if ($combos)
+                                <i class="bi bi-magic"></i>
+                                {{ __(':count new version(s) will be created', ['count' => count($combos)]) }}
+                            @else
+                                <i class="bi bi-hand-index"></i> {{ __('Pick a color or a size to continue.') }}
+                            @endif
+                        </p>
                     @endif
+
                     @if ($showBuilder && !$noClient && $colorIds)
                         <div>
                             <p class="{{ $label }}">{{ __('Photo for each color (all its sizes)') }}</p>
@@ -273,6 +313,7 @@
                             </div>
                         </div>
                     @endif
+
                     @error('hasVariants')
                         <p class="{{ $error }}">{{ $message }}</p>
                     @enderror
@@ -281,12 +322,40 @@
                         <p class="text-xs text-slate-500">
                             {{ __('Empty price uses the selling price. Empty SKU is made for you. Add stock after saving.') }}
                         </p>
+
+                        {{-- Fill one price into every version --}}
+                        @if (count($combos) > 1)
+                            <div wire:key="bulk-{{ md5(implode(',', array_column($combos, 'key'))) }}"
+                                x-data="{ price: '', cost: '', keys: @js(array_column($combos, 'key')) }" class="pf-box flex flex-wrap items-end gap-2">
+                                <label><span class="{{ $label }}">{{ __('Price ($)') }}</span>
+                                    <input type="number" step="0.01" min="0" x-model="price"
+                                        @keydown.enter.prevent class="{{ $input }}"
+                                        style="width: 8rem"></label>
+                                <label><span class="{{ $label }}">{{ __('Buy ($)') }}</span>
+                                    <input type="number" step="0.01" min="0" x-model="cost"
+                                        @keydown.enter.prevent class="{{ $input }}"
+                                        style="width: 8rem"></label>
+                                <button type="button" class="pf-btn"
+                                    @click="keys.forEach(k => {
+                                        if (price !== '') $wire.set('variantData.' + k + '.price', price, false);
+                                        if (cost !== '') $wire.set('variantData.' + k + '.cost', cost, false);
+                                    })">{{ __('Apply to all') }}</button>
+                            </div>
+                        @endif
+
                         <div class="space-y-3">
                             @foreach ($combos as $combo)
-                                @php $key = $combo['key']; @endphp
-                                <div wire:key="combo-{{ $key }}"
-                                    class="rounded-xl p-3 ring-1 ring-slate-200 dark:ring-white/10">
-                                    <p class="mb-2 text-sm font-bold text-slate-900 dark:text-white">
+                                @php
+                                    $key = $combo['key'];
+                                    $swatch = $combo['color']?->code;
+                                @endphp
+                                <div wire:key="combo-{{ $key }}" class="pf-box">
+                                    <p
+                                        class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                                        @if ($isHex($swatch))
+                                            <span class="h-3.5 w-3.5 rounded-full ring-1 ring-black/20"
+                                                style="background-color: {{ $swatch }}"></span>
+                                        @endif
                                         {{ collect([$combo['color']?->name_en, $combo['size']?->name_en])->filter()->implode(' / ') }}
                                     </p>
                                     <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">

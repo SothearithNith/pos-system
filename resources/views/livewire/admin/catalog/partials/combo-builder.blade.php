@@ -5,13 +5,16 @@
 
     $used = collect($comboItems)->flatMap(fn($l) => array_column($l['options'], 'variant_id'))->all();
     $value = collect($comboItems)->sum(fn($l) => max(array_column($l['options'], 'price')) * (int) $l['quantity']);
+    // null = the line has a service, so stock never limits it
     $lineSets = collect($comboItems)->map(
-        fn($l) => intdiv(
-            (int) collect($l['options'])->sum(fn($o) => $setStock[$o['variant_id']] ?? 0),
-            max(1, (int) $l['quantity']),
-        ),
+        fn($l) => collect($l['options'])->contains(fn($o) => $o['service'] ?? false)
+            ? null
+            : intdiv(
+                (int) collect($l['options'])->sum(fn($o) => $setStock[$o['variant_id']] ?? 0),
+                max(1, (int) $l['quantity']),
+            ),
     );
-    $sellable = (int) $lineSets->min();
+    $sellable = $lineSets->min(); // null = nothing in the set is counted
 
     $panel = 'flex max-h-[32rem] min-w-0 flex-col overflow-hidden rounded-2xl ring-1 ring-slate-200 dark:ring-white/10';
     $head =
@@ -71,6 +74,7 @@
                         @php
                             $cover = $srcOf($cp) ?? $cp->variants->map($srcOf)->filter()->first();
                             $picked = $cp->variants->filter(fn($v) => in_array($v->id, $used))->count();
+                            $isService = (int) $cp->type === 1;
                         @endphp
 
                         <div wire:key="cp-{{ $cp->id }}" x-data="{ open: @js($loop->first) }"
@@ -81,7 +85,8 @@
                                     <img src="{{ $cover }}" alt="" loading="lazy"
                                         class="h-11 w-11 shrink-0 rounded-lg object-cover">
                                 @else
-                                    <span class="{{ $noImage }} h-11 w-11"><i class="bi bi-image"></i></span>
+                                    <span class="{{ $noImage }} h-11 w-11"><i
+                                            class="bi {{ $isService ? 'bi-stars' : 'bi-image' }}"></i></span>
                                 @endif
                                 <span
                                     class="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">{{ $cp->name_en }}</span>
@@ -118,7 +123,7 @@
                                                     class="h-14 w-14 shrink-0 rounded-lg object-cover">
                                             @else
                                                 <span class="{{ $noImage }} h-14 w-14"><i
-                                                        class="bi bi-image"></i></span>
+                                                        class="bi {{ $isService ? 'bi-stars' : 'bi-image' }}"></i></span>
                                             @endif
 
                                             <div class="min-w-0 flex-1">
@@ -132,8 +137,8 @@
                                                     <span class="truncate">{{ $name }}</span>
                                                 </p>
                                                 <p
-                                                    class="text-[11px] {{ $stock > 0 ? 'text-slate-400' : 'text-rose-600 dark:text-rose-400' }}">
-                                                    {{ __(':count in stock', ['count' => $stock]) }}
+                                                    class="text-[11px] {{ $isService || $stock > 0 ? 'text-slate-400' : 'text-rose-600 dark:text-rose-400' }}">
+                                                    {{ $isService ? __('Service') : __(':count in stock', ['count' => $stock]) }}
                                                 </p>
                                                 @if ($many)
                                                     <button type="button" @click="sizes = ! sizes"
@@ -212,7 +217,8 @@
                                     <img src="{{ $lead['image'] }}" alt="" loading="lazy"
                                         class="h-14 w-14 rounded-lg object-cover">
                                 @else
-                                    <span class="{{ $noImage }} h-14 w-14"><i class="bi bi-image"></i></span>
+                                    <span class="{{ $noImage }} h-14 w-14"><i
+                                            class="bi {{ $lead['service'] ?? false ? 'bi-stars' : 'bi-image' }}"></i></span>
                                 @endif
                                 <span
                                     class="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">{{ $loop->iteration }}</span>
@@ -222,9 +228,9 @@
                                 <p class="line-clamp-2 text-sm font-semibold text-slate-900 dark:text-white">
                                     {{ $lineName }}</p>
                                 <p
-                                    class="text-[11px] {{ $sets > 0 ? 'text-slate-400' : 'font-semibold text-rose-600 dark:text-rose-400' }}">
+                                    class="text-[11px] {{ $sets === null || $sets > 0 ? 'text-slate-400' : 'font-semibold text-rose-600 dark:text-rose-400' }}">
                                     {{ $choose ? __('Customer chooses') : __('Fixed') }} ·
-                                    {{ __('Enough for :count set(s)', ['count' => $sets]) }}
+                                    {{ $sets === null ? __('No stock needed') : __('Enough for :count set(s)', ['count' => $sets]) }}
                                 </p>
                             </div>
 
@@ -321,8 +327,8 @@
                     <span class="text-slate-700 dark:text-slate-200">{{ __('Items value') }}:
                         ${{ number_format($value, 2) }}</span>
                     <span
-                        class="{{ $sellable > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
-                        {{ __(':count set(s) in stock', ['count' => $sellable]) }}
+                        class="{{ $sellable === null || $sellable > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400' }}">
+                        {{ $sellable === null ? __('No stock needed') : __(':count set(s) in stock', ['count' => $sellable]) }}
                     </span>
                 </div>
             @endif

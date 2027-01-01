@@ -753,82 +753,160 @@ class ProductList extends Component
         $this->resetValidation();
     }
 
-    public function render()
-    {
-        $isPlatform = !$this->scopedClientId;
-        $isGrouped = $isPlatform && $this->clientFilter === '';
-        $focusId = $this->scopedClientId ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null);
-        $base = fn() => $this->scoped()->when($focusId, fn($q, $id) => $q->where('client_id', $id));
 
-        $stats = [
-            'total' => $base()->count(),
-            'active' => $base()->where('is_active', true)->count(),
-            'inactive' => $base()->where('is_active', false)->count(),
-            'variants' => Variant::whereIn('product_id', $base()->select('id'))->count(),
-            'low' => $this->whereStock($base(), 'low')->count(),
-            'out' => $this->whereStock($base(), 'out')->count(),
-        ];
+public function render()
+{
+    $isPlatform = !$this->scopedClientId;
+    $isGrouped = $isPlatform && $this->clientFilter === '';
 
-        $focusClient = $focusId ? Client::with('plan')->find($focusId) : null;
+    $focusId = $this->scopedClientId
+        ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null);
 
-        $products = $this->scoped()
-            ->with(['client', 'category', 'brand'])
-            ->withCount(['variants', 'comboItems'])
-            ->when($this->clientFilter !== '' && $isPlatform, fn($q) => $q->where('client_id', $this->clientFilter))
-            ->when($this->categoryFilter !== '', fn($q) => $q->where('category_id', $this->categoryFilter))
-            ->when($this->typeFilter !== '', fn($q) => $q->where('type', (int)$this->typeFilter))
-            ->when($this->status !== '', fn($q) => $q->where('is_active', $this->status === '1'))
-            ->when($this->stockFilter !== '', fn($q) => $this->whereStock($q, $this->stockFilter))
-            ->when($this->search !== '', function ($q) {
-                $q->where(fn($q) => $q
-                    ->where('name_en', 'ilike', "%{$this->search}%")
-                    ->orWhere('name_kh', 'ilike', "%{$this->search}%")
-                    ->orWhereHas('variants', fn($v) => $v
-                        ->where('sku', 'ilike', "%{$this->search}%")
-                        ->orWhere('barcode', 'ilike', "%{$this->search}%")));
-            })
-            ->when($isGrouped, fn($q) => $q->orderBy('client_id'))
-            ->orderBy(
-                in_array($this->sort, ['name_en', 'base_price', 'created_at'], true)
-                    ? $this->sort
-                    : 'created_at',
-                $this->dir === 'desc' ? 'desc' : 'asc'
-            )
-            ->paginate($this->perPage);
+    $base = fn () => $this->scoped()
+        ->when($focusId, fn ($q, $id) => $q->where('client_id', $id));
 
-        // All variants of the products on this page, shown under each product.
-        $variants = Variant::with(['color', 'size'])
-            ->whereIn('product_id', $products->pluck('id'))
-            ->orderBy('color_id')->orderBy('size_id')->orderBy('name_en')
-            ->get();
-        $variantStocks = Stock::whereIn('variant_id', $variants->pluck('id'))->get();
-        $serialCounts = SerialNumber::whereIn('variant_id', $variants->pluck('id'))
-            ->whereIn('status', SerialNumber::ON_HAND)
-            ->get(['variant_id'])
-            ->countBy('variant_id');
+    $stats = [
+        'total' => $base()->count(),
+        'active' => $base()->where('is_active', true)->count(),
+        'inactive' => $base()->where('is_active', false)->count(),
+        'variants' => Variant::whereIn('product_id', $base()->select('id'))->count(),
+        'low' => $this->whereStock($base(), 'low')->count(),
+        'out' => $this->whereStock($base(), 'out')->count(),
+    ];
 
-        return view('livewire.admin.catalog.product-list', [
-            ...$this->serialViewData(),
-            'variantsByProduct' => $variants->groupBy('product_id'),
-            'units' => Unit::whereIn('id', $products->pluck('unit_id')->filter())->get()->keyBy('id'),
-            'variantStocks' => $variantStocks->groupBy('variant_id'),
-            'locationNames' => $this->locationNames($variantStocks->pluck('location_id')),
-            'serialCounts' => $serialCounts,
-            'products' => $products,
-            'groups' => $products->getCollection()->groupBy('client_id'),
-            'isGrouped' => $isGrouped,
-            'stats' => $stats,
-            'focusClient' => $focusClient,
-            'maxProducts' => $focusClient?->maxProducts(),
-            'clientUsage' => Client::with('plan')->withCount('products')
-                ->whereIn('id', $products->pluck('client_id')->unique())->get()->keyBy('id'),
-            'filterCategories' => Category::query()
-                ->whereHas('products', fn($q) => $q->when(
-                    $this->scopedClientId ?? ($this->clientFilter !== '' ? (int) $this->clientFilter : null),
-                    fn($q, $id) => $q->where('client_id', $id)
-                ))
-                ->orderBy('name_en')
-                ->get(['id', 'name_en']),
-        ]);
-    }
+    $focusClient = $focusId
+        ? Client::with('plan')->find($focusId)
+        : null;
+
+    $products = $this->scoped()
+        ->with(['client', 'category', 'brand'])
+        ->withCount(['variants', 'comboItems'])
+        ->when(
+            $this->clientFilter !== '' && $isPlatform,
+            fn ($q) => $q->where('client_id', $this->clientFilter)
+        )
+        ->when(
+            $this->categoryFilter !== '',
+            fn ($q) => $q->where('category_id', $this->categoryFilter)
+        )
+        ->when(
+            $this->typeFilter !== '',
+            fn ($q) => $q->where('type', (int) $this->typeFilter)
+        )
+        ->when(
+            $this->status !== '',
+            fn ($q) => $q->where('is_active', $this->status === '1')
+        )
+        ->when(
+            $this->stockFilter !== '',
+            fn ($q) => $this->whereStock($q, $this->stockFilter)
+        )
+        ->when($this->search !== '', function ($q) {
+            $q->where(fn ($q) => $q
+                ->where('name_en', 'ilike', "%{$this->search}%")
+                ->orWhere('name_kh', 'ilike', "%{$this->search}%")
+                ->orWhereHas('variants', fn ($v) => $v
+                    ->where('sku', 'ilike', "%{$this->search}%")
+                    ->orWhere('barcode', 'ilike', "%{$this->search}%")));
+        })
+        ->when($isGrouped, fn ($q) => $q->orderBy('client_id'))
+        ->orderBy(
+            in_array($this->sort, ['name_en', 'base_price', 'created_at'], true)
+                ? $this->sort
+                : 'created_at',
+            $this->dir === 'desc' ? 'desc' : 'asc'
+        )
+        ->paginate($this->perPage);
+
+    // Variants of products on the current page.
+    $variants = Variant::with(['color', 'size'])
+        ->whereIn('product_id', $products->pluck('id'))
+        ->orderBy('color_id')
+        ->orderBy('size_id')
+        ->orderBy('name_en')
+        ->get();
+
+    $variantStocks = Stock::whereIn('variant_id', $variants->pluck('id'))->get();
+
+    $serialCounts = SerialNumber::whereIn('variant_id', $variants->pluck('id'))
+        ->whereIn('status', SerialNumber::ON_HAND)
+        ->get(['variant_id'])
+        ->countBy('variant_id');
+
+    // Category visibility: Global categories + selected client's categories.
+    $categoryClientScope = fn ($q) => $q->when(
+        $focusId,
+        fn ($q, $id) => $q->where(fn ($q) => $q
+            ->whereNull('client_id')
+            ->orWhere('client_id', $id))
+    );
+
+    // Product visibility: Only selected client's products when a client is selected.
+    $productClientScope = fn ($q) => $q->when(
+        $focusId,
+        fn ($q, $id) => $q->where('client_id', $id)
+    );
+
+    // Main categories and their subcategories.
+    $filterCategories = Category::query()
+        ->where($categoryClientScope)
+        ->whereNull('parent_id')
+        ->where(function ($q) use ($productClientScope, $categoryClientScope) {
+            $q->whereHas('products', $productClientScope)
+                ->orWhereHas('children', function ($child) use ($productClientScope, $categoryClientScope) {
+                    $categoryClientScope($child);
+                    $child->whereHas('products', $productClientScope);
+                });
+        })
+        ->with(['children' => function ($q) use ($productClientScope, $categoryClientScope) {
+            $categoryClientScope($q);
+
+            $q->whereHas('products', $productClientScope)
+                ->orderBy('name_en');
+        }])
+        ->orderBy('name_en')
+        ->get()
+        ->flatMap(fn ($category) => collect([
+            [
+                'id' => $category->id,
+                'name_en' => db_translation($category, 'name'),
+            ],
+        ])->merge(
+            $category->children->map(fn ($child) => [
+                'id' => $child->id,
+                'name_en' => '　↳ ' . db_translation($child, 'name'),
+            ])
+        ))
+        ->values()
+        ->all();
+
+    return view('livewire.admin.catalog.product-list', [
+        ...$this->serialViewData(),
+
+        'variantsByProduct' => $variants->groupBy('product_id'),
+        'units' => Unit::whereIn('id', $products->pluck('unit_id')->filter())
+            ->get()
+            ->keyBy('id'),
+        'variantStocks' => $variantStocks->groupBy('variant_id'),
+        'locationNames' => $this->locationNames($variantStocks->pluck('location_id')),
+        'serialCounts' => $serialCounts,
+
+        'products' => $products,
+        'groups' => $products->getCollection()->groupBy('client_id'),
+        'isGrouped' => $isGrouped,
+
+        'stats' => $stats,
+        'focusClient' => $focusClient,
+        'maxProducts' => $focusClient?->maxProducts(),
+
+        'clientUsage' => Client::with('plan')
+            ->withCount('products')
+            ->whereIn('id', $products->pluck('client_id')->unique())
+            ->get()
+            ->keyBy('id'),
+
+        'filterCategories' => $filterCategories,
+    ]);
+}
+
 }
