@@ -313,17 +313,37 @@ Route::prefix('v1')->group(function () {
         Route::put('users/{user}/locations', [UserLocationController::class, 'update'])->middleware('permission:users.update');
 
         // ================= PURCHASING =================
+        // Route::controller(PurchaseController::class)->prefix('purchases')->group(function () {
+        //     Route::get('/summary', 'summary')->middleware('permission:purchase-orders.view');
+        //     Route::get('/', 'index')->middleware('permission:purchase-orders.view');
+        //     Route::post('/', 'store')->middleware('permission:purchase-orders.create');
+        //     Route::get('/{purchase}', 'show')->middleware('permission:purchase-orders.view');
+        //     Route::match(['put', 'patch'], '/{purchase}', 'update')->middleware('permission:purchase-orders.update');
+        //     Route::delete('/{purchase}', 'destroy')->middleware('permission:purchase-orders.delete');
+        //     Route::get('lookup/products', [PurchaseController::class, 'products']);
+        //     Route::get('lookup/products/{product}/variants', [PurchaseController::class, 'productVariants']);
+        //     Route::get('lookup/payment-methods', [PurchaseController::class, 'paymentMethods']);
+
+        //     Route::post('/{purchase}/order', 'order')->middleware('permission:purchase-orders.update');
+        //     Route::post('/{purchase}/receive', 'receive')->middleware('permission:purchase-orders.receive');
+        //     Route::post('/{purchase}/payments', 'pay')->middleware('permission:purchase-orders.update');
+        //     Route::post('/{purchase}/cancel', 'cancel')->middleware('permission:purchase-orders.update');
+        // });
+
         Route::controller(PurchaseController::class)->prefix('purchases')->group(function () {
-            Route::get('/summary', 'summary')->middleware('permission:purchase-orders.view');
-            Route::get('/', 'index')->middleware('permission:purchase-orders.view');
+            Route::middleware('permission:purchase-orders.view')->group(function () {
+                Route::get('/summary', 'summary');
+                Route::get('/lookup/form', 'formData');
+                Route::get('/lookup/products', 'products');
+                Route::get('/lookup/products/{product}/variants', 'productVariants');
+                Route::get('/lookup/payment-methods', 'paymentMethods');
+                Route::get('/', 'index');
+                Route::get('/{purchase}', 'show');
+            });
+
             Route::post('/', 'store')->middleware('permission:purchase-orders.create');
-            Route::get('/{purchase}', 'show')->middleware('permission:purchase-orders.view');
             Route::match(['put', 'patch'], '/{purchase}', 'update')->middleware('permission:purchase-orders.update');
             Route::delete('/{purchase}', 'destroy')->middleware('permission:purchase-orders.delete');
-            Route::get('lookup/products', [PurchaseController::class, 'products']);
-            Route::get('lookup/products/{product}/variants', [PurchaseController::class, 'productVariants']);
-            Route::get('lookup/payment-methods', [PurchaseController::class, 'paymentMethods']);
-
             Route::post('/{purchase}/order', 'order')->middleware('permission:purchase-orders.update');
             Route::post('/{purchase}/receive', 'receive')->middleware('permission:purchase-orders.receive');
             Route::post('/{purchase}/payments', 'pay')->middleware('permission:purchase-orders.update');
