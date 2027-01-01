@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\ProdcutController;
 use App\Http\Controllers\Api\V1\PurchaseController;
 use App\Http\Controllers\Api\V1\RoleController;
 use App\Http\Controllers\Api\V1\SaleController;
+use App\Http\Controllers\Api\V1\SerialNumberController;
 use App\Http\Controllers\Api\V1\SizeController;
 use App\Http\Controllers\Api\V1\StockAdjustmentController;
 use App\Http\Controllers\Api\V1\StockCheckController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\Api\V1\SupplierController;
 use App\Http\Controllers\Api\V1\UserController;
 use App\Http\Controllers\Api\V1\UserLocationController;
 use App\Http\Controllers\Api\V1\VariantController;
+use App\Models\SerialNumber;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -162,7 +164,29 @@ Route::prefix('v1')->group(function () {
             Route::delete('/{category}', 'destroy')->middleware('permission:categories.delete');
         });
 
+        // Route::controller(ProdcutController::class)->prefix('products')->group(function () {
+        //     Route::patch('/{product}/toggle-status', 'toggleStatus')->middleware('permission:products.update');
+        //     Route::get('/', 'index')->middleware('permission:products.view');
+        //     Route::post('/', 'store')->middleware('permission:products.create');
+        //     Route::get('/{product}', 'show')->middleware('permission:products.view');
+        //     Route::match(['put', 'patch'], '/{product}', 'update')->middleware('permission:products.update');
+        //     Route::delete('/{product}', 'destroy')->middleware('permission:products.delete');
+        // });
+
+        // // variants are managed through the products permissions
+        // Route::controller(VariantController::class)->prefix('variants')->group(function () {
+        //     Route::patch('/{variant}/toggle-status', 'toggleStatus')->middleware('permission:products.update');
+        //     Route::get('/', 'index')->middleware('permission:products.view');
+        //     Route::post('/', 'store')->middleware('permission:products.create');
+        //     Route::get('/{variant}', 'show')->middleware('permission:products.view');
+        //     Route::match(['put', 'patch'], '/{variant}', 'update')->middleware('permission:products.update');
+        //     Route::delete('/{variant}', 'destroy')->middleware('permission:products.delete');
+        // });
+
         Route::controller(ProdcutController::class)->prefix('products')->group(function () {
+            // fixed paths must come before /{product}
+            Route::get('/summary', 'summary')->middleware('permission:products.view');
+            Route::patch('/bulk-status', 'bulkStatus')->middleware('permission:products.update');
             Route::patch('/{product}/toggle-status', 'toggleStatus')->middleware('permission:products.update');
             Route::get('/', 'index')->middleware('permission:products.view');
             Route::post('/', 'store')->middleware('permission:products.create');
@@ -179,6 +203,12 @@ Route::prefix('v1')->group(function () {
             Route::get('/{variant}', 'show')->middleware('permission:products.view');
             Route::match(['put', 'patch'], '/{variant}', 'update')->middleware('permission:products.update');
             Route::delete('/{variant}', 'destroy')->middleware('permission:products.delete');
+        });
+
+        Route::controller(SerialNumberController::class)->prefix('variants/{variant}/serials')->group(function () {
+            Route::get('/', 'index')->middleware('permission:products.view');
+            Route::post('/', 'store')->middleware('permission:products.update');
+            Route::delete('/{serial}', 'destroy')->middleware('permission:products.update');
         });
 
         // ---------------- Settings ----------------
@@ -242,7 +272,7 @@ Route::prefix('v1')->group(function () {
         Route::get('stock-movements/{stockMovement}', [StockMovementController::class, 'show'])->middleware('permission:stock-movements.view');
 
         Route::controller(StockCheckController::class)->prefix('stock-checks')->group(function () {
-            Route::get('/', 'index')->middleware('permission:stock-checks.view'); 
+            Route::get('/', 'index')->middleware('permission:stock-checks.view');
             Route::post('/', 'store')->middleware('permission:stock-checks.create');
             Route::get('/{stockCheck}', 'show')->middleware('permission:stock-checks.view');
             Route::match(['put', 'patch'], '/{stockCheck}', 'update')->middleware('permission:stock-checks.update');

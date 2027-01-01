@@ -109,8 +109,6 @@
 @endphp
 
 <div class="space-y-6" x-data="{ preview: null, closed: {} }">
-
-    {{-- Header --}}
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <h1 class="text-xl font-bold tracking-tight text-slate-900 dark:text-white">{{ __('Products') }}</h1>
@@ -127,7 +125,6 @@
         @endif
     </div>
 
-    {{-- Plan usage (when one client is in view) --}}
     @if ($focusClient)
         <div class="pf-card !py-3.5">
             <p
@@ -150,7 +147,6 @@
         </div>
     @endif
 
-    {{-- Summary tiles (tap to filter) --}}
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         @foreach ($tiles as [$key, $text, $value, $icon, $tone, $on])
             <button type="button" wire:key="tile-{{ $key ?: 'all' }}" wire:click="quickFilter('{{ $key }}')"
@@ -170,8 +166,6 @@
     </div>
 
     <div class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-white/10">
-
-        {{-- Toolbar: one row on desktop --}}
         <div x-data="{ filters: false }"
             class="flex flex-wrap items-center gap-2 border-b border-slate-100 p-3 dark:border-white/10 lg:flex-nowrap">
             <div class="relative min-w-0 flex-1">
@@ -472,7 +466,7 @@
                                             <p class="truncate font-semibold text-slate-900 dark:text-white">
                                                 {{ $name($product) }}</p>
                                             <p class="truncate text-xs text-slate-400">
-                                                {{ $product->category?->name_en ?? '—' }}</p>
+                                                    {{ db_translation($product->category, 'name') ?? '—' }} </p>
                                             <p
                                                 class="text-sm font-bold tabular-nums text-indigo-600 dark:text-indigo-300">
                                                 {{ $d['price'] }}</p>
