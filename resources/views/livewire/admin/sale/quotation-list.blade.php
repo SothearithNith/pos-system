@@ -1,5 +1,4 @@
-<div class="space-y-4">
-    @include('livewire.admin.sale.partials.nav')
+<div class="space-y-4"> 
     <ul wire:loading.class="pointer-events-none opacity-60"
         wire:target="search,invoice,from,to,gotoPage,nextPage,previousPage"
         class="divide-y divide-slate-100 rounded-2xl bg-white ring-1 ring-slate-200 dark:divide-white/5 dark:bg-slate-900 dark:ring-white/10">
