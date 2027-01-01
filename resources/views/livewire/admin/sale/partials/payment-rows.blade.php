@@ -72,16 +72,17 @@
                 {{-- USD (or the sale currency) --}}
                 <div>
                     <label for="pay-amount" class="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-200">
-                        {{ $isCash ? __('Received') : __('Amount') }} ({{ $cur }})
+                        {{ $isCash ? __('Received') : __('Amount') }} ({{ __($cur) }})
                     </label>
                     <div class="relative">
                         <span
                             class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400 dark:text-slate-500">
                             {{ $cur === 'USD' ? $symbol : $cur }}
                         </span>
-                        <input id="pay-amount" type="number" step="0.01" min="0" inputmode="decimal"
-                            wire:model.live.debounce.400ms="payments.0.amount" placeholder="0.00"
-                            class="{{ $field }} !bg-white dark:!bg-slate-900 py-3.5 pl-12 text-right text-2xl font-bold tabular-nums">
+                        <x-number-input id="pay-amount" :decimals="$cur === 'KHR' ? 0 : 2"
+                            wire:model.live.debounce.400ms="payments.0.amount"
+                            placeholder="{{ $cur === 'KHR' ? '0' : '0.00' }}"
+                            class="{{ $field }} !bg-white dark:!bg-slate-900 py-3.5 pl-12 text-right text-2xl font-bold tabular-nums" />
                     </div>
                 </div>
 
@@ -90,16 +91,16 @@
                     <div wire:key="khr-input">
                         <label for="pay-khr"
                             class="mb-1 flex justify-between text-sm font-semibold text-slate-700 dark:text-slate-200">
-                            <span>{{ __('Received') }} (KHR)</span>
+                            <span>{{ __('Received') }} {{ __('(KHR)') }}</span>
                             <span class="text-xs font-normal text-slate-500 dark:text-slate-400">$1 =
                                 {{ number_format($rate) }}៛</span>
                         </label>
                         <div class="relative">
                             <span
                                 class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl font-semibold text-slate-400 dark:text-slate-500">៛</span>
-                            <input id="pay-khr" type="text" inputmode="numeric"
+                            <x-number-input id="pay-khr" :decimals="0"
                                 wire:model.live.debounce.400ms="khrReceived" placeholder="0"
-                                class="{{ $field }} !bg-white dark:!bg-slate-900 py-3.5 pl-12 text-right text-2xl font-bold tabular-nums">
+                                class="{{ $field }} !bg-white dark:!bg-slate-900 py-3.5 pl-12 text-right text-2xl font-bold tabular-nums" />
                         </div>
                     </div>
                 @endif
@@ -150,7 +151,7 @@
         <ul
             class="space-y-0.5 rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">
             @foreach ($errors->all() as $error)
-                <li>{{ $error }}</li>
+                <li>{{ __($error) }}</li>
             @endforeach
         </ul>
     @endif
@@ -186,15 +187,17 @@
                         {{ number_format($rate) }}៛</span>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
-                    <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">USD
-                        <input type="text" inputmode="decimal" wire:model.live.debounce.400ms="changeUsd"
-                            placeholder="{{ $back['usd'] }}"
-                            class="{{ $field }} mt-1 text-right text-xl font-bold tabular-nums">
+                    <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {{ __('USD') }}
+                        <x-number-input wire:model.live.debounce.400ms="changeUsd" placeholder="{{ $back['usd'] }}"
+                            class="{{ $field }} mt-1 text-right text-xl font-bold tabular-nums" />
                     </label>
-                    <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">KHR ៛
-                        <input type="text" inputmode="numeric" wire:model.live.debounce.400ms="changeKhr"
+
+                    <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {{ __('KHR') }}
+                        <x-number-input :decimals="0" wire:model.live.debounce.400ms="changeKhr"
                             placeholder="{{ number_format($back['khr']) }}"
-                            class="{{ $field }} mt-1 text-right text-xl font-bold tabular-nums">
+                            class="{{ $field }} mt-1 text-right text-xl font-bold tabular-nums" />
                     </label>
                 </div>
                 <div class="flex gap-2">
