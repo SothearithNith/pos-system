@@ -378,17 +378,16 @@
                     </div>
                     <div>
                         <label class="{{ $label }}">{{ __('Opening cash') }} {{ $currency }} *</label>
-                        <input type="number" step="0.01" min="0" inputmode="decimal"
-                            wire:model="openingCash" placeholder="0.00" class="{{ $input }} tabular-nums"
-                            autofocus>
+                        <x-number-input wire:model="openingCash" placeholder="0.00"
+                            class="{{ $input }} tabular-nums" autofocus />
                         @error('openingCash')
                             <p class="{{ $error }}">{{ __($message) }}</p>
                         @enderror
                     </div>
                     <div>
                         <label class="{{ $label }}">{{ __('Opening cash (riel)') }} ៛</label>
-                        <input type="number" step="100" min="0" inputmode="numeric"
-                            wire:model="openingCashKhr" placeholder="0" class="{{ $input }} tabular-nums">
+                        <x-number-input wire:model="openingCashKhr" placeholder="0"
+                            class="{{ $input }} tabular-nums" />
                         @error('openingCashKhr')
                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                         @enderror
@@ -453,9 +452,9 @@
                     <div>
                         <label class="{{ $label }}">{{ __('Counted riel') }} ៛ · {{ __('expected') }}
                             {{ number_format($closing['expected_khr']) }}៛</label>
-                        <input type="number" step="100" min="0" inputmode="numeric"
-                            wire:model.live.debounce.300ms="closingCashKhr" placeholder="0"
+                        <x-number-input wire:model.live.debounce.300ms="closingCashKhr" placeholder="0"
                             class="{{ $input }} tabular-nums">
+                        </x-number-input>
                         @error('closingCashKhr')
                             <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                         @enderror

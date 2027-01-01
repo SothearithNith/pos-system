@@ -1,5 +1,4 @@
-<div class="space-y-4">
-    @include('livewire.admin.sale.partials.nav')
+<div class="space-y-4"> 
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <p class="text-sm text-slate-500">{{ __('Total to collect') }}</p>

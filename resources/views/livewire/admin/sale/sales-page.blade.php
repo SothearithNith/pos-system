@@ -70,7 +70,6 @@
 @endphp
 
 <div class="space-y-5">
-    @include('livewire.admin.sale.partials.nav')
     <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div class="grid gap-4 sm:grid-cols-2">
             @foreach ($cards as [$title, $usd, $khr, $sub, $icon, $tone])
