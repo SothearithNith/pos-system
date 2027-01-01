@@ -46,6 +46,7 @@ use App\Livewire\Admin\Setting\PaymentMethod\PayMethodList;
 use App\Livewire\Admin\Setting\Plan\PlanList;
 use App\Livewire\Admin\Setting\Roles\RoleList;
 use App\Livewire\Admin\Setting\StockLocation\StockLocationList;
+use App\Livewire\Admin\Setting\System\CurrencyList;
 use App\Livewire\Admin\Setting\System\SettingPage;
 use App\Livewire\Admin\Setting\Unit\UnitList;
 use App\Livewire\Admin\Setting\Users\UserList;
@@ -294,9 +295,9 @@ Route::middleware(['auth'])
                 Route::get('/payment-methods', PayMethodList::class)
                     ->middleware('permission:payment-methods.view')
                     ->name('payment-methods');
-                // Route::get('/currencies', CurrencyList::class)
-                //     ->middleware('permission:currencies.view')
-                //     ->name('currencies');
+                Route::get('/currencies', CurrencyList::class)
+                    ->middleware('permission:currencies.view')
+                    ->name('currencies');
                 // Route::get('/receipts', ReceiptSettingPage::class)
                 //     ->middleware('permission:receipt-settings.view')
                 //     ->name('receipts');
