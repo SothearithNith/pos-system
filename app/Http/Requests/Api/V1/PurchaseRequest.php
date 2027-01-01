@@ -33,7 +33,10 @@ class PurchaseRequest extends FormRequest
             'items.*.variant_id' => ['required', 'uuid', Rules::variant($clientId), 'distinct'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.unit_cost' => ['required', 'numeric', 'min:0'],
-            'items.*.discount_amount' => ['nullable', 'numeric', 'min:0'],
+            'items.*.discount_amount' => ['nullable', 'numeric', 'min:0'],'khr_rate' => ['nullable', 'numeric', 'gt:0'],
+            'discount_type' => ['sometimes', 'in:fixed,percent'],
+            'discount_value' => ['nullable', 'numeric', 'min:0'],
+            'tax_id' => ['nullable', 'integer'],
         ];
     }
 

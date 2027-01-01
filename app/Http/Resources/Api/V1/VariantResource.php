@@ -49,6 +49,7 @@ class VariantResource extends JsonResource
             'price' => $this->price,
             'cost_price' => $this->cost_price,
             'is_active' => $this->is_active,
+            'has_serial' => (bool) $this->product->has_serial,
         ];
     }
 

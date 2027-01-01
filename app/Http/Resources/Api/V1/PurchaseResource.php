@@ -50,7 +50,11 @@ class PurchaseResource extends JsonResource
             'received_by' => $this->received_by,
             'created_at' => $this->created_at,
             'items_count' => $this->whenCounted('items'),
-
+            'usd_to_khr' => $this->usd_to_khr,
+            'discount_type' => $this->discount_type,
+            'discount_value' => $this->discount_value,
+            'tax_id' => $this->tax_id,
+            'tax_rate' => $this->tax_rate,
             'ordered_qty' => $this->when($this->has('ordered_qty'), fn() => (int) $this->ordered_qty),
             'received_total' => $this->when($this->has('received_total'), fn() => (int) $this->received_total),
             'receiving_percent' => $this->when($this->has('ordered_qty'), fn() => $this->percent($this->received_total, $this->ordered_qty)),
@@ -99,6 +103,7 @@ class PurchaseResource extends JsonResource
                 'amount_base' => $p->amount_base,
                 'reference_no' => $p->reference_no,
                 'paid_at' => $p->paid_at,
+                'attachment_url' => $this->resolveImage($p->attachment),
             ])),
         ];
     }
