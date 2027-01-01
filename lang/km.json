@@ -1814,5 +1814,22 @@
     "Changed mind": "ប្តូរចិត្ត",
     "Or type a reason": "ឬបញ្ចូលមូលហេតុ",
     "Return history": "ប្រវត្តិប្រគល់ទំនិញត្រឡប់",
-    "Customer payments": "ការទូទាត់របស់អតិថិជន"
+    "Customer payments": "ការទូទាត់របស់អតិថិជន",
+    "(KHR)": "(រៀល)",
+    "(USD)": "(ដុល្លារ)",
+    "No payment method is set up for this client. Add one in settings, then come back to complete the sale.": "អតិថិជននេះមិនទាន់មានវិធីបង់ប្រាក់ទេ។ សូមបន្ថែមក្នុងការកំណត់ រួចត្រឡប់មកបញ្ចប់ការលក់វិញ។",
+    "Qr": "ស្កេន QR",
+    "Card": "កាត",
+    "Wallet": "កាបូបអេឡិចត្រូនិក",
+    "Credit": "ជំពាក់",
+    "Rest in riel": "នៅសល់បង់ជារៀល",
+    "All in riel": "បង់ជារៀលទាំងអស់",
+    "Reference (optional)": "លេខយោង (មិនចាំបាច់)",
+    "Give back": "អាប់ជូនវិញ",
+    "Change in USD": "អាប់ជាដុល្លារ",
+    "Change in riel": "អាប់ជារៀល",
+    "Still to give": "នៅខ្វះត្រូវអាប់",
+    "Too much": "អាប់លើស",
+    "Remove all items?": "លុបទំនិញទាំងអស់មែនទេ",
+    "The order will be emptied.": "ការបញ្ជាទិញនឹងត្រូវបានសម្អាត។"
 }
