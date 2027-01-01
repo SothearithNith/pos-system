@@ -1803,5 +1803,16 @@
     "USD": "ដុល្លារ",
     "KHR": "រៀល",
     "Add items to the set": "បន្ថែមទំនិញទៅក្នុងឈុត",
-    "Set name": "ឈ្មោះឈុត"
+    "Set name": "ឈ្មោះឈុត",
+    "Type an invoice number to return items.": "បញ្ចូលលេខវិក្កយបត្រ ដើម្បីប្រគល់ទំនិញត្រឡប់",
+    "View photo": "មើលរូបភាព",
+    "All returned": "បានប្រគល់ត្រឡប់ទាំងអស់",
+    "Less": "បន្ថយ",
+    "More": "បន្ថែម",
+    "Wrong size": "ខុសទំហំ",
+    "Damaged item": "ទំនិញខូច",
+    "Changed mind": "ប្តូរចិត្ត",
+    "Or type a reason": "ឬបញ្ចូលមូលហេតុ",
+    "Return history": "ប្រវត្តិប្រគល់ទំនិញត្រឡប់",
+    "Customer payments": "ការទូទាត់របស់អតិថិជន"
 }
