@@ -252,7 +252,7 @@
     "Cancelled": "បានលុបចោល",
     "New purchase": "ការទិញថ្មី",
     "Stock location": "ទីតាំងស្តុក",
-    "Exchange rate": "អត្រាប្តូរប្រាក់",
+    "Exchange Rates": "អត្រាប្តូរប្រាក់",
     "Purchase": "ការទិញ",
     "Add products": "បន្ថែមផលិតផល",
     "Payments": "ការទូទាត់",
@@ -1793,5 +1793,9 @@
     "Total balance": "សមតុល្យសរុប",
     "Update income details.": "ធ្វើបច្ចុប្បន្នភាពព័ត៌មានចំណូល។",
     "not counted: no rate or account": "counted: គ្មានអត្រាប្ដូរប្រាក់ ឬគណនី",
-    "Account is active": "គណនីកំពុងដំណើរការ"
+    "Account is active": "គណនីកំពុងដំណើរការ",
+    "Converter": "ឧបករណ៍បំប្លែង",
+    "per 1 USD": "ក្នុង 1 ដុល្លារ",
+    "USD": "ដុល្លារ",
+    "KHR": "រៀល"
 }
